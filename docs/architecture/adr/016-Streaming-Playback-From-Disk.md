@@ -16,6 +16,7 @@ The engine runs in the audio callback, which must not block, allocate or read fi
 
 - Stems are unpacked when a package is imported or an analysis finishes; originals after upload or import. A missing file is made when the recording is loaded, which then takes as long as decoding it.
 - Unpacking runs block by block on a worker thread, writes a temporary file and renames it.
+- Unpacking and receiving uploads flush to the card after every MB (`fdatasync`) and are limited to 3 MB/s, so that writing does not stall reading.
 - The cache has a configurable size limit. The least recently used recordings are removed first, never the loaded one. If the disk is full, the recording does not load and clients are told why.
 
 **Blocks in memory.** The engine reads from a fixed pool of blocks (starting value: 8192 frames each), allocated when the recording is loaded. A reader thread fills them and hands them to the callback without locks; used blocks go back the same way. It keeps ready:
@@ -26,7 +27,7 @@ The engine runs in the audio callback, which must not block, allocate or read fi
 
 One block covers the same frames of all tracks, so stems cannot drift apart and the mix stays instant.
 
-**When a block is missing** (after a jump, or if the card is slow), the engine outputs silence and does not advance until the block arrives. It never waits in the callback. The reported position still comes from played samples. A scrub piece whose block arrives after a newer position was requested is dropped. Missing blocks during steady playback are counted and logged.
+**When a block is missing** (after a jump, or if the card is slow), the engine outputs silence and does not advance until the block arrives. It never waits in the callback. The reported position still comes from played samples. A scrub piece whose block arrives after a newer position was requested is dropped; scrubbing may therefore have gaps while the card is being written. Missing blocks during steady playback are counted and logged.
 
 **One path for all platforms.** Server and desktop application use the same code (ADR-014); there is no second in-memory mode.
 
@@ -40,12 +41,29 @@ Calculated, not measured.
 | Disk in addition | none | about 257 MB |
 | Read rate while playing | none | about 1 MB/s |
 
+## Card measurements
+
+Raspberry Pi 3 A+, one SD card, 2026-11-28. A test script, not the engine: five files of 51 MB, random positions every 50 ms, file cache dropped before each read.
+
+| Condition (2 blocks per track unless noted) | Median | 99th percentile | Maximum | Over 50 ms |
+|---|---|---|---|---|
+| Idle, 1 block | 14 ms | 15 ms | 17 ms | 0 of 600 |
+| Idle | 21 ms | 24 ms | 64 ms | 1 of 600 |
+| Writing at full speed, 1 block | 15 ms | 6.0 s | 6.8 s | 200 of 600 |
+| Writing 1 MB/s | 21 ms | 24 ms | 1.9 s | 6 of 1200 |
+| Writing 1 MB/s, flush each MB | 21 ms | 112 ms | 244 ms | 64 of 1200 |
+| Writing 3 MB/s | 21 ms | 279 ms | 2.1 s | 49 of 1200 |
+| Writing 3 MB/s, flush each MB | 21 ms | 114 ms | 136 ms | 172 of 1200 |
+
+Flushing each MB makes late reads more frequent but bounds them far below the read-ahead of 4 s. Other cards may behave differently; other writers on the system are not limited by these rules.
+
 ## Alternatives considered
 
 - **`i16` in memory:** small change, but about 257 MB for the example, still too much.
 - **Decoding while playing:** no extra disk space, but five decoders at once on the Pi, and seeking in compressed files must be exact to the sample in every track.
 - **Memory-mapped cache files:** little code, but a page fault can stall the audio callback on a slow card.
 - **A smaller format** (mono or lower rate): audibly worse.
+- **A low-quality copy in memory for scrubbing:** about 6 MB per track of 4:28; not needed while idle reads are fast. Reconsider if gaps while writing disturb.
 
 ## Consequences
 
