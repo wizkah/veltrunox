@@ -1,6 +1,6 @@
 //! Decodes an audio file completely into stereo `f32` samples.
 
-use super::engine::Pcm;
+use super::source::Pcm;
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};

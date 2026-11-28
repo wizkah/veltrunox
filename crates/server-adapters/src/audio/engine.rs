@@ -1,56 +1,15 @@
 //! The render engine: turns the shared playback settings into audio buffers.
 //! No device, no clock and no allocation while rendering (apart from a first
-//! growth of the scratch buffer), so it is tested without hardware.
+//! growth of the scratch buffer), so it is tested without hardware. Audio that its
+//! source does not hold yet is waited for in silence, without moving on.
 
+use super::source::{CHANNELS, FrameSource};
 use signalsmith_stretch::Stretch;
 use std::ops::Range;
-use std::sync::Arc;
 use veltrunox_core::{MAX_STEMS, StemMix};
 
-const CHANNELS: usize = 2;
 /// Frames of input the scratch buffer can take without growing.
 const SCRATCH_FRAMES: usize = 1 << 15;
-
-/// A decoded recording: interleaved stereo `f32`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Pcm {
-    samples: Vec<f32>,
-    sample_rate: u32,
-}
-
-impl Pcm {
-    /// `samples` is interleaved stereo; a trailing odd sample is dropped.
-    pub fn new(mut samples: Vec<f32>, sample_rate: u32) -> Self {
-        samples.truncate(samples.len() / CHANNELS * CHANNELS);
-        Self {
-            samples,
-            sample_rate,
-        }
-    }
-
-    pub fn sample_rate(&self) -> u32 {
-        self.sample_rate
-    }
-
-    pub fn frames(&self) -> usize {
-        self.samples.len() / CHANNELS
-    }
-
-    /// Both channels averaged into one.
-    pub fn mono(&self) -> Vec<f32> {
-        self.samples
-            .as_chunks::<CHANNELS>()
-            .0
-            .iter()
-            .map(|frame| frame.iter().sum::<f32>() / CHANNELS as f32)
-            .collect()
-    }
-
-    /// Length in milliseconds.
-    pub fn duration_ms(&self) -> u64 {
-        self.frames() as u64 * 1_000 / u64::from(self.sample_rate)
-    }
-}
 
 /// Length of the piece played at a scrub position, in milliseconds.
 const GRAIN_MS: u64 = 120;
@@ -71,9 +30,10 @@ const ORIGINAL: usize = MAX_STEMS;
 /// Plays one recording: speed and pitch independently, with a loop that wraps
 /// and a stop position that ends playback, both at sample level.
 pub struct Engine {
-    pcm: Arc<Pcm>,
-    /// Tracks of the recording at its sample rate; they replace it while the mix says so.
-    stems: Vec<Arc<Pcm>>,
+    /// The recording and its stems, which replace it while the mix says so.
+    source: Box<dyn FrameSource>,
+    /// The stretcher still has to be given the audio before the last seek.
+    unprimed: bool,
     /// Gain of each source now and where it is moving to.
     gains: [f32; SOURCES],
     targets: [f32; SOURCES],
@@ -114,11 +74,12 @@ struct Grain {
 }
 
 impl Engine {
-    pub fn new(pcm: Arc<Pcm>, output_rate: u32) -> Self {
-        let stretch = Stretch::preset_default(CHANNELS as u32, pcm.sample_rate());
+    pub fn new(source: impl Into<Box<dyn FrameSource>>, output_rate: u32) -> Self {
+        let source = source.into();
+        let stretch = Stretch::preset_default(CHANNELS as u32, source.sample_rate());
         let mut engine = Self {
-            pcm,
-            stems: Vec::new(),
+            source,
+            unprimed: false,
             gains: original_only(),
             targets: original_only(),
             stretch,
@@ -138,24 +99,16 @@ impl Engine {
         engine
     }
 
-    /// Gives the engine the stems of the recording. Those beyond `MAX_STEMS` are ignored;
-    /// stems of another sample rate would play at the wrong speed and are dropped.
-    pub fn with_stems(mut self, mut stems: Vec<Arc<Pcm>>) -> Self {
-        let rate = self.pcm.sample_rate();
-        if stems.iter().any(|stem| stem.sample_rate() != rate) {
-            stems.clear();
-        }
-        stems.truncate(MAX_STEMS);
-        self.stems = stems;
-        self
-    }
-
     /// Which sources sound, and how loud. Without stems the original plays whatever the
     /// mix says. While silent the change applies at once, otherwise it moves there.
     pub fn set_mix(&mut self, mix: &StemMix) {
-        self.targets = if mix.enabled && !self.stems.is_empty() {
+        self.targets = if mix.enabled && self.source.stem_count() > 0 {
             let mut targets = [0.0; SOURCES];
-            for (index, target) in targets.iter_mut().enumerate().take(self.stems.len()) {
+            for (index, target) in targets
+                .iter_mut()
+                .enumerate()
+                .take(self.source.stem_count())
+            {
                 *target = mix.gain(index);
             }
             targets
@@ -168,23 +121,16 @@ impl Engine {
     }
 
     /// The mixed frame at `index` with the gains as they are now.
-    fn frame(&self, index: usize) -> [f32; CHANNELS] {
+    fn mixed(&self, index: usize) -> [f32; CHANNELS] {
         let mut mixed = [0.0; CHANNELS];
-        let sources = self
-            .stems
-            .iter()
-            .enumerate()
-            .chain(std::iter::once((ORIGINAL, &self.pcm)));
-        for (source, pcm) in sources {
-            let gain = self.gains[source];
+        let stems = (0..self.source.stem_count()).map(|stem| (stem, Some(stem)));
+        for (slot, stem) in stems.chain([(ORIGINAL, None)]) {
+            let gain = self.gains[slot];
             if gain == 0.0 {
                 continue;
             }
-            let at = index * CHANNELS;
-            if let Some(samples) = pcm.samples.get(at..at + CHANNELS) {
-                for (sum, sample) in mixed.iter_mut().zip(samples) {
-                    *sum += sample * gain;
-                }
+            for (sum, sample) in mixed.iter_mut().zip(self.source.frame(stem, index)) {
+                *sum += sample * gain;
             }
         }
         mixed
@@ -212,6 +158,9 @@ impl Engine {
     /// fades out; settings of speed and pitch do not apply to it.
     pub fn scrub_ms(&mut self, position: u64) {
         let fade_out = self.frames_out(GRAIN_FADE_OUT_MS);
+        // A piece still waited for is out of date now.
+        self.grains
+            .retain(|grain| grain.played > 0 || self.source.holds(grain.frame as usize));
         for grain in &mut self.grains {
             grain.left = grain.left.min(fade_out);
         }
@@ -244,7 +193,7 @@ impl Engine {
         self.loop_frames = range.and_then(|(start, end)| {
             let (start, end) = (
                 self.frame_at(start),
-                self.frame_at(end).min(self.pcm.frames()),
+                self.frame_at(end).min(self.source.frames()),
             );
             (end > start).then_some(start..end)
         });
@@ -260,7 +209,7 @@ impl Engine {
     /// Jumps to a position in milliseconds; the stretcher is primed with the
     /// audio before it so the first output is not a fade-in.
     pub fn seek_ms(&mut self, position: u64) {
-        let target = self.frame_at(position).min(self.pcm.frames());
+        let target = self.frame_at(position).min(self.source.frames());
         // Pausing on the stop position must not cut off the sound still being played out.
         if self
             .ended
@@ -277,26 +226,41 @@ impl Engine {
         self.read = target;
         self.carry = 0.0;
         self.stretch.reset();
-        let preroll = self.stretch.input_latency().min(target);
-        let from = (target - preroll) * CHANNELS;
         self.gains = self.targets;
+        self.unprimed = true;
+        self.prime();
+    }
+
+    /// Gives the stretcher the audio before the read position, once the source holds it.
+    /// False while that is still waited for.
+    fn prime(&mut self) -> bool {
+        if !self.unprimed {
+            return true;
+        }
+        let preroll = self.stretch.input_latency().min(self.read);
+        let before = self.read - preroll..self.read;
+        if !before.clone().all(|index| self.source.holds(index)) {
+            return false;
+        }
         self.input.clear();
-        for index in from / CHANNELS..target {
-            let frame = self.frame(index);
+        for index in before {
+            let frame = self.mixed(index);
             self.input.extend(frame);
         }
         self.stretch.seek(&self.input, self.speed);
+        self.unprimed = false;
+        true
     }
 
     /// The source position in milliseconds: the frames handed to the stretcher.
     /// The sound leaves the stretcher up to its input latency later.
     pub fn position_ms(&self) -> u64 {
-        self.read as u64 * 1_000 / u64::from(self.pcm.sample_rate())
+        self.read as u64 * 1_000 / u64::from(self.source.sample_rate())
     }
 
     /// True when a recording without loop has been played to its end.
     pub fn finished(&self) -> bool {
-        self.ended.is_none() && self.loop_frames.is_none() && self.read >= self.pcm.frames()
+        self.ended.is_none() && self.loop_frames.is_none() && self.read >= self.source.frames()
     }
 
     /// True while the sound before the stop position is still being played out.
@@ -315,11 +279,11 @@ impl Engine {
             self.render_grains(output);
             return;
         }
-        if !(self.running || self.playing_out()) || self.finished() {
+        if !(self.running || self.playing_out()) || self.finished() || !self.prime() {
             output.fill(0.0);
             return;
         }
-        let rate_ratio = f64::from(self.pcm.sample_rate()) / f64::from(self.output_rate);
+        let rate_ratio = f64::from(self.source.sample_rate()) / f64::from(self.output_rate);
         let wanted = (output.len() / CHANNELS) as f64 * self.speed * rate_ratio + self.carry;
         let frames = wanted.floor() as usize;
         self.carry = wanted - frames as f64;
@@ -333,10 +297,10 @@ impl Engine {
     /// Mixes the sounding pieces of scrubbing into `output`.
     fn render_grains(&mut self, output: &mut [f32]) {
         output.fill(0.0);
-        let step = f64::from(self.pcm.sample_rate()) / f64::from(self.output_rate);
+        let step = f64::from(self.source.sample_rate()) / f64::from(self.output_rate);
         let fade_in = self.frames_out(GRAIN_FADE_IN_MS).max(1) as f32;
         let fade_out = self.frames_out(GRAIN_FADE_OUT_MS).max(1) as f32;
-        let total = self.pcm.frames();
+        let total = self.source.frames();
         // A scrubbed piece is short; it takes the mix as it is.
         self.gains = self.targets;
         let mut grains = std::mem::take(&mut self.grains);
@@ -346,10 +310,15 @@ impl Engine {
                     break;
                 }
                 let source = grain.frame as usize;
-                if source < total {
+                if source < total && !self.source.holds(source) {
+                    // A piece starts once its audio is there; one under way goes on silently.
+                    if grain.played == 0 {
+                        break;
+                    }
+                } else if source < total {
                     let gain = ((grain.played + 1) as f32 / fade_in).min(1.0)
                         * (grain.left as f32 / fade_out).min(1.0);
-                    for (sample, mixed) in out.iter_mut().zip(self.frame(source)) {
+                    for (sample, mixed) in out.iter_mut().zip(self.mixed(source)) {
                         *sample += mixed * gain;
                     }
                 }
@@ -366,7 +335,7 @@ impl Engine {
     /// the stop position ends the input, after a fade, in silence.
     fn fill_input(&mut self, frames: usize) {
         self.input.clear();
-        let total = self.pcm.frames();
+        let total = self.source.frames();
         let fade = self.frame_at(STOP_FADE_MS).max(1);
         let mix_step = 1.0 / self.frame_at(MIX_RAMP_MS).max(1) as f32;
         for _ in 0..frames {
@@ -385,6 +354,10 @@ impl Engine {
                 self.input.extend([0.0; CHANNELS]);
                 continue;
             }
+            if self.read < total && !self.source.holds(self.read) {
+                self.input.extend([0.0; CHANNELS]);
+                continue;
+            }
             self.ramp_mix(mix_step);
             if self.read < total {
                 let gain = match self.stop_frame {
@@ -393,7 +366,7 @@ impl Engine {
                     }
                     _ => 1.0,
                 };
-                let frame = self.frame(self.read);
+                let frame = self.mixed(self.read);
                 self.input.extend(frame.map(|sample| sample * gain));
             } else {
                 self.input.extend([0.0; CHANNELS]);
@@ -404,7 +377,7 @@ impl Engine {
 
     /// Playback has reached the stop position: no more input from here on.
     fn end_here(&mut self) {
-        let rate_ratio = f64::from(self.pcm.sample_rate()) / f64::from(self.output_rate);
+        let rate_ratio = f64::from(self.source.sample_rate()) / f64::from(self.output_rate);
         let before = self.stretch.input_latency() as f64 / (self.speed * rate_ratio);
         let tail = before.ceil() as usize + self.stretch.output_latency() + self.frames_out(10);
         self.ended = Some(Ended {
@@ -414,12 +387,12 @@ impl Engine {
     }
 
     fn frame_at(&self, millis: u64) -> usize {
-        (millis * u64::from(self.pcm.sample_rate()) / 1_000) as usize
+        (millis * u64::from(self.source.sample_rate()) / 1_000) as usize
     }
 
     fn apply_pitch(&mut self) {
         // Playing samples of one rate at another changes the pitch; undo that here.
-        let rate_ratio = f64::from(self.pcm.sample_rate()) / f64::from(self.output_rate);
+        let rate_ratio = f64::from(self.source.sample_rate()) / f64::from(self.output_rate);
         let factor = 2.0_f64.powf(self.semitones / 12.0) * rate_ratio;
         self.stretch.set_transpose_factor(factor as f32, None);
     }
@@ -435,6 +408,9 @@ fn original_only() -> [f32; SOURCES] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::source::{MemorySource, Pcm};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const RATE: u32 = 44_100;
 
@@ -473,8 +449,11 @@ mod tests {
         (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
     }
 
-    fn stems_of(engine: Engine) -> Engine {
-        engine.with_stems(vec![sine(220.0, 4.0), sine(880.0, 4.0)])
+    /// A 440 Hz recording with stems of 220 and 880 Hz.
+    fn engine_with_stems() -> Engine {
+        let source = MemorySource::new(sine(440.0, 4.0))
+            .with_stems(vec![sine(220.0, 4.0), sine(880.0, 4.0)]);
+        Engine::new(source, RATE)
     }
 
     fn mix(change: impl FnOnce(&mut StemMix)) -> StemMix {
@@ -489,7 +468,7 @@ mod tests {
     #[test]
     fn the_mix_chooses_what_is_heard() {
         let heard = |mix: StemMix| {
-            let mut engine = stems_of(Engine::new(sine(440.0, 4.0), RATE));
+            let mut engine = engine_with_stems();
             engine.set_mix(&mix);
             engine.set_running(true);
             let rendered = render_seconds(&mut engine, 1.0);
@@ -511,7 +490,7 @@ mod tests {
 
     #[test]
     fn a_mix_changed_while_playing_moves_there_without_a_jump() {
-        let mut engine = stems_of(Engine::new(sine(440.0, 4.0), RATE));
+        let mut engine = engine_with_stems();
         engine.set_running(true);
         render_seconds(&mut engine, 0.5);
         engine.set_mix(&mix(|mix| {
@@ -530,7 +509,10 @@ mod tests {
     #[test]
     fn stems_of_another_rate_are_not_used() {
         let other = Arc::new(Pcm::new(vec![0.5; 200], 8_000));
-        let mut engine = Engine::new(sine(440.0, 1.0), RATE).with_stems(vec![other]);
+        let mut engine = Engine::new(
+            MemorySource::new(sine(440.0, 1.0)).with_stems(vec![other]),
+            RATE,
+        );
         engine.set_mix(&mix(|_| {}));
         engine.set_running(true);
         assert!(rms(&render_seconds(&mut engine, 0.5)) > 0.3);
@@ -767,5 +749,108 @@ mod tests {
         engine.set_running(true);
         let rendered = render_seconds(&mut engine, 0.5);
         assert!(rms(&rendered[RATE as usize / 4..]) > 0.5);
+    }
+
+    /// A source that holds only the frames in `from..to` until told otherwise.
+    struct Late {
+        audio: MemorySource,
+        held: Arc<[AtomicUsize; 2]>,
+    }
+
+    impl FrameSource for Late {
+        fn sample_rate(&self) -> u32 {
+            self.audio.sample_rate()
+        }
+        fn frames(&self) -> usize {
+            self.audio.frames()
+        }
+        fn stem_count(&self) -> usize {
+            0
+        }
+        fn holds(&self, index: usize) -> bool {
+            let [from, to] = &*self.held;
+            index >= self.frames()
+                || (from.load(Ordering::Relaxed)..to.load(Ordering::Relaxed)).contains(&index)
+        }
+        fn frame(&self, stem: Option<usize>, index: usize) -> [f32; CHANNELS] {
+            assert!(self.holds(index), "frame {index} read before it was there");
+            self.audio.frame(stem, index)
+        }
+    }
+
+    fn late_engine(to: usize) -> (Engine, Arc<[AtomicUsize; 2]>) {
+        let held = Arc::new([AtomicUsize::new(0), AtomicUsize::new(to)]);
+        let source = Late {
+            audio: MemorySource::new(sine(440.0, 8.0)),
+            held: held.clone(),
+        };
+        (
+            Engine::new(Box::new(source) as Box<dyn FrameSource>, RATE),
+            held,
+        )
+    }
+
+    fn deliver_all(held: &[AtomicUsize; 2]) {
+        held[0].store(0, Ordering::Relaxed);
+        held[1].store(usize::MAX, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn missing_audio_is_waited_for_without_moving_on() {
+        let (mut engine, held) = late_engine(RATE as usize);
+        engine.set_running(true);
+        let rendered = render_seconds(&mut engine, 2.0);
+        assert_eq!(engine.position_ms(), 1_000);
+        assert!(rms(&rendered[RATE as usize * 3 / 2..]) < 0.001);
+
+        deliver_all(&held);
+        let rendered = render_seconds(&mut engine, 1.0);
+        assert!(engine.position_ms() > 1_900);
+        assert!(rms(&rendered[RATE as usize / 2..]) > 0.5);
+    }
+
+    #[test]
+    fn a_seek_waits_for_the_audio_before_the_target_and_then_sounds_as_usual() {
+        let (mut late, held) = late_engine(0);
+        late.set_running(true);
+        late.seek_ms(3_000);
+        assert!(rms(&render_seconds(&mut late, 0.2)) < 0.001);
+        assert_eq!(late.position_ms(), 3_000);
+        deliver_all(&held);
+
+        let mut usual = Engine::new(sine(440.0, 8.0), RATE);
+        usual.set_running(true);
+        usual.seek_ms(3_000);
+        assert_eq!(
+            render_seconds(&mut late, 0.5),
+            render_seconds(&mut usual, 0.5)
+        );
+    }
+
+    #[test]
+    fn a_loop_waits_at_its_start_until_it_is_there() {
+        let (mut engine, held) = late_engine(usize::MAX);
+        held[0].store(RATE as usize, Ordering::Relaxed);
+        engine.set_loop_ms(Some((500, 2_000)));
+        engine.seek_ms(1_500);
+        engine.set_running(true);
+        render_seconds(&mut engine, 1.0);
+        assert_eq!(engine.position_ms(), 500);
+        deliver_all(&held);
+        render_seconds(&mut engine, 0.2);
+        assert!(engine.position_ms() > 600);
+    }
+
+    #[test]
+    fn a_scrub_piece_that_arrives_too_late_is_dropped() {
+        let (mut engine, held) = late_engine(0);
+        engine.scrub_ms(1_000);
+        assert!(rms(&render_seconds(&mut engine, 0.1)) < 0.001);
+        engine.scrub_ms(2_000);
+        assert_eq!(engine.grains.len(), 1);
+        deliver_all(&held);
+        // Longer than the piece of 120 ms.
+        assert!(rms(&render_seconds(&mut engine, 0.2)) > 0.3);
+        assert!(engine.grains.is_empty());
     }
 }

@@ -1,8 +1,9 @@
 //! The output device (cpal) and the thread that drives playback.
 
 use super::decode::decode_file;
-use super::engine::{Engine, Pcm};
+use super::engine::Engine;
 use super::player::{Audio, Command, CommandSink, PlayerCore};
+use super::source::Pcm;
 use super::volume::{SystemMixer, engine_gain};
 use crate::hooks::AudioHooks;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};

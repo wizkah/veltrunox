@@ -1,7 +1,8 @@
 //! Translates the shared playback state into engine commands. Pure decisions:
 //! the device, the clock and the file loading are passed in.
 
-use super::engine::{Engine, Pcm};
+use super::engine::Engine;
+use super::source::{MemorySource, Pcm};
 use std::sync::Arc;
 use veltrunox_core::{
     Millis, PlayMode, PlaybackState, RecordingId, StemMix, TuningHz, Volume, pitch_shift_semitones,
@@ -121,8 +122,9 @@ impl PlayerCore {
         let with_stems = self.with_stems;
         match recording.and_then(|id| load(id, with_stems)) {
             Some(audio) => {
-                let engine = Engine::new(audio.original, sink.output_rate());
-                sink.send(Command::Replace(Box::new(engine.with_stems(audio.stems))));
+                let source = MemorySource::new(audio.original).with_stems(audio.stems);
+                let engine = Engine::new(source, sink.output_rate());
+                sink.send(Command::Replace(Box::new(engine)));
                 self.engine_ready = true;
             }
             None => sink.send(Command::Unload),

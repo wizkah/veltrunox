@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Second step of ADR-016, no change in behaviour: the engine reads through a frame source and can wait for audio that is not there yet. The audio still comes from memory.
 - First step of streaming playback (ADR-016): new audio (uploads, imported files, stems) is also unpacked into `<data_dir>/cache`, limited by the new setting `cache_limit_bytes` (default 2 GiB). Playback does not read it yet. Uploads and unpacking are now written at no more than 3 MB/s.
 - Packages written by the analysis program name their model, so an import shows it instead of “Imported”. The stem set list in the mixer uses the normal text size.
 - The architecture, ADR-015 and the design specification (section 5.7) describe one stem set per model and the choice of model.
