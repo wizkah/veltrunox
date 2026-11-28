@@ -1,7 +1,8 @@
 # ADR-006 – Audio pipeline
 
 **Status:** Accepted  
-**Date:** 2026-11-21
+**Date:** 2026-11-21  
+**Amended by:** ADR-016 (streaming playback from disk)
 
 ## Context
 

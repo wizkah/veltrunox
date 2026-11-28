@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-26  
+**Amended by:** ADR-016 (streaming playback from disk)
 **Amends:** ADR-004 (stem files), ADR-005 (mix intents), ADR-006 (the engine plays a mix)
 
 ## Context

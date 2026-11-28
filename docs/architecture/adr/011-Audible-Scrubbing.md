@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-22  
+**Amended by:** ADR-016 (streaming playback from disk)
 **Replaces:** the scrubbing paragraph of ADR-005 (the fallback "hold the sound while scrubbing")
 
 ## Context

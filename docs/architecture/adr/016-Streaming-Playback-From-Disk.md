@@ -1,8 +1,8 @@
 # ADR-016 – Streaming playback from disk
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Date:** 2026-11-27  
-**Amends (once accepted):** ADR-006 (decoded audio held in memory), ADR-011 (source of scrub pieces), ADR-015 (memory of stems)
+**Amends:** ADR-006 (decoded audio held in memory), ADR-011 (source of scrub pieces), ADR-015 (memory of stems)
 
 ## Context
 
@@ -17,7 +17,7 @@ The engine runs in the audio callback, which must not block, allocate or read fi
 - Stems are unpacked when a package is imported or an analysis finishes; originals after upload or import. A missing file is made when it is needed; this takes as long as decoding it or writing it within the limit below, whichever is longer.
 - Unpacking runs block by block on a worker thread, writes a temporary file and renames it.
 - Unpacking and receiving uploads flush to the card after every MB (`fdatasync`) and are limited to 3 MB/s, so that writing does not stall reading.
-- The cache has a configurable size limit. The least recently used recordings are removed first, never the loaded one. If the disk is full, the recording does not load and clients are told why.
+- The cache has a configurable size limit (default 2 GB). The least recently used recordings are removed first, never the loaded one. If the disk is full, the recording does not load and clients are told why.
 
 **Waiting for stems.** If stems are switched on before all of them are unpacked, the original keeps playing and clients show the progress; the stems take over at the current position once they are ready. If the original itself is missing, the recording is silent until it is there, also with progress shown. For four stems of 4:28 the writing limit alone means about 70 s (calculated).
 
