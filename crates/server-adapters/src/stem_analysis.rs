@@ -2,6 +2,7 @@
 //! time and imports what it wrote.
 
 use crate::stem_package::{StemStore, read_structure};
+use crate::unpacked::UnpackQueue;
 use std::{
     collections::HashMap,
     ffi::OsString,
@@ -140,6 +141,7 @@ pub(crate) struct JobContext {
     pub store: Arc<StemStore>,
     pub playback: Arc<PlaybackService>,
     pub broadcast: Arc<dyn PlaybackBroadcast>,
+    pub unpacker: Option<Arc<UnpackQueue>>,
 }
 
 type States = Arc<Mutex<HashMap<RecordingId, Job>>>;
@@ -273,6 +275,9 @@ fn split(
     let _ = context.store.sweep(context.stem_repository.as_ref());
     let installed =
         installed.map_err(|error| failed("stems_analysis_failed")(error.to_string()))?;
+    if let Some(unpacker) = &context.unpacker {
+        unpacker.enqueue(installed.recording.id);
+    }
     context
         .playback
         .reload_mix(installed.recording.id)

@@ -5,6 +5,7 @@ use crate::{
     audio::probe_file,
     http::{ApiError, blocking},
     hub::Hub,
+    paced::Pacer,
     state::AppState,
 };
 use axum::{
@@ -203,6 +204,9 @@ pub(crate) async fn upload(
         temporary.keep();
         app.hub.library_changed();
         app.analysis_queue.enqueue(recording.id);
+        if let Some(unpacker) = &app.unpacker {
+            unpacker.enqueue(recording.id);
+        }
     }
     let status = if existing {
         StatusCode::OK
@@ -246,6 +250,7 @@ async fn receive(
     let mut received = 0u64;
     let mut chunks = body.into_data_stream();
     let mut last_report = Instant::now();
+    let mut pacer = Pacer::new(last_report);
     while let Some(chunk) = chunks.next().await {
         let chunk = chunk.map_err(|_| {
             refused(
@@ -259,9 +264,7 @@ async fn receive(
             return Err(too_large(store.max_bytes));
         }
         hasher.update(&chunk);
-        file.write_all(&chunk)
-            .await
-            .map_err(|_| ApiError::Internal)?;
+        write_paced(&mut file, &chunk, &mut pacer).await?;
         if let Some((hub, id)) = progress
             && last_report.elapsed() >= PROGRESS_INTERVAL
         {
@@ -282,6 +285,22 @@ async fn receive(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect())
+}
+
+/// Writes at the rate that leaves the card readable for playback (ADR-016).
+pub(crate) async fn write_paced(
+    file: &mut tokio::fs::File,
+    chunk: &[u8],
+    pacer: &mut Pacer,
+) -> Result<(), ApiError> {
+    file.write_all(chunk)
+        .await
+        .map_err(|_| ApiError::Internal)?;
+    if pacer.wrote(chunk.len()) {
+        file.sync_data().await.map_err(|_| ApiError::Internal)?;
+        tokio::time::sleep(pacer.flushed(Instant::now())).await;
+    }
+    Ok(())
 }
 
 /// The optional upload id; a malformed one is refused rather than ignored.

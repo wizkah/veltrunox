@@ -12,7 +12,7 @@ The engine runs in the audio callback, which must not block, allocate or read fi
 
 ## Decision
 
-**Unpacked cache.** Every track that is played (original or stem) is first unpacked into a file of raw interleaved stereo `i16` at its own sample rate, named by the content hash, in `<data_dir>/cache/`. Frame *n* is at byte *4n*, so any position is read without a decoder. The cache is derived data: it is not backed up and may be deleted while the server is stopped.
+**Unpacked cache.** Every track that is played (original or stem) is first unpacked into a file of raw interleaved stereo `i16` at its own sample rate, named by content hash and sample rate, in `<data_dir>/cache/`. Frame *n* is at byte *4n*, so any position is read without a decoder. The cache is derived data: it is not backed up and may be deleted while the server is stopped.
 
 - Stems are unpacked when a package is imported or an analysis finishes; originals after upload or import. A missing file is made when it is needed; this takes as long as decoding it or writing it within the limit below, whichever is longer.
 - Unpacking runs block by block on a worker thread, writes a temporary file and renames it.

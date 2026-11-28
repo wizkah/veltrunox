@@ -3777,6 +3777,7 @@ dependencies = [
  "sha2",
  "signalsmith-stretch",
  "symphonia",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "veltrunox-client-adapters",

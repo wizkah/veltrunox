@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- First step of streaming playback (ADR-016): new audio (uploads, imported files, stems) is also unpacked into `<data_dir>/cache`, limited by the new setting `cache_limit_bytes` (default 2 GiB). Playback does not read it yet. Uploads and unpacking are now written at no more than 3 MB/s.
 - Packages written by the analysis program name their model, so an import shows it instead of “Imported”. The stem set list in the mixer uses the normal text size.
 - The architecture, ADR-015 and the design specification (section 5.7) describe one stem set per model and the choice of model.
 - A recording keeps one stem set per model: splitting again with another model adds a set instead of being unavailable. The mixer chooses which set plays (`PUT /api/v1/recordings/{id}/stems/selected`, right of playback control; resets the mix) and deletes the shown one (`DELETE …/stems?model=NAME`). Packages name their model; a package replaces only the set of that model. Stems stored before appear as “Imported” (database migration on first start).

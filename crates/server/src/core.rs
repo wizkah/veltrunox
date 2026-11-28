@@ -5,7 +5,8 @@ use std::{error::Error, sync::Arc};
 use veltrunox_core::RecordingTitle;
 use veltrunox_server_adapters::{
     AppState, Argon2Hasher, AudioPlayback, ProgramSeparator, RandomTokens, SqliteStore, StemStore,
-    SystemClock, SystemWallClock, UploadStore, import_directory, system_volume, watch_end,
+    SystemClock, SystemWallClock, UnpackedCache, UploadStore, import_directory, system_volume,
+    watch_end,
 };
 use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository};
 
@@ -31,9 +32,12 @@ pub fn open_store(config: &Config) -> Result<Arc<SqliteStore>, Box<dyn Error>> {
 /// background tasks live as long as that runtime.
 pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error>> {
     let store = open_store(config)?;
-    if let Some(directory) = &config.media_dir {
-        let added = import_directory(directory, store.as_ref())?;
-        println!("imported {added} new audio file(s)");
+    let imported = match &config.media_dir {
+        Some(directory) => import_directory(directory, store.as_ref())?,
+        None => Vec::new(),
+    };
+    if config.media_dir.is_some() {
+        println!("imported {} new audio file(s)", imported.len());
     }
     if seed == Seed::Samples {
         add_sample_recordings_if_empty(store.as_ref())?;
@@ -81,7 +85,14 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
         &config.stem_directory(),
         config.max_upload_bytes,
         store_for_stems.as_ref(),
+    )?)
+    .with_unpacked(UnpackedCache::open(
+        &config.cache_directory(),
+        config.cache_limit_bytes,
     )?);
+    if let Some(unpacker) = &app.unpacker {
+        imported.into_iter().for_each(|id| unpacker.enqueue(id));
+    }
     let app = match config.stem_analysis_program() {
         Some(program) => app.with_stem_analysis(Arc::new(ProgramSeparator::new(&program))),
         None => app,

@@ -3,6 +3,7 @@ use crate::hooks::{AudioHooks, LengthCache};
 use crate::hub::Hub;
 use crate::stem_analysis::{JobContext, StemJobs};
 use crate::stem_package::StemStore;
+use crate::unpacked::{UnpackQueue, UnpackedCache};
 use crate::upload::UploadStore;
 use std::sync::Arc;
 use veltrunox_core::{PlaybackState, Volume};
@@ -30,6 +31,8 @@ pub struct AppState {
     pub stem_jobs: Option<Arc<StemJobs>>,
     pub analysis: Arc<AnalysisService>,
     pub analysis_queue: Arc<AnalysisQueue>,
+    /// `None` keeps no unpacked cache.
+    pub unpacker: Option<Arc<UnpackQueue>>,
     /// `None` leaves the server open: everybody may do everything.
     pub accounts: Option<Arc<AccountService>>,
     /// `None` knows no API tokens: a token is not accepted and none can be made.
@@ -150,6 +153,7 @@ impl AppState {
             stem_repository: store.clone(),
             stem_store: None,
             stem_jobs: None,
+            unpacker: None,
             stems,
             waveforms: store,
             bookmarks,
@@ -178,6 +182,16 @@ impl AppState {
         self
     }
 
+    /// Unpacks new audio into the cache; needed before `with_stem_analysis`.
+    pub fn with_unpacked(mut self, cache: UnpackedCache) -> Self {
+        self.unpacker = Some(Arc::new(UnpackQueue::start(
+            Arc::new(cache),
+            self.media.clone(),
+            self.stem_repository.clone(),
+        )));
+        self
+    }
+
     /// Analyses recordings into stems with the separator; needs `with_stems` first.
     pub fn with_stem_analysis(mut self, separator: Arc<dyn StemSeparator>) -> Self {
         self.stem_jobs = self.stem_store.clone().map(|store| {
@@ -191,6 +205,7 @@ impl AppState {
                     store,
                     playback: self.playback.clone(),
                     broadcast: self.hub.clone(),
+                    unpacker: self.unpacker.clone(),
                 },
             ))
         });

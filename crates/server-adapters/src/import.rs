@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
-use veltrunox_core::RecordingTitle;
+use veltrunox_core::{RecordingId, RecordingTitle};
 use veltrunox_server_app::{MediaCatalog, StorageError};
 
 /// Formats the decoder is expected to read (ADR-006).
@@ -18,12 +18,12 @@ pub enum ImportError {
     Storage(#[from] StorageError),
 }
 
-/// Adds one recording per audio file whose content is not known yet; returns how many.
+/// Adds one recording per audio file whose content is not known yet; returns the added ones.
 /// Files are taken in name order, so the library order is stable.
 pub fn import_directory(
     directory: &Path,
     catalog: &dyn MediaCatalog,
-) -> Result<usize, ImportError> {
+) -> Result<Vec<RecordingId>, ImportError> {
     let mut files: Vec<_> = fs::read_dir(directory)?
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
@@ -31,15 +31,15 @@ pub fn import_directory(
         .filter(|path| path.is_file() && has_audio_extension(path))
         .collect();
     files.sort();
-    let mut added = 0;
+    let mut added = Vec::new();
     for path in files {
         let Some(title) = title_of(&path) else {
             continue;
         };
         let hash = content_hash(&path)?;
         let absolute = fs::canonicalize(&path)?;
-        if catalog.add_media(title, &absolute, &hash)?.is_some() {
-            added += 1;
+        if let Some(recording) = catalog.add_media(title, &absolute, &hash)? {
+            added.push(recording.id);
         }
     }
     Ok(added)
@@ -96,7 +96,7 @@ mod tests {
         fs::write(dir.join("copy.flac"), b"one").unwrap();
         let store = SqliteStore::in_memory().unwrap();
 
-        assert_eq!(import_directory(&dir, &store).unwrap(), 2);
+        assert_eq!(import_directory(&dir, &store).unwrap().len(), 2);
         let titles: Vec<_> = store
             .list()
             .unwrap()
@@ -105,7 +105,7 @@ mod tests {
             .collect();
         assert_eq!(titles, ["a-song", "b-song"]);
 
-        assert_eq!(import_directory(&dir, &store).unwrap(), 0);
+        assert!(import_directory(&dir, &store).unwrap().is_empty());
         let first = store.list().unwrap()[0].id;
         let path = store.media_path(first).unwrap().unwrap();
         assert!(path.ends_with("a-song.MP3"));

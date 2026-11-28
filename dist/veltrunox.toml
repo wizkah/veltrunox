@@ -17,6 +17,10 @@ data_dir = "data"
 # Largest accepted upload in bytes (default 512 MiB).
 # max_upload_bytes = 536870912
 
+# Largest size of the unpacked audio cache in "<data_dir>/cache" in bytes (default 2 GiB).
+# The cache is rebuilt from the audio files when needed and needs no backup.
+# cache_limit_bytes = 2147483648
+
 # Audio output device by name; the default device if unset. On a Raspberry Pi the default
 # may be an unconnected HDMI output, for example "alsa:plughw:CARD=Headphones,DEV=0".
 # audio_device = "alsa:plughw:CARD=Headphones,DEV=0"

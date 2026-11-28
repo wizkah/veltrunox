@@ -3,9 +3,11 @@
 use crate::{
     access::Caller,
     http::{ApiError, blocking},
+    paced::Pacer,
     state::AppState,
     stem_analysis::{Job, JobState, StemTask},
     stem_package::{PackageError, StemStore, read_structure},
+    upload::write_paced,
 };
 use axum::{
     Json, Router,
@@ -18,6 +20,7 @@ use axum::{
 use futures_util::StreamExt;
 use serde::Deserialize;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::io::AsyncWriteExt;
 use veltrunox_core::{Capability, Reason, RecordingId, Refusal};
 use veltrunox_core::{SplitModel, StemSource};
@@ -93,6 +96,9 @@ async fn import_package(
         // Replaced stems, or the files of a refused package, are not referred to any more.
         let _ = store.sweep(app.stem_repository.as_ref());
         let imported = imported?;
+        if let Some(unpacker) = &app.unpacker {
+            unpacker.enqueue(imported.recording.id);
+        }
         app.playback
             .reload_mix(imported.recording.id)
             .map_err(|_| ApiError::Internal)?;
@@ -111,6 +117,7 @@ async fn receive(body: Body, path: &std::path::Path, limit: u64) -> Result<(), A
         .await
         .map_err(|_| ApiError::Internal)?;
     let mut received = 0_u64;
+    let mut pacer = Pacer::new(Instant::now());
     let mut chunks = body.into_data_stream();
     while let Some(chunk) = chunks.next().await {
         let chunk = chunk.map_err(|_| {
@@ -131,9 +138,7 @@ async fn receive(body: Body, path: &std::path::Path, limit: u64) -> Result<(), A
                 ),
             ));
         }
-        file.write_all(&chunk)
-            .await
-            .map_err(|_| ApiError::Internal)?;
+        write_paced(&mut file, &chunk, &mut pacer).await?;
     }
     file.flush().await.map_err(|_| ApiError::Internal)
 }

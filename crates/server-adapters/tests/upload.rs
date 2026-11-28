@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use support::store_with_recording;
 use veltrunox_core::{Intent, RecordingId};
 use veltrunox_server_adapters::{
-    AppState, Argon2Hasher, RandomTokens, SqliteStore, SystemClock, SystemWallClock, UploadStore,
-    import_directory, router, watch_end,
+    AppState, Argon2Hasher, RandomTokens, SqliteStore, SystemClock, SystemWallClock, UnpackedCache,
+    UploadStore, import_directory, router, watch_end,
 };
 use veltrunox_server_app::{AccountService, MediaCatalog};
 
@@ -526,4 +526,31 @@ async fn rights_decide_who_uploads_and_who_manages() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(files_in(&server.media).is_empty());
     let _ = &server.store;
+}
+
+#[tokio::test]
+async fn an_upload_is_unpacked_into_the_cache() {
+    let store = Arc::new(SqliteStore::in_memory().unwrap());
+    let media = fresh_directory("unpack-media");
+    let cache = fresh_directory("unpack-cache");
+    let app = AppState::new(store.clone(), Arc::new(SystemClock::new()))
+        .with_uploads(UploadStore::open(&media, 1 << 20, store.as_ref()).unwrap())
+        .with_unpacked(UnpackedCache::open(&cache, 1 << 20).unwrap());
+    let url = serve(app).await;
+
+    let (status, _) = upload(&url, None, "tone.wav", wav(1, 440.0)).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // One second of stereo `i16`; the temporary file has another name and size on the way.
+    let started = Instant::now();
+    loop {
+        let files = files_in(&cache);
+        if files.iter().any(|name| name.ends_with(".8000.pcm16")) {
+            let size = std::fs::metadata(cache.join(&files[0])).unwrap().len();
+            assert_eq!(size, u64::from(RATE) * 4);
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(20), "not unpacked");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }

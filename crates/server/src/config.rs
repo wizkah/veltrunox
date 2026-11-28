@@ -33,6 +33,8 @@ pub struct Config {
     pub analysis_program: Option<PathBuf>,
     /// Largest accepted upload in bytes.
     pub max_upload_bytes: u64,
+    /// Largest size of the unpacked cache in `<data_dir>/cache`, in bytes.
+    pub cache_limit_bytes: u64,
     /// Transport security of the endpoint.
     pub tls: TlsMode,
     /// Certificate chain (PEM) for `tls = "files"`.
@@ -66,6 +68,7 @@ impl Default for Config {
             upload_dir: None,
             analysis_program: None,
             max_upload_bytes: 512 << 20,
+            cache_limit_bytes: 2 << 30,
             tls: TlsMode::Off,
             tls_cert_file: None,
             tls_key_file: None,
@@ -94,6 +97,11 @@ impl Config {
     /// Where the stem files of the recordings are kept.
     pub fn stem_directory(&self) -> PathBuf {
         self.data_dir.join("stems")
+    }
+
+    /// Where the unpacked tracks are kept; derived data that needs no backup.
+    pub fn cache_directory(&self) -> PathBuf {
+        self.data_dir.join("cache")
     }
 
     /// The analysis program to use, if there is one.

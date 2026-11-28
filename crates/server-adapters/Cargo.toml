@@ -13,7 +13,7 @@ veltrunox-core.workspace = true
 veltrunox-protocol.workspace = true
 veltrunox-server-app.workspace = true
 axum = { workspace = true, features = ["ws"] }
-tokio = { workspace = true, features = ["fs", "io-util"] }
+tokio = { workspace = true, features = ["fs", "io-util", "time"] }
 futures-util = { version = "0.3", default-features = false }
 thiserror.workspace = true
 serde_json = "1"
@@ -33,6 +33,7 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 alsa = "0.11"
 
 [dev-dependencies]
+tempfile = "3"
 reqwest = { workspace = true, features = ["json"] }
 ewebsock = "0.8"
 veltrunox-client-adapters.workspace = true

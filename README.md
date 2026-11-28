@@ -52,7 +52,7 @@ cargo test --workspace
 cargo run -p veltrunox-server -- --config veltrunox.toml
 ```
 
-The server reads its settings from a TOML file (`--config <file>`; without the option `veltrunox.toml` in the working directory, else `/etc/veltrunox/veltrunox.toml`, else the defaults). All keys are optional; `dist/veltrunox.toml` documents them. By default the server keeps its data in `data/` (ignored by Git).
+The server reads its settings from a TOML file (`--config <file>`; without the option `veltrunox.toml` in the working directory, else `/etc/veltrunox/veltrunox.toml`, else the defaults). All keys are optional; `dist/veltrunox.toml` documents them. By default the server keeps its data in `data/` (ignored by Git). Its folder `cache/` holds unpacked audio that is rebuilt when needed and can be left out of backups.
 
 Users can be administered on the machine itself, with the server stopped or running (for example to set up an admin or after a forgotten password): `veltrunox-server [--config <file>] users list|add|passwd|role|enable|disable|delete|guest|policy`, see `veltrunox-server users` for the details. Passwords are asked for without echo, or read from standard input with `--password-stdin`. Run it as the user that owns the data directory, so the database files keep their owner: `sudo -u veltrunox veltrunox-server users passwd anna`. The installer sets `data_dir` to an absolute path, so the working directory does not matter; with a relative `data_dir` (the default) it does.
 
