@@ -39,7 +39,7 @@ Limits to know before using it:
 - Transport is plain HTTP by default. Use it in a trusted network only, or switch on [HTTPS](#https). Do not expose the server to the internet; see [SECURITY.md](SECURITY.md).
 - Phones and tablets with touch have hardly been checked.
 - The macOS application is not signed or notarized.
-- Stems need much disk space in the cache (about 50 MB per stem of a 4.5-minute recording); streaming them on a Raspberry Pi has not been tried yet.
+- A recording plays from memory (about 100 MB for 4.5 minutes). Stems are streamed from an unpacked copy on disk (about 50 MB per stem of that length) and can be switched on once it is written; streaming them on a Raspberry Pi has had a first short trial only.
 
 ## Technology
 

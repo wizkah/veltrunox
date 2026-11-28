@@ -1,6 +1,7 @@
 use crate::analysis_worker::{AnalysisQueue, FileAnalyzer};
 use crate::hooks::{AudioHooks, LengthCache};
 use crate::hub::Hub;
+use crate::paced::CardUse;
 use crate::stem_analysis::{JobContext, StemJobs};
 use crate::stem_package::StemStore;
 use crate::unpacked::{UnpackQueue, UnpackedCache};
@@ -168,6 +169,14 @@ impl AppState {
             owner_token: None,
             setup_closed: false,
         }
+    }
+
+    /// How writing audio has to treat the card.
+    pub(crate) fn card_use(&self) -> CardUse {
+        self.unpacker
+            .as_ref()
+            .map(|unpacker| unpacker.card())
+            .unwrap_or_default()
     }
 
     /// Accepts uploads into the store.

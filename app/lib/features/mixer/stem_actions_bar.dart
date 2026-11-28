@@ -13,6 +13,7 @@ class StemActionsBar extends StatelessWidget {
   const StemActionsBar({
     required this.stemsEnabled,
     this.onEnabled,
+    this.stemsReady = true,
     this.onSplit,
     this.existingSets = const {},
     this.setPicker,
@@ -26,6 +27,9 @@ class StemActionsBar extends StatelessWidget {
 
   final bool stemsEnabled;
   final ValueChanged<bool>? onEnabled;
+
+  /// Until the stems can be heard they cannot be switched on, only off.
+  final bool stemsReady;
 
   /// Told which model to split with.
   final ValueChanged<SplitModel>? onSplit;
@@ -56,7 +60,10 @@ class StemActionsBar extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Switch(value: stemsEnabled, onChanged: onEnabled),
+              Switch(
+                value: stemsEnabled,
+                onChanged: stemsReady || stemsEnabled ? onEnabled : null,
+              ),
               const SizedBox(width: AppSpace.s2),
               Text(MixerTexts.stems),
             ],

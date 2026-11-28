@@ -1,15 +1,21 @@
-//! Gives playback the audio of a recording from the unpacked cache (ADR-016). What is not
-//! there yet is unpacked on a thread of its own, which says when it is done; meanwhile the
-//! original plays without its stems, or there is silence.
+//! Gives playback the audio of a recording (ADR-016): from memory, or for stems and for very
+//! large recordings from the unpacked cache. What is not there yet is unpacked on a thread of
+//! its own; stems are prepared while the original already plays from memory.
 
+use super::decode::decode_within;
+use super::memory;
 use super::output::AudioFiles;
 use super::player::Audio;
+use super::source::{MemorySource, Pcm};
 use super::stream::StreamSource;
 use crate::hooks::AudioHooks;
 use crate::hub::{Preparation, PreparationState};
+use crate::paced::CardUse;
 use crate::unpacked::{Source, Unpacked, sources_of};
 use std::collections::HashSet;
-use std::sync::mpsc;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use veltrunox_core::{Millis, RecordingId};
 
@@ -28,10 +34,19 @@ pub(super) struct Loader {
     /// forgotten once another recording is loaded.
     waiting: HashSet<RecordingId>,
     failed: HashSet<(RecordingId, Vec<String>)>,
+    /// The recording asked for last; clients only hear about its preparation.
+    current: Arc<AtomicU64>,
+    /// The recording whose audio is incomplete until something is unpacked.
+    awaited: Option<RecordingId>,
+    /// Bytes of the audio last given from memory.
+    held: u64,
+    streaming: bool,
+    /// The bytes a recording may take in memory, given what is held already.
+    budget: fn(u64) -> u64,
 }
 
 impl Loader {
-    /// `ready` is called when a requested recording has been unpacked or has failed.
+    /// `ready` is called when something requested has been unpacked or has failed.
     pub(super) fn start(
         files: AudioFiles,
         hooks: AudioHooks,
@@ -39,15 +54,19 @@ impl Loader {
     ) -> Self {
         let (requests, incoming) = mpsc::channel::<Request>();
         let (done, finished) = mpsc::channel();
+        let current = Arc::new(AtomicU64::new(0));
         let unpacking = files.cache.clone();
         let progress = hooks.clone();
+        let shown = current.clone();
         thread::spawn(move || {
             for request in incoming {
                 let tell = |state| {
-                    progress.preparation(Preparation {
-                        recording: request.id,
-                        state,
-                    });
+                    if shown.load(Ordering::Relaxed) == request.id.value() {
+                        progress.preparation(Preparation {
+                            recording: request.id,
+                            state,
+                        });
+                    }
                 };
                 tell(PreparationState::Running(0));
                 let outcome = unpacking.ensure_reporting(&request.sources, &|percent| {
@@ -72,20 +91,38 @@ impl Loader {
             finished,
             waiting: HashSet::new(),
             failed: HashSet::new(),
+            current,
+            awaited: None,
+            held: 0,
+            streaming: false,
+            budget: memory::budget,
         }
+    }
+
+    /// Whether the audio last given should be loaded again now that something is unpacked.
+    pub(super) fn awaits(&self, id: RecordingId) -> bool {
+        self.awaited == Some(id)
+    }
+
+    pub(super) fn card(&self) -> CardUse {
+        self.files.cache.card()
+    }
+
+    /// Whether the audio last given is read from the card.
+    pub(super) fn streaming(&self) -> bool {
+        self.streaming
     }
 
     /// The audio as far as it is ready; `None` while even the original is not.
     pub(super) fn load(&mut self, id: RecordingId, with_stems: bool) -> Option<Audio> {
+        self.streaming = false;
+        self.awaited = None;
+        self.current.store(id.value(), Ordering::Relaxed);
         let sources = sources_of(&*self.files.media, &*self.files.stems, id)
             .map_err(|error| eprintln!("recording {id}: {error}"))
             .ok()?;
-        let wanted = if with_stems {
-            &sources[..]
-        } else {
-            &sources[..sources.len().min(1)]
-        };
-        let hashes = hashes_of(wanted);
+        let original = sources.first()?;
+        let hashes = hashes_of(&sources);
         self.note_finished();
         self.failed.retain(|(failed, _)| *failed == id);
         // What is played is not removed to make room.
@@ -94,21 +131,73 @@ impl Loader {
             .iter()
             .map(|hash| self.files.cache.find(hash))
             .collect();
-        let missing = found.iter().any(Option::is_none);
-        if !missing {
-            // Clears what an earlier try may have left, for example stems now switched off.
-            self.hooks.preparation(Preparation {
-                recording: id,
-                state: PreparationState::Done,
-            });
+        let has_stems = sources.len() > 1;
+        let complete = found.iter().all(Option::is_some);
+        if complete {
+            // Clears what an earlier try may have left.
+            self.tell(id, PreparationState::Done);
+        } else if has_stems && !self.failed.contains(&(id, hashes)) {
+            // Said before decoding, so that stems are not offered meanwhile.
+            self.tell(id, PreparationState::Running(0));
         }
-        if missing && !self.failed.contains(&(id, hashes)) && self.waiting.insert(id) {
+        if !(with_stems && has_stems && complete)
+            && let Some(audio) = self.decode(id, &original.path)?
+        {
+            if !has_stems {
+                // Nothing is missing to play it.
+                self.tell(id, PreparationState::Done);
+            } else if !complete {
+                self.request(id, &sources);
+                self.awaited = with_stems.then_some(id);
+            }
+            return Some(audio);
+        }
+        self.held = 0;
+        let original_there = found.first().is_some_and(Option::is_some);
+        let wanted = if with_stems { found.len() } else { 1 };
+        if !original_there {
+            // The original first: it is what is waited for.
+            self.request(id, &sources[..1]);
+        } else if !complete {
+            self.request(id, &sources);
+        }
+        if found[..wanted].iter().any(Option::is_none) {
+            self.awaited = Some(id);
+        }
+        let audio = self.open(id, &found[..wanted]);
+        self.streaming = audio.is_some();
+        audio
+    }
+
+    /// The recording from memory; `Some(None)` if it is too large for that.
+    fn decode(&mut self, id: RecordingId, path: &Path) -> Option<Option<Audio>> {
+        let decoded = decode_within(path, (self.budget)(self.held))
+            .map_err(|error| eprintln!("recording {id} ({}): {error}", path.display()))
+            .ok()?;
+        Some(decoded.map(|pcm| self.keep(id, pcm)))
+    }
+
+    fn keep(&mut self, id: RecordingId, pcm: Pcm) -> Audio {
+        self.held = (pcm.frames() * 2 * size_of::<f32>()) as u64;
+        self.hooks
+            .recording_length(id, Millis::new(pcm.duration_ms()));
+        Box::new(MemorySource::new(Arc::new(pcm)))
+    }
+
+    fn tell(&self, id: RecordingId, state: PreparationState) {
+        self.hooks.preparation(Preparation {
+            recording: id,
+            state,
+        });
+    }
+
+    fn request(&mut self, id: RecordingId, sources: &[Source]) {
+        if !self.failed.contains(&(id, hashes_of(sources))) && self.waiting.insert(id) {
             let _ = self.requests.send(Request {
                 id,
-                sources: wanted.to_vec(),
+                sources: sources.to_vec(),
             });
         }
-        self.open(id, &found)
     }
 
     fn note_finished(&mut self) {
@@ -189,12 +278,27 @@ mod tests {
             cache: Arc::new(UnpackedCache::open(&directory.join("cache"), limit).unwrap()),
         };
         let (done, ready) = mpsc::channel();
-        let loader = Loader::start(files, hooks, move |_| done.send(()).unwrap());
+        let mut loader = Loader::start(files, hooks, move |_| done.send(()).unwrap());
+        // Nothing fits into memory, so everything is streamed.
+        loader.budget = |_| 0;
         (loader, id, lengths, ready)
     }
 
     #[test]
-    fn a_recording_that_is_not_cached_is_unpacked_and_then_loads() {
+    fn a_recording_plays_from_memory_without_being_unpacked() {
+        let (mut loader, id, lengths, ready) = loader(1 << 20);
+        loader.budget = |_| 1 << 20;
+
+        let audio = loader.load(id, false).unwrap();
+
+        assert_eq!((audio.sample_rate(), audio.frames()), (8_000, 8_000));
+        assert_eq!(lengths.length(id), Some(Millis::new(1_000)));
+        assert!(!loader.streaming() && !loader.awaits(id));
+        assert!(ready.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn a_recording_too_large_for_memory_is_unpacked_and_then_streamed() {
         let (mut loader, id, lengths, ready) = loader(1 << 20);
 
         assert!(loader.load(id, false).is_none());
@@ -203,6 +307,7 @@ mod tests {
         let audio = loader.load(id, false).unwrap();
         assert_eq!((audio.sample_rate(), audio.frames()), (8_000, 8_000));
         assert_eq!(lengths.length(id), Some(Millis::new(1_000)));
+        assert!(loader.streaming());
     }
 
     #[test]

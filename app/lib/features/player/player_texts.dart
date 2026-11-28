@@ -61,5 +61,5 @@ abstract final class PlayerTexts {
       semitones > 0 ? '+$semitones' : '$semitones';
 
   static String preparingAudio(int percent) =>
-      tr('Audio wird vorbereitet … $percent %', 'Preparing audio … $percent %');
+      tr('Wird vorbereitet … $percent %', 'Preparing … $percent %');
 }

@@ -3,7 +3,7 @@
 //! position can be read without a decoder. Derived data, limited in size.
 
 use crate::audio::decode_blocks;
-use crate::paced::PacedFile;
+use crate::paced::{CardUse, PacedFile};
 use std::{
     collections::HashSet,
     fs::{self, File},
@@ -60,6 +60,7 @@ pub struct UnpackedCache {
     writing: Mutex<()>,
     /// Tracks in use by playback.
     pinned: Mutex<Vec<String>>,
+    card: CardUse,
 }
 
 impl UnpackedCache {
@@ -81,6 +82,7 @@ impl UnpackedCache {
             limit,
             writing: Mutex::new(()),
             pinned: Mutex::default(),
+            card: CardUse::default(),
         })
     }
 
@@ -93,6 +95,11 @@ impl UnpackedCache {
                 sample_rate,
             })
         })
+    }
+
+    /// Whether playback reads from the card; everything that writes audio paces itself then.
+    pub fn card(&self) -> CardUse {
+        self.card.clone()
     }
 
     /// Names the tracks in use, which are not removed to make room; replaces the last ones.
@@ -159,7 +166,7 @@ impl UnpackedCache {
             self.directory
                 .join(format!("{TEMPORARY_PREFIX}{}", source.hash)),
         );
-        let mut file = PacedFile::create(&temporary.0)?;
+        let mut file = PacedFile::create(&temporary.0, self.card())?;
         let mut bytes = Vec::new();
         let mut written = 0_u64;
         // The decoder cannot be stopped from here; after a failure nothing more is written.
@@ -272,26 +279,36 @@ fn append_i16_stereo(bytes: &mut Vec<u8>, interleaved: &[f32], channels: usize) 
 /// Unpacks recordings one after the other on a background thread.
 pub struct UnpackQueue {
     jobs: mpsc::Sender<RecordingId>,
+    card: CardUse,
 }
 
 impl UnpackQueue {
+    pub(crate) fn card(&self) -> CardUse {
+        self.card.clone()
+    }
+
     pub(crate) fn start(
         cache: Arc<UnpackedCache>,
         media: Arc<dyn MediaCatalog>,
         stems: Arc<dyn StemRepository>,
     ) -> Self {
         let (jobs, incoming) = mpsc::channel();
+        let card = cache.card();
         thread::spawn(move || {
             for id in incoming {
                 let unpacked = sources_of(&*media, &*stems, id)
                     .map_err(|error| error.to_string())
-                    .and_then(|sources| cache.ensure(&sources).map_err(|error| error.to_string()));
+                    // A recording without stems plays from memory.
+                    .and_then(|sources| match sources.len() {
+                        0 | 1 => Ok(Vec::new()),
+                        _ => cache.ensure(&sources).map_err(|error| error.to_string()),
+                    });
                 if let Err(error) = unpacked {
                     eprintln!("recording {id}: {error}");
                 }
             }
         });
-        Self { jobs }
+        Self { jobs, card }
     }
 
     pub fn enqueue(&self, id: RecordingId) {

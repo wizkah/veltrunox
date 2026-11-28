@@ -324,7 +324,7 @@ fn run(
     hooks: &AudioHooks,
     incoming: &Receiver<Input>,
 ) {
-    let mut load = |id: RecordingId, with_stems: bool| loader.load(id, with_stems);
+    let card = loader.card();
     let tuning_of = |id: RecordingId| recording_tuning(analyses, id);
     let mut output = match DeviceOutput::open(device) {
         Ok(output) => {
@@ -335,15 +335,18 @@ fn run(
         Err(error) => {
             eprintln!("{error}; playback state runs without sound");
             hooks.output_changed(false);
-            return follow_silently(incoming, &mut load);
+            return follow_silently(incoming, &mut |id, with_stems| loader.load(id, with_stems));
         }
     };
     let mut core = PlayerCore::with_volume(volume);
     while let Ok(input) = incoming.recv() {
-        let Some(state) = newest_state(input, incoming, &mut core) else {
+        let awaited = |id| loader.awaits(id);
+        let Some(state) = newest_state(input, incoming, &mut core, &awaited) else {
             continue;
         };
+        let mut load = |id, with_stems| loader.load(id, with_stems);
         core.apply(&state, clock.now(), &mut output, &mut load, &tuning_of);
+        card.set(loader.streaming() && (state.running || state.scrubbing));
     }
 }
 
@@ -354,6 +357,7 @@ fn newest_state(
     first: Input,
     incoming: &Receiver<Input>,
     core: &mut PlayerCore,
+    awaited: &dyn Fn(RecordingId) -> bool,
 ) -> Option<PlaybackState> {
     let mut newest = None;
     let mut again = Vec::new();
@@ -363,11 +367,12 @@ fn newest_state(
             Input::Analysis(id) => again.push(id),
             // The state that follows loads the audio anew.
             Input::Stems(id) => core.stems_changed(id),
-            // Loaded anew, and the last state applied to it.
-            Input::Unpacked(id) => {
+            // Loaded anew, and the last state applied to it, if the audio waited for it.
+            Input::Unpacked(id) if awaited(id) => {
                 core.stems_changed(id);
                 again.push(id);
             }
+            Input::Unpacked(_) => {}
         }
     }
     newest.or_else(|| {

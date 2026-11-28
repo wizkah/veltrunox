@@ -93,6 +93,13 @@ class _MixerArea extends ConsumerWidget {
     final failure = overview.failureCode;
     final view = ref.read(waveformViewProvider(recordingId).notifier);
     final length = lengthMs;
+    // What the server still prepares of this recording are its stems.
+    final preparation = ref.watch(audioPreparationProvider).value;
+    final current = preparation?.recordingId == recordingId
+        ? preparation
+        : null;
+    final preparing = hasStems ? current?.percent : null;
+    final stemsReady = preparing == null && current?.failure == null;
     Future<void> zoom(double factor) async {
       final position = await ref.read(playerSourceProvider).position();
       view.zoomByButton(factor, playheadMs: position ?? 0);
@@ -103,6 +110,7 @@ class _MixerArea extends ConsumerWidget {
     final bar = StemActionsBar(
       stemsEnabled: state.stemsEnabled,
       onEnabled: hasStems && connected ? player.setStemsEnabled : null,
+      stemsReady: stemsReady,
       onSplit: canAnalyse ? actions.split : null,
       existingSets: overview.sets.toSet(),
       setPicker: switch (overview.selectedSet) {
@@ -159,6 +167,11 @@ class _MixerArea extends ConsumerWidget {
           children: [
             bar,
             if (hasStems && !state.stemsEnabled) Text(MixerTexts.originalPlays),
+            if (preparing != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(MixerTexts.preparingStems(preparing)),
+              ),
             if (percent != null)
               Semantics(
                 liveRegion: true,

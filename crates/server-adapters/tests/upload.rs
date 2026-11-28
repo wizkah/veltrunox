@@ -529,7 +529,7 @@ async fn rights_decide_who_uploads_and_who_manages() {
 }
 
 #[tokio::test]
-async fn an_upload_is_unpacked_into_the_cache() {
+async fn an_upload_without_stems_is_not_unpacked() {
     let store = Arc::new(SqliteStore::in_memory().unwrap());
     let media = fresh_directory("unpack-media");
     let cache = fresh_directory("unpack-cache");
@@ -541,16 +541,7 @@ async fn an_upload_is_unpacked_into_the_cache() {
     let (status, _) = upload(&url, None, "tone.wav", wav(1, 440.0)).await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // One second of stereo `i16`; the temporary file has another name and size on the way.
-    let started = Instant::now();
-    loop {
-        let files = files_in(&cache);
-        if files.iter().any(|name| name.ends_with(".8000.pcm16")) {
-            let size = std::fs::metadata(cache.join(&files[0])).unwrap().len();
-            assert_eq!(size, u64::from(RATE) * 4);
-            break;
-        }
-        assert!(started.elapsed() < Duration::from_secs(20), "not unpacked");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    // It plays from memory, so nothing is written to the cache for it.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(files_in(&cache).is_empty());
 }

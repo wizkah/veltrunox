@@ -5,7 +5,7 @@ use crate::{
     audio::probe_file,
     http::{ApiError, blocking},
     hub::Hub,
-    paced::Pacer,
+    paced::{CardUse, Pacer},
     state::AppState,
 };
 use axum::{
@@ -159,7 +159,7 @@ pub(crate) async fn upload(
 
     let mut temporary = TemporaryFile(Some(store.temporary_path(extension.as_deref())));
     let progress = upload_id.as_deref().map(|id| (app.hub.as_ref(), id));
-    let hash = receive(body, &store, temporary.path(), progress).await?;
+    let hash = receive(body, &store, temporary.path(), progress, app.card_use()).await?;
 
     let probed = temporary.path().to_owned();
     let checked = blocking(move || {
@@ -242,6 +242,7 @@ async fn receive(
     store: &UploadStore,
     path: &Path,
     progress: Option<(&Hub, &str)>,
+    card: CardUse,
 ) -> Result<String, ApiError> {
     let mut file = tokio::fs::File::create(path)
         .await
@@ -250,7 +251,7 @@ async fn receive(
     let mut received = 0u64;
     let mut chunks = body.into_data_stream();
     let mut last_report = Instant::now();
-    let mut pacer = Pacer::new(last_report);
+    let mut pacer = Pacer::new(card, last_report);
     while let Some(chunk) = chunks.next().await {
         let chunk = chunk.map_err(|_| {
             refused(

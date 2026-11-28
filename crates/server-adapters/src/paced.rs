@@ -4,6 +4,10 @@
 use std::{
     fs::File,
     io::{self, Write},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -11,15 +15,31 @@ use std::{
 const FLUSH_BYTES: usize = 1 << 20;
 const BYTES_PER_SECOND: u64 = 3 << 20;
 
+/// Whether playback is reading from the card at the moment; writing is only paced then.
+#[derive(Debug, Clone, Default)]
+pub struct CardUse(Arc<AtomicBool>);
+
+impl CardUse {
+    pub fn set(&self, playing_from_card: bool) {
+        self.0.store(playing_from_card, Ordering::Relaxed);
+    }
+
+    pub(crate) fn playing(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 /// Counts what is written and says when to flush and how long to wait then.
 pub(crate) struct Pacer {
+    card: CardUse,
     unflushed: usize,
     flushed_at: Instant,
 }
 
 impl Pacer {
-    pub(crate) fn new(now: Instant) -> Self {
+    pub(crate) fn new(card: CardUse, now: Instant) -> Self {
         Self {
+            card,
             unflushed: 0,
             flushed_at: now,
         }
@@ -27,6 +47,10 @@ impl Pacer {
 
     /// Counts the bytes; true once a portion is full and has to be flushed.
     pub(crate) fn wrote(&mut self, bytes: usize) -> bool {
+        if !self.card.playing() {
+            self.unflushed = 0;
+            return false;
+        }
         self.unflushed += bytes;
         self.unflushed >= FLUSH_BYTES
     }
@@ -49,10 +73,10 @@ pub(crate) struct PacedFile {
 }
 
 impl PacedFile {
-    pub(crate) fn create(path: &std::path::Path) -> io::Result<Self> {
+    pub(crate) fn create(path: &std::path::Path, card: CardUse) -> io::Result<Self> {
         Ok(Self {
             file: File::create(path)?,
-            pacer: Pacer::new(Instant::now()),
+            pacer: Pacer::new(card, Instant::now()),
         })
     }
 
@@ -82,10 +106,22 @@ impl Write for PacedFile {
 mod tests {
     use super::*;
 
+    fn playing() -> CardUse {
+        let card = CardUse::default();
+        card.set(true);
+        card
+    }
+
+    #[test]
+    fn nothing_is_paced_while_the_card_is_not_played_from() {
+        let mut pacer = Pacer::new(CardUse::default(), Instant::now());
+        assert!(!pacer.wrote(4 * FLUSH_BYTES));
+    }
+
     #[test]
     fn a_full_portion_is_flushed_and_waited_for() {
         let start = Instant::now();
-        let mut pacer = Pacer::new(start);
+        let mut pacer = Pacer::new(playing(), start);
         assert!(!pacer.wrote(FLUSH_BYTES - 1));
         assert!(pacer.wrote(1));
         let pause = pacer.flushed(start + Duration::from_millis(100));
@@ -96,7 +132,7 @@ mod tests {
     #[test]
     fn idle_time_does_not_allow_a_burst() {
         let start = Instant::now();
-        let mut pacer = Pacer::new(start);
+        let mut pacer = Pacer::new(playing(), start);
         pacer.wrote(FLUSH_BYTES);
         let later = start + Duration::from_secs(60);
         assert_eq!(pacer.flushed(later), Duration::ZERO);

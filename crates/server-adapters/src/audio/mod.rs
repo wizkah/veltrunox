@@ -3,6 +3,7 @@
 mod decode;
 mod engine;
 mod loader;
+mod memory;
 mod output;
 mod player;
 mod source;

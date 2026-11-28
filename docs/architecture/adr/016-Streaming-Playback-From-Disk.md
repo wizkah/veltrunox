@@ -2,7 +2,8 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-27  
-**Amends:** ADR-006 (decoded audio held in memory), ADR-011 (source of scrub pieces), ADR-015 (memory of stems)
+**Amends:** ADR-006 (decoded audio held in memory), ADR-011 (source of scrub pieces), ADR-015 (memory of stems)  
+**Amended:** 2026-11-28, see the amendment below; where it differs from the decision, it applies.
 
 ## Context
 
@@ -32,6 +33,17 @@ One block covers the same frames of all tracks, so stems cannot drift apart and 
 **When a block is missing** (after a jump, or if the card is slow), the engine outputs silence and does not advance until the block arrives. It never waits in the callback. The reported position still comes from played samples. A scrub piece whose block arrives after a newer position was requested is dropped; scrubbing may therefore have gaps while the card is being written. Missing blocks during steady playback are counted and logged.
 
 **One path for all platforms.** Server and desktop application use the same code (ADR-014); there is no second in-memory mode.
+
+## Amendment: memory first (2026-11-28)
+
+On the Pi, waiting 10 to 15 seconds for a newly selected recording was not acceptable, and stems could be switched on before they were audible.
+
+- **A recording played without stems is decoded into memory and played from there**, as before this ADR; nothing is unpacked for it. This holds while its decoded size (stereo `f32`) is at most half of the memory available to the system, counting what the audio loaded before gives back. Where the available memory is unknown, the bound is 1 GB. Larger recordings are streamed as described above.
+- **Streaming is for stems and for such large recordings.** The stems of the selected recording are unpacked in the background, while the original already plays from memory.
+- **Stems can only be switched on once they are unpacked**; until then clients show the progress at the switch. A mix that was stored with stems on plays the original until they are ready.
+- **Unpacking and uploads are limited to 3 MB/s only while playback reads from the card**; otherwise they run at full speed.
+
+This replaces the single path of "One path for all platforms" and the waiting described in "Waiting for stems". Consequences: a recording needs its decoded size in memory again, and switching it on takes as long as decoding it.
 
 ## Estimates
 

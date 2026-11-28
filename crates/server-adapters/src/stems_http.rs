@@ -3,7 +3,7 @@
 use crate::{
     access::Caller,
     http::{ApiError, blocking},
-    paced::Pacer,
+    paced::{CardUse, Pacer},
     state::AppState,
     stem_analysis::{Job, JobState, StemTask},
     stem_package::{PackageError, StemStore, read_structure},
@@ -84,7 +84,7 @@ async fn import_package(
     caller.require(Capability::ManageRecordings)?;
     let store = store_of(&app)?;
     let received = store.temporary_file("zip");
-    receive(body, received.path(), store.max_bytes()).await?;
+    receive(body, received.path(), store.max_bytes(), app.card_use()).await?;
     blocking(move || {
         let package = store.read(received.path())?;
         let imported = {
@@ -112,12 +112,17 @@ async fn import_package(
     .await
 }
 
-async fn receive(body: Body, path: &std::path::Path, limit: u64) -> Result<(), ApiError> {
+async fn receive(
+    body: Body,
+    path: &std::path::Path,
+    limit: u64,
+    card: CardUse,
+) -> Result<(), ApiError> {
     let mut file = tokio::fs::File::create(path)
         .await
         .map_err(|_| ApiError::Internal)?;
     let mut received = 0_u64;
-    let mut pacer = Pacer::new(Instant::now());
+    let mut pacer = Pacer::new(card, Instant::now());
     let mut chunks = body.into_data_stream();
     while let Some(chunk) = chunks.next().await {
         let chunk = chunk.map_err(|_| {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.
 - Playback streams from the unpacked cache (ADR-016): the memory it needs no longer grows with the length of a recording or the number of stems. A recording missing from the cache is unpacked when selected; stems join once they are ready while the original plays. Clients show the progress, and why it failed (`audio_preparation` event).
 - Second step of ADR-016, no change in behaviour: the engine reads through a frame source and can wait for audio that is not there yet. The audio still comes from memory.
 - First step of streaming playback (ADR-016): new audio (uploads, imported files, stems) is also unpacked into `<data_dir>/cache`, limited by the new setting `cache_limit_bytes` (default 2 GiB). Playback does not read it yet. Uploads and unpacking are now written at no more than 3 MB/s.

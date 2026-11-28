@@ -114,6 +114,31 @@ pub fn decode_file_reporting(path: &Path, report: &dyn Fn(u8)) -> Result<Pcm, De
     Ok(Pcm::new(stereo, sample_rate))
 }
 
+/// Like `decode_file`, but `None` if the decoded audio would take more than `max_bytes`.
+/// A container that announces its length is refused without decoding it.
+pub fn decode_within(path: &Path, max_bytes: u64) -> Result<Option<Pcm>, DecodeError> {
+    const BYTES_PER_FRAME: u64 = 2 * size_of::<f32>() as u64;
+    let announced = open(path)?.total_frames.unwrap_or(0);
+    if announced.saturating_mul(BYTES_PER_FRAME) > max_bytes {
+        return Ok(None);
+    }
+    let max_samples = (max_bytes / size_of::<f32>() as u64) as usize;
+    // Reserved at once, so that growing does not need the memory twice.
+    let mut stereo = Vec::with_capacity((announced as usize * 2).min(max_samples));
+    let mut too_large = false;
+    let sample_rate = decode_blocks(path, &|_| {}, &mut |_, interleaved, channels| {
+        if too_large {
+            return;
+        }
+        append_stereo(&mut stereo, interleaved, channels);
+        if stereo.len() > max_samples {
+            too_large = true;
+            stereo = Vec::new();
+        }
+    })?;
+    Ok((!too_large).then(|| Pcm::new(stereo, sample_rate)))
+}
+
 /// Decodes the file piece by piece and hands each piece to `sink` as interleaved samples
 /// with their channel count, so the file never has to be in memory as a whole. Returns the
 /// sample rate. `report` is as for `decode_file_reporting`.
@@ -190,6 +215,16 @@ mod tests {
         stereo.clear();
         append_stereo(&mut stereo, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 3);
         assert_eq!(stereo, [1.0, 2.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn a_file_is_only_decoded_into_memory_within_the_bound() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("four.wav");
+        std::fs::write(&path, wav_mono_16bit(8_000, &[0, 1, 2, 3])).unwrap();
+        // Four stereo frames of `f32` take 32 bytes.
+        assert_eq!(decode_within(&path, 32).unwrap().unwrap().frames(), 4);
+        assert!(decode_within(&path, 31).unwrap().is_none());
     }
 
     #[test]
