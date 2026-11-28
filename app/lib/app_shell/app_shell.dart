@@ -16,6 +16,7 @@ class AppShell extends StatelessWidget {
     required this.onSelect,
     required this.status,
     required this.body,
+    this.transport,
     super.key,
   });
 
@@ -25,6 +26,10 @@ class AppShell extends StatelessWidget {
   /// Global status (connection), always visible.
   final Widget status;
   final Widget body;
+
+  /// The playback bar of every page: above the body, on a phone above the
+  /// bottom navigation.
+  final Widget? transport;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -40,9 +45,12 @@ class AppShell extends StatelessWidget {
     // No room for the build time on a phone.
     appBar: AppBar(title: const BrandMark(), actions: [status]),
     body: body,
-    bottomNavigationBar: BottomNavigation(
-      selected: destination,
-      onSelect: onSelect,
+    bottomNavigationBar: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?transport,
+        BottomNavigation(selected: destination, onSelect: onSelect),
+      ],
     ),
   );
 
@@ -54,7 +62,7 @@ class AppShell extends StatelessWidget {
     body: Row(
       children: [
         SideNavigation(selected: destination, onSelect: onSelect),
-        Expanded(child: body),
+        Expanded(child: _belowTransport()),
       ],
     ),
   );
@@ -65,6 +73,16 @@ class AppShell extends StatelessWidget {
       onSelect: onSelect,
       status: status,
     ),
-    body: body,
+    body: _belowTransport(),
   );
+
+  Widget _belowTransport() => transport == null
+      ? body
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            transport!,
+            Expanded(child: body),
+          ],
+        );
 }

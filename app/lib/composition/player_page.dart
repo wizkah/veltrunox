@@ -24,9 +24,8 @@ class PlayerPage extends ConsumerWidget {
     final recordingId = ref.watch(
       playerStateProvider.select((state) => state.value?.recordingId),
     );
-    final recording = ref.watch(loadedRecordingProvider);
+    final lengthMs = ref.watch(loadedRecordingProvider)?.lengthMs;
     final analysis = ref.watch(loadedAnalysisProvider);
-    final lengthMs = recording?.lengthMs;
     final connected =
         ref.watch(connectionStatusProvider).value == ConnectionStatus.connected;
     final player = ref.read(playerControllerProvider);
@@ -55,12 +54,10 @@ class PlayerPage extends ConsumerWidget {
       onChooseRecording: () => ref
           .read(shellDestinationProvider.notifier)
           .select(ShellDestination.library),
-      title: recording?.title,
       waveform: recordingId == null
           ? null
           : PlayerWaveform(recordingId: recordingId, scanned: lengthMs != null),
       analysis: analysis,
-      lengthMs: lengthMs,
       connected: connected,
       markers: recordingId == null ? null : panel(),
       markerOpener: recordingId == null

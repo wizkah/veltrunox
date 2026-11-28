@@ -134,7 +134,8 @@ void main() {
 
     player.states.add(_state(recording: null));
     await tester.pumpAndSettle();
-    expect(find.text('Keine Aufnahme gewählt'), findsOneWidget);
+    // The page and the transport bar both say so.
+    expect(find.text('Keine Aufnahme gewählt'), findsNWidgets(2));
 
     await tester.tap(find.text('Aufnahme wählen'));
     await tester.pumpAndSettle();

@@ -356,3 +356,12 @@ Environment: macOS, Apple M3, 8 GB; release build of the application on an exter
 - A recording split with the six-stem BS-RoFormer (`sw6`) in the application got a second set with six stems, which became the selected one; the imported set with four stems stayed. The user reported that it worked.
 
 Limits: nothing was reported about how the stems sound, switching between sets, creating regions or the package file dialogs; time and memory of the run were not measured.
+
+## Transport bar (2026-11-28)
+
+Environment: macOS; Flutter widget tests; Playwright with Chromium; web build checked by hand in an embedded browser.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed. Two browser tests had to be adapted: the semantics layer of the volume slider, now on every page, covers the page, so the account menu is no longer operated by a real mouse click there; a real click on it without the accessibility layer worked.
+- By hand: one row at 1400 and 1200 px, two rows at 1000 px, phone width with the bar above the navigation and its sheet; a tap in the overview moved the position.
+
+Limits: nothing was heard; no touch device; dragging in the overview, “Original | Mix” with real stems and the macOS application were not checked by hand.

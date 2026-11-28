@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,9 +6,7 @@ import 'package:veltrunox_app/features/player/player_notices.dart';
 import 'package:veltrunox_app/features/player/player_screen.dart';
 import 'package:veltrunox_app/features/player/player_controller.dart';
 import 'package:veltrunox_app/features/player/player_state.dart';
-import 'package:veltrunox_app/features/player/position_slider.dart';
 import 'package:veltrunox_app/features/player/tempo_controls.dart';
-import 'package:veltrunox_app/features/player/volume_control.dart';
 import 'package:veltrunox_app/features/player/number_input.dart';
 import 'package:veltrunox_app/features/player/position_display.dart';
 
@@ -20,15 +17,6 @@ import 'package:veltrunox_app/shared_ui/server_reason.dart';
 const _loaded = PlayerState(
   recordingId: 1,
   running: false,
-  speed: 1,
-  tuningHz: 440,
-  keyShiftSemitones: 0,
-  volumePercent: 100,
-);
-
-const _running = PlayerState(
-  recordingId: 1,
-  running: true,
   speed: 1,
   tuningHz: 440,
   keyShiftSemitones: 0,
@@ -55,11 +43,7 @@ Future<FakePlayerSource> _pumpBar(
       child: MaterialApp(
         home: Scaffold(
           body: PlayerNotices(
-            child: PlayerScreen(
-              onChooseRecording: () {},
-              analysis: analysis,
-              lengthMs: analysis == null ? null : 180000,
-            ),
+            child: PlayerScreen(onChooseRecording: () {}, analysis: analysis),
           ),
         ),
       ),
@@ -71,14 +55,8 @@ Future<FakePlayerSource> _pumpBar(
   return player;
 }
 
-/// The slider known by the given name ('Position', 'Geschwindigkeit' or
-/// 'Lautstärke'); the sliders show no label of their own.
-Finder _sliderOf(String name) => find.descendant(
-  of: find.byKey(switch (name) {
-    'Position' => positionSliderKey,
-    'Geschwindigkeit' => speedSliderKey,
-    _ => volumeSliderKey,
-  }),
+Finder get _speedSlider => find.descendant(
+  of: find.byKey(speedSliderKey),
   matching: find.byType(Slider),
 );
 
@@ -108,37 +86,7 @@ void main() {
     );
 
     expect(find.text('Keine Aufnahme gewählt'), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow), findsNothing);
-  });
-
-  testWidgets('play and pause follow the shared state', (tester) async {
-    final player = await _pumpBar(tester, state: _loaded);
-
-    await tester.tap(find.byIcon(Icons.play_arrow));
-    expect(player.calls, ['play']);
-
-    player.states.add(
-      const PlayerState(
-        recordingId: 1,
-        running: true,
-        speed: 1,
-        tuningHz: 440,
-        keyShiftSemitones: 0,
-        volumePercent: 100,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.pause));
-    expect(player.calls, ['play', 'pause']);
-  });
-
-  testWidgets('restart seeks to the beginning', (tester) async {
-    final player = await _pumpBar(tester, state: _loaded);
-
-    await tester.tap(find.byIcon(Icons.skip_previous));
-
-    expect(player.calls, ['seek 0']);
+    expect(find.byType(Slider), findsNothing);
   });
 
   testWidgets('the key is chosen from -12 to +12 semitones', (tester) async {
@@ -326,36 +274,6 @@ void main() {
     expect(formatPosition(83_456), '1:23,4');
   });
 
-  testWidgets('the volume slider shows the shared volume and sends changes', (
-    tester,
-  ) async {
-    final player = await _pumpBar(tester, state: _loaded);
-
-    expect(find.text('Lautstärke'), findsOneWidget);
-    expect(find.text('100 %'), findsOneWidget);
-
-    player.states.add(
-      const PlayerState(
-        recordingId: 1,
-        running: false,
-        speed: 1,
-        tuningHz: 440,
-        keyShiftSemitones: 0,
-        volumePercent: 40,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('40 %'), findsOneWidget);
-
-    await tester.drag(_sliderOf('Lautstärke'), const Offset(-60, 0));
-    await tester.pump();
-    expect(
-      player.calls.where((call) => call.startsWith('volume ')),
-      isNotEmpty,
-    );
-  });
-
   group('without a connection', () {
     Future<FakePlayerSource> pumpWith(
       WidgetTester tester, {
@@ -373,7 +291,6 @@ void main() {
                 child: PlayerScreen(
                   onChooseRecording: () {},
                   analysis: _analysis,
-                  lengthMs: 180000,
                   connected: connected,
                 ),
               ),
@@ -392,12 +309,7 @@ void main() {
     ) async {
       final player = await pumpWith(tester, connected: false);
 
-      await tester.tap(find.byTooltip('Abspielen'), warnIfMissed: false);
-      await tester.drag(
-        _sliderOf('Geschwindigkeit'),
-        const Offset(80, 0),
-        warnIfMissed: false,
-      );
+      await tester.drag(_speedSlider, const Offset(80, 0), warnIfMissed: false);
       await tester.pump();
 
       expect(player.calls, isEmpty);
@@ -408,9 +320,7 @@ void main() {
     ) async {
       final player = FakePlayerSource();
       await pumpWith(tester, connected: true, player: player);
-      final gesture = await tester.startGesture(
-        tester.getCenter(_sliderOf('Geschwindigkeit')),
-      );
+      final gesture = await tester.startGesture(tester.getCenter(_speedSlider));
       await gesture.moveBy(const Offset(120, 0));
       await tester.pump();
       expect(find.text('1.00×'), findsNothing);
@@ -423,258 +333,6 @@ void main() {
     });
   });
 
-  group('position slider', () {
-    testWidgets('follows the playback position and spans the length', (
-      tester,
-    ) async {
-      _useTallScreen(tester);
-      final player = FakePlayerSource()..currentPosition = 30000;
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [playerSourceProvider.overrideWithValue(player)],
-          child: MaterialApp(
-            home: Scaffold(
-              body: PlayerNotices(
-                child: PlayerScreen(
-                  onChooseRecording: () {},
-                  analysis: _analysis,
-                  lengthMs: 180000,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      player.states.add(_loaded);
-      await tester.pump();
-      await tester.pump();
-
-      final slider = tester.widget<Slider>(_sliderOf('Position'));
-      expect(slider.value, 30000);
-      expect(slider.max, 180000);
-      expect(find.text('0:30,0'), findsWidgets);
-      // The clock beside the transport shows position and length.
-      expect(find.text('0:30,0 / 3:00'), findsOneWidget);
-    });
-
-    testWidgets('the header names the recording and what is known of it', (
-      tester,
-    ) async {
-      _useTallScreen(tester);
-      final player = FakePlayerSource();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [playerSourceProvider.overrideWithValue(player)],
-          child: MaterialApp(
-            home: Scaffold(
-              body: PlayerScreen(
-                onChooseRecording: () {},
-                title: 'Back to Rehearsal',
-                analysis: const PlayerAnalysis(
-                  tuningHz: 440,
-                  tempoBpm: 120,
-                  keyTonic: 4,
-                ),
-                lengthMs: 180000,
-              ),
-            ),
-          ),
-        ),
-      );
-      player.states.add(_loaded);
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text('Back to Rehearsal'), findsOneWidget);
-      expect(find.text('E-Dur · 120,0 bpm · 3:00'), findsOneWidget);
-    });
-
-    testWidgets('is shown disabled for a recording without a scan', (
-      tester,
-    ) async {
-      await _pumpBar(tester, state: _loaded);
-
-      expect(find.byKey(positionSliderKey), findsOneWidget);
-      expect(tester.widget<Slider>(_sliderOf('Position')).onChanged, isNull);
-    });
-
-    testWidgets('scrubs while dragged and ends with the final position', (
-      tester,
-    ) async {
-      final player = await _pumpBar(
-        tester,
-        state: _loaded,
-        analysis: _analysis,
-      );
-
-      final gesture = await tester.startGesture(
-        tester.getCenter(_sliderOf('Position')),
-      );
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump();
-      expect(
-        player.calls.where((call) => call.startsWith('scrub ')),
-        isNotEmpty,
-      );
-      expect(
-        player.calls.where((call) => call.startsWith('endScrub')),
-        isEmpty,
-      );
-
-      await gesture.up();
-      await tester.pump();
-      expect(player.calls.last, startsWith('endScrub '));
-    });
-  });
-
-  group('position slider holding still', () {
-    testWidgets(
-      'lets a running recording play on and reports nothing more on release',
-      (tester) async {
-        final player = await _pumpBar(
-          tester,
-          state: const PlayerState(
-            recordingId: 1,
-            running: true,
-            speed: 1,
-            tuningHz: 440,
-            keyShiftSemitones: 0,
-            volumePercent: 100,
-          ),
-          analysis: _analysis,
-        );
-        final gesture = await tester.startGesture(
-          tester.getCenter(_sliderOf('Position')),
-        );
-        await gesture.moveBy(const Offset(40, 0));
-        await tester.pump();
-        expect(player.calls.where((c) => c.startsWith('endScrub')), isEmpty);
-
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(
-          player.calls.where((c) => c.startsWith('endScrub')),
-          hasLength(1),
-        );
-
-        await gesture.up();
-        await tester.pump();
-        expect(
-          player.calls.where((c) => c.startsWith('endScrub')),
-          hasLength(1),
-        );
-        expect(player.calls, isNot(contains('play')));
-        expect(player.calls, isNot(contains('pause')));
-      },
-    );
-
-    testWidgets(
-      'plays a stopped recording while held and stops it on release',
-      (tester) async {
-        final player = await _pumpBar(
-          tester,
-          state: _loaded,
-          analysis: _analysis,
-        );
-        final gesture = await tester.startGesture(
-          tester.getCenter(_sliderOf('Position')),
-        );
-        await gesture.moveBy(const Offset(40, 0));
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(
-          player.calls.where((c) => c.startsWith('endScrub')),
-          hasLength(1),
-        );
-        expect(player.calls.last, 'play');
-
-        player.states.add(_running);
-        await tester.pump();
-        await tester.pump();
-        // The preview does not show as playing.
-        expect(find.byTooltip('Abspielen'), findsOneWidget);
-
-        await gesture.up();
-        await tester.pump();
-        expect(player.calls.sublist(player.calls.length - 2), [
-          'pause',
-          startsWith('endScrub '),
-        ]);
-      },
-    );
-
-    testWidgets('letting go while moving also ends the preview', (
-      tester,
-    ) async {
-      final player = await _pumpBar(
-        tester,
-        state: _loaded,
-        analysis: _analysis,
-      );
-      final gesture = await tester.startGesture(
-        tester.getCenter(_sliderOf('Position')),
-      );
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump(const Duration(milliseconds: 200));
-      player.states.add(_running);
-      await tester.pump();
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump(const Duration(milliseconds: 200));
-      await gesture.moveBy(const Offset(40, 0));
-      await gesture.up();
-      await tester.pump();
-      expect(player.calls.sublist(player.calls.length - 2), [
-        'pause',
-        startsWith('endScrub '),
-      ]);
-    });
-
-    testWidgets('moving again after the rest scrubs again', (tester) async {
-      final player = await _pumpBar(
-        tester,
-        state: _loaded,
-        analysis: _analysis,
-      );
-      final gesture = await tester.startGesture(
-        tester.getCenter(_sliderOf('Position')),
-      );
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump(const Duration(milliseconds: 200));
-      final before = player.calls.where((c) => c.startsWith('scrub ')).length;
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump();
-      expect(
-        player.calls.where((c) => c.startsWith('scrub ')).length,
-        greaterThan(before),
-      );
-      await gesture.up();
-      await tester.pump();
-      expect(player.calls.last, startsWith('endScrub '));
-    });
-  });
-
-  group('space bar', () {
-    testWidgets('plays and pauses', (tester) async {
-      final player = await _pumpBar(tester, state: _loaded);
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      player.states.add(_running);
-      await tester.pump();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      expect(player.calls, ['play', 'pause']);
-    });
-
-    testWidgets('stays with a focused text input', (tester) async {
-      final player = await _pumpBar(
-        tester,
-        state: _loaded,
-        analysis: _analysis,
-      );
-      await tester.tap(find.byType(TextField).first);
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      expect(player.calls, isNot(contains('play')));
-    });
-  });
-
   group('speed slider', () {
     const analysis = PlayerAnalysis(tuningHz: 443, tempoBpm: 120);
 
@@ -684,9 +342,7 @@ void main() {
       final player = await _pumpBar(tester, state: _loaded, analysis: analysis);
       expect(find.text('120,0'), findsOneWidget);
 
-      final gesture = await tester.startGesture(
-        tester.getCenter(_sliderOf('Geschwindigkeit')),
-      );
+      final gesture = await tester.startGesture(tester.getCenter(_speedSlider));
       await gesture.moveBy(const Offset(60, 0));
       await tester.pump();
 
@@ -715,8 +371,8 @@ void main() {
     testWidgets('has no slider and shows the shared tuning', (tester) async {
       await _pumpBar(tester, state: _loaded);
 
-      // Position, volume and speed are sliders; the tuning is typed in.
-      expect(find.byType(Slider), findsNWidgets(3));
+      // Only the speed is a slider; the tuning is typed in.
+      expect(find.byType(Slider), findsOneWidget);
       expect(find.text('440,0'), findsOneWidget);
     });
 
@@ -799,24 +455,7 @@ void main() {
               .dx;
           expect(right, lessThanOrEqualTo(width));
         }
-        expect(find.text('Lautstärke'), findsOneWidget);
       });
     }
-
-    testWidgets('the volume stands upright beside the transport when wide', (
-      tester,
-    ) async {
-      await pumpAt(tester, 1400);
-      expect(find.byType(RotatedBox), findsWidgets);
-
-      await pumpAt(tester, 600);
-      expect(
-        find.descendant(
-          of: find.byType(PlayerScreen),
-          matching: find.byType(RotatedBox),
-        ),
-        findsNothing,
-      );
-    });
   });
 }

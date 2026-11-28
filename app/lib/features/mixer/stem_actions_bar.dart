@@ -6,14 +6,10 @@ import 'mixer_texts.dart';
 import 'split_menu_button.dart';
 import 'stem_models.dart';
 
-/// The switch between stems and original, and what can be done with the stem
-/// set. An action without a callback is not shown (missing right or no stems);
-/// the switch needs stems.
+/// What can be done with the stem set. An action without a callback is not
+/// shown (missing right or no stems).
 class StemActionsBar extends StatelessWidget {
   const StemActionsBar({
-    required this.stemsEnabled,
-    this.onEnabled,
-    this.stemsReady = true,
     this.onSplit,
     this.existingSets = const {},
     this.setPicker,
@@ -24,12 +20,6 @@ class StemActionsBar extends StatelessWidget {
     this.zoom = const [],
     super.key,
   });
-
-  final bool stemsEnabled;
-  final ValueChanged<bool>? onEnabled;
-
-  /// Until the stems can be heard they cannot be switched on, only off.
-  final bool stemsReady;
 
   /// Told which model to split with.
   final ValueChanged<SplitModel>? onSplit;
@@ -55,20 +45,6 @@ class StemActionsBar extends StatelessWidget {
     runSpacing: AppSpace.s2,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (onEnabled != null)
-        MergeSemantics(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Switch(
-                value: stemsEnabled,
-                onChanged: stemsReady || stemsEnabled ? onEnabled : null,
-              ),
-              const SizedBox(width: AppSpace.s2),
-              Text(MixerTexts.stems),
-            ],
-          ),
-        ),
       if (setPicker != null)
         SizedBox(width: AppSpace.s2 * 47, child: setPicker),
       if (onSplit != null)

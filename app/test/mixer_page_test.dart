@@ -94,29 +94,6 @@ void main() {
     return player;
   }
 
-  testWidgets('stems that are not ready can be switched off, not on', (
-    tester,
-  ) async {
-    Future<bool> usable({required bool enabled, required bool ready}) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StemActionsBar(
-              stemsEnabled: enabled,
-              stemsReady: ready,
-              onEnabled: (_) {},
-            ),
-          ),
-        ),
-      );
-      return tester.widget<Switch>(find.byType(Switch)).onChanged != null;
-    }
-
-    expect(await usable(enabled: false, ready: false), isFalse);
-    expect(await usable(enabled: true, ready: false), isTrue);
-    expect(await usable(enabled: false, ready: true), isTrue);
-  });
-
   testWidgets('one lane per stem and one playhead through all', (tester) async {
     await show(tester, enabled: true);
     expect(find.byType(StemControls), findsNWidgets(2));
@@ -152,11 +129,7 @@ void main() {
     }) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: StemActionsBar(
-            stemsEnabled: false,
-            onSplit: split,
-            onCreateRegions: regions,
-          ),
+          body: StemActionsBar(onSplit: split, onCreateRegions: regions),
         ),
       ),
     );

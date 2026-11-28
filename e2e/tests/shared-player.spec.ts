@@ -9,10 +9,11 @@ async function press(button: Locator) {
 
 // A selection resets the shared state; the controls look the same before and after,
 // so give it a moment to arrive before the next command. The library shows the details
-// of a recording first; opening it there leads to the player.
+// of a recording first; opening it there leads to the player. The transport bar, which
+// stands first, names the loaded recording too.
 async function select(page: Page, title: string) {
   // The tile of the loaded recording also says so in its name.
-  await press(page.getByRole('button', { name: new RegExp(`^${title}( Im Player geladen)?$`) }));
+  await press(page.getByRole('button', { name: new RegExp(`^${title}( Im Player geladen)?$`) }).last());
   await press(page.getByRole('button', { name: 'Im Player öffnen', exact: true }));
   await page.waitForTimeout(500);
 }
@@ -38,7 +39,7 @@ test('two browser clients share the playback state', async ({ browser }) => {
   await open(first);
   await open(second);
   await showPlayer(second);
-  await expect(second.getByRole('group', { name: /^Keine Aufnahme gewählt/ })).toBeVisible();
+  await expect(second.getByRole('group', { name: /^Keine Aufnahme gewählt/ }).first()).toBeVisible();
 
   await select(first, 'Soundcheck');
   await expect(second.getByRole('button', { name: 'Abspielen', exact: true })).toBeVisible();

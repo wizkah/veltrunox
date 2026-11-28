@@ -10,9 +10,6 @@ import 'player_controller.dart';
 import 'player_controls.dart';
 import 'player_texts.dart';
 import 'player_state.dart';
-import 'recording_header.dart';
-import 'scrub_preview.dart';
-import 'space_toggles_playback.dart';
 
 /// The player page: the loaded recording with its controls and its markers.
 /// What the markers look like is passed in, so the player knows no marker
@@ -21,9 +18,7 @@ import 'space_toggles_playback.dart';
 class PlayerScreen extends ConsumerWidget {
   const PlayerScreen({
     required this.onChooseRecording,
-    this.title,
     this.analysis,
-    this.lengthMs,
     this.connected = true,
     this.markers,
     this.markerOpener,
@@ -34,20 +29,14 @@ class PlayerScreen extends ConsumerWidget {
   /// Leads to the place where a recording is chosen (the library).
   final VoidCallback onChooseRecording;
 
-  /// Name of the loaded recording, once the library knows it.
-  final String? title;
   final PlayerAnalysis? analysis;
-
-  /// Length of the loaded recording, once the server has scanned it.
-  final int? lengthMs;
 
   /// Whether the server is connected; without it the controls are disabled.
   final bool connected;
   final Widget? markers;
   final Widget? markerOpener;
 
-  /// Shown between the title and the controls; moves the position, so the
-  /// plain position slider is left out when it is there.
+  /// Shown above the settings.
   final Widget? waveform;
 
   /// From this width the markers stand beside the controls.
@@ -58,7 +47,7 @@ class PlayerScreen extends ConsumerWidget {
   /// screen: the markers list and the regions scroll on their own. Below it
   /// even the smallest waveform and one region lane do not fit, and the whole
   /// page scrolls.
-  static const _fitHeightMin = 720.0;
+  static const _fitHeightMin = 580.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,14 +64,7 @@ class PlayerScreen extends ConsumerWidget {
     if (loaded.recordingId == null) {
       return NoRecordingNotice(onChoose: onChooseRecording);
     }
-    final running = ref.watch(shownRunningProvider);
-    return SpaceTogglesPlayback(
-      onToggle: connected
-          ? () =>
-                ref.read(playerControllerProvider).togglePlay(running: running)
-          : null,
-      child: _page(loaded),
-    );
+    return _page(loaded);
   }
 
   Widget _page(PlayerState loaded) {
@@ -92,23 +74,14 @@ class PlayerScreen extends ConsumerWidget {
         final controls = PlayerControls(
           state: loaded,
           analysis: analysis,
-          lengthMs: lengthMs,
           connected: connected,
-          above: _aboveTransport(showMarkerOpener: !beside),
-          showPositionSlider: waveform == null,
+          above: _stage(showMarkerOpener: !beside),
         );
-        final header = _header();
         final fits =
             beside &&
             constraints.hasBoundedHeight &&
             constraints.maxHeight >= _fitHeightMin;
-        final main = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ?header,
-            if (fits) Expanded(child: controls) else controls,
-          ],
-        );
+        final main = controls;
         if (!beside) {
           return SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpace.s4),
@@ -140,9 +113,9 @@ class PlayerScreen extends ConsumerWidget {
     );
   }
 
-  /// What stands above the transport: on a narrow screen the way to the
+  /// What stands above the settings: on a narrow screen the way to the
   /// markers, then the waveform.
-  Widget? _aboveTransport({required bool showMarkerOpener}) {
+  Widget? _stage({required bool showMarkerOpener}) {
     final opener = showMarkerOpener ? markerOpener : null;
     if (opener == null) return waveform;
     return Column(
@@ -152,19 +125,6 @@ class PlayerScreen extends ConsumerWidget {
         if (waveform != null) const SizedBox(height: AppSpace.s3),
         ?waveform,
       ],
-    );
-  }
-
-  Widget? _header() {
-    final name = title;
-    if (name == null) return null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.s3),
-      child: RecordingHeader(
-        title: name,
-        analysis: analysis,
-        lengthMs: lengthMs,
-      ),
     );
   }
 }

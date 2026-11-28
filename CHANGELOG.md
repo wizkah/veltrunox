@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Design specification: one transport bar on Player, Stems and Library, stem faders in the player (“Playback” / “Mix”), the mixer page becomes “Stems”. Not implemented yet.
+- Design specification: one transport bar on Player, Stems and Library, stem faders in the player (“Playback” / “Mix”), the mixer page becomes “Stems”.
+- A transport bar on Player, Mixer and Library: loaded recording with the key and tempo that sound, transport, a scrubbable overview of the whole recording, “Original” / “Mix” and volume; the space bar plays on all three. It replaces the player’s header, transport row, volume panel and the “Stems” switch of the mixer.
 - A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.
 - Playback streams from the unpacked cache (ADR-016): the memory it needs no longer grows with the length of a recording or the number of stems. A recording missing from the cache is unpacked when selected; stems join once they are ready while the original plays. Clients show the progress, and why it failed (`audio_preparation` event).
 - Second step of ADR-016, no change in behaviour: the engine reads through a frame source and can wait for audio that is not there yet. The audio still comes from memory.

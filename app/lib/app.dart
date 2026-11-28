@@ -10,6 +10,7 @@ import 'design/theme/app_theme.dart';
 import 'features/connection/connection_banner.dart';
 import 'features/language/language_controller.dart';
 import 'composition/shell_status.dart';
+import 'composition/transport_dock.dart';
 import 'features/access/access_controller.dart';
 import 'features/access/access_gate.dart';
 import 'features/player/audio_output_banner.dart';
@@ -52,6 +53,7 @@ class HomePage extends ConsumerWidget {
         destination: destination,
         onSelect: ref.read(shellDestinationProvider.notifier).select,
         status: const ShellStatus(),
+        transport: const TransportDock(),
         body: Column(
           children: [
             const ConnectionBanner(),

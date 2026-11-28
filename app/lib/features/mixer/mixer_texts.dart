@@ -3,7 +3,6 @@ import 'stem_models.dart';
 
 /// User-visible texts of the mixer.
 abstract final class MixerTexts {
-  static String get stems => tr('Segmente', 'Stems');
   static String preparingStems(int percent) => tr(
     'Segmente werden vorbereitet … $percent %',
     'Preparing stems … $percent %',

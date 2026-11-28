@@ -46,9 +46,7 @@ class MixerPage extends ConsumerWidget {
       onChooseRecording: () => ref
           .read(shellDestinationProvider.notifier)
           .select(ShellDestination.library),
-      title: recording?.title,
       analysis: ref.watch(loadedAnalysisProvider),
-      lengthMs: recording?.lengthMs,
       connected: connected,
       waveform: recordingId == null
           ? null
@@ -86,7 +84,6 @@ class _MixerArea extends ConsumerWidget {
       return StateNotice(message: MixerTexts.loading, busy: true);
     }
     final actions = StemSetActions(context, ref, recordingId);
-    final player = ref.read(playerControllerProvider);
     final stems = overview.stems;
     final hasStems = stems.isNotEmpty;
     final percent = overview.analysingPercent;
@@ -99,7 +96,6 @@ class _MixerArea extends ConsumerWidget {
         ? preparation
         : null;
     final preparing = hasStems ? current?.percent : null;
-    final stemsReady = preparing == null && current?.failure == null;
     Future<void> zoom(double factor) async {
       final position = await ref.read(playerSourceProvider).position();
       view.zoomByButton(factor, playheadMs: position ?? 0);
@@ -108,9 +104,6 @@ class _MixerArea extends ConsumerWidget {
     final canAnalyse =
         canManage && connected && overview.analysisAvailable && percent == null;
     final bar = StemActionsBar(
-      stemsEnabled: state.stemsEnabled,
-      onEnabled: hasStems && connected ? player.setStemsEnabled : null,
-      stemsReady: stemsReady,
       onSplit: canAnalyse ? actions.split : null,
       existingSets: overview.sets.toSet(),
       setPicker: switch (overview.selectedSet) {
