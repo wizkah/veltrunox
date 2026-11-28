@@ -6,6 +6,7 @@ use super::output::AudioFiles;
 use super::player::Audio;
 use super::stream::StreamSource;
 use crate::hooks::AudioHooks;
+use crate::hub::{Preparation, PreparationState};
 use crate::unpacked::{Source, Unpacked, sources_of};
 use std::collections::HashSet;
 use std::sync::mpsc;
@@ -39,9 +40,23 @@ impl Loader {
         let (requests, incoming) = mpsc::channel::<Request>();
         let (done, finished) = mpsc::channel();
         let unpacking = files.cache.clone();
+        let progress = hooks.clone();
         thread::spawn(move || {
             for request in incoming {
-                let outcome = unpacking.ensure(&request.sources);
+                let tell = |state| {
+                    progress.preparation(Preparation {
+                        recording: request.id,
+                        state,
+                    });
+                };
+                tell(PreparationState::Running(0));
+                let outcome = unpacking.ensure_reporting(&request.sources, &|percent| {
+                    tell(PreparationState::Running(percent));
+                });
+                tell(match &outcome {
+                    Ok(_) => PreparationState::Done,
+                    Err(error) => PreparationState::Failed(error.code()),
+                });
                 if let Err(error) = &outcome {
                     eprintln!("recording {}: {error}", request.id);
                 }
@@ -79,10 +94,15 @@ impl Loader {
             .iter()
             .map(|hash| self.files.cache.find(hash))
             .collect();
-        if found.iter().any(Option::is_none)
-            && !self.failed.contains(&(id, hashes))
-            && self.waiting.insert(id)
-        {
+        let missing = found.iter().any(Option::is_none);
+        if !missing {
+            // Clears what an earlier try may have left, for example stems now switched off.
+            self.hooks.preparation(Preparation {
+                recording: id,
+                state: PreparationState::Done,
+            });
+        }
+        if missing && !self.failed.contains(&(id, hashes)) && self.waiting.insert(id) {
             let _ = self.requests.send(Request {
                 id,
                 sources: wanted.to_vec(),
@@ -188,10 +208,15 @@ mod tests {
     #[test]
     fn a_recording_that_does_not_fit_is_not_asked_for_again_and_again() {
         let (mut loader, id, _, ready) = loader(100);
+        let preparation = loader.hooks.hub.subscribe_preparation();
 
         assert!(loader.load(id, false).is_none());
         ready.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(loader.load(id, false).is_none());
+        assert_eq!(
+            preparation.borrow().map(|told| told.state),
+            Some(PreparationState::Failed("cache_full"))
+        );
 
         assert!(ready.recv_timeout(Duration::from_millis(300)).is_err());
     }

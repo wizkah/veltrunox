@@ -77,7 +77,8 @@ Flushing each MB makes late reads more frequent but bounds them far below the re
 - A seek costs a file read before sound starts; the 500 ms bound of ADR-006 must be measured again.
 - The engine needs a way to say "not available yet", and its tests need a source that delivers late.
 - The progress of unpacking becomes part of what the server reports to clients, and the interface needs a display for it.
-- The player must pass loop, seek and scrub targets to the reader as well as to the engine.
+- The engine tells its source what it reads next (playhead, loop, scrub position); the reader decides from that which blocks to keep.
+- While the engine waits, it falls behind the shared position, which runs by the clock, until the next seek.
 
 ## Verification before acceptance as done
 

@@ -1207,6 +1207,14 @@ sealed class SessionUpdate with _$SessionUpdate {
   /// Whether the server has an audio device; without one it plays nothing.
   const factory SessionUpdate.audioOutput({required bool available}) =
       SessionUpdate_AudioOutput;
+
+  /// The server is making the audio of a recording ready: `percent` while it runs,
+  /// `failure` (a reason code) if it could not, neither once it is done.
+  const factory SessionUpdate.audioPreparation({
+    required BigInt recordingId,
+    int? percent,
+    String? failure,
+  }) = SessionUpdate_AudioPreparation;
 }
 
 /// A completed sign-in. Keep `token` (for example in browser storage) to resume it with

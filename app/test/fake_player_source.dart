@@ -26,6 +26,11 @@ class FakePlayerSource implements PlayerSource {
   @override
   Stream<bool> audioOutput() => audioOutputs.stream;
 
+  final preparations = StreamController<AudioPreparation>.broadcast();
+
+  @override
+  Stream<AudioPreparation> audioPreparation() => preparations.stream;
+
   @override
   Future<int?> position() async => currentPosition;
 

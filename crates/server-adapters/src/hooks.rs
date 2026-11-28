@@ -1,7 +1,7 @@
 //! What the audio side reports back to the server: which recordings are how
 //! long, and whether a sound device is working.
 
-use crate::hub::Hub;
+use crate::hub::{Hub, Preparation};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use veltrunox_core::{Millis, RecordingId};
@@ -54,6 +54,11 @@ impl AudioHooks {
     /// The clients are told whether there is sound.
     pub fn output_changed(&self, available: bool) {
         self.hub.set_audio_output(available);
+    }
+
+    /// The clients are told how far a recording is from being playable.
+    pub(crate) fn preparation(&self, preparation: Preparation) {
+        self.hub.set_preparation(preparation);
     }
 
     pub fn recording_length(&self, id: RecordingId, length: Millis) {

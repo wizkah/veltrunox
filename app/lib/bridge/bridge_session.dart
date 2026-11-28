@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../features/connection/connection_status.dart';
+import '../features/player/player_source.dart';
 import '../features/player/player_state.dart';
 import '../shared_ui/server_reason.dart';
 import 'generated/api.dart' as rust;
@@ -32,6 +33,8 @@ class BridgeSession {
   final _rejections = StreamController<ServerReason>.broadcast();
   final _audioOutputs = StreamController<bool>.broadcast();
   bool? _audioOutput;
+  final _preparations = StreamController<AudioPreparation>.broadcast();
+  AudioPreparation? _preparation;
   final _analysisChanges = StreamController<int>.broadcast();
   final _libraryChanges = StreamController<void>.broadcast();
   final _uploadProgress = StreamController<UploadProgress>.broadcast();
@@ -58,6 +61,13 @@ class BridgeSession {
     yield* _audioOutputs.stream;
   }
 
+  /// The server making the audio of a recording ready.
+  Stream<AudioPreparation> audioPreparation() async* {
+    final latest = _preparation;
+    if (latest != null) yield latest;
+    yield* _preparations.stream;
+  }
+
   /// Ids of recordings whose analysis changed on the server.
   Stream<int> analysisChanges() => _analysisChanges.stream;
 
@@ -81,6 +91,7 @@ class BridgeSession {
     _connection = null;
     _player = null;
     _audioOutput = null;
+    _preparation = null;
     _subscription = _open();
   }
 
@@ -94,6 +105,7 @@ class BridgeSession {
     _connection = null;
     _player = null;
     _audioOutput = null;
+    _preparation = null;
   }
 
   StreamSubscription<rust.SessionUpdate> _open() {
@@ -122,6 +134,7 @@ class BridgeSession {
     await _players.close();
     await _rejections.close();
     await _audioOutputs.close();
+    await _preparations.close();
     await _analysisChanges.close();
     await _libraryChanges.close();
     await _uploadProgress.close();
@@ -159,6 +172,17 @@ class BridgeSession {
       case rust.SessionUpdate_AudioOutput(:final available):
         _audioOutput = available;
         _audioOutputs.add(available);
+      case rust.SessionUpdate_AudioPreparation(
+        :final recordingId,
+        :final percent,
+        :final failure,
+      ):
+        _preparation = AudioPreparation(
+          recordingId: recordingId.toInt(),
+          percent: percent,
+          failure: failure,
+        );
+        _preparations.add(_preparation!);
     }
   }
 

@@ -1918,7 +1918,7 @@ extension SessionUpdatePatterns on SessionUpdate {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SessionUpdate_Connection value)?  connection,TResult Function( SessionUpdate_Playback value)?  playback,TResult Function( SessionUpdate_BookmarksChanged value)?  bookmarksChanged,TResult Function( SessionUpdate_AnalysisChanged value)?  analysisChanged,TResult Function( SessionUpdate_LibraryChanged value)?  libraryChanged,TResult Function( SessionUpdate_UploadProgress value)?  uploadProgress,TResult Function( SessionUpdate_Rejected value)?  rejected,TResult Function( SessionUpdate_Rights value)?  rights,TResult Function( SessionUpdate_AudioOutput value)?  audioOutput,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( SessionUpdate_Connection value)?  connection,TResult Function( SessionUpdate_Playback value)?  playback,TResult Function( SessionUpdate_BookmarksChanged value)?  bookmarksChanged,TResult Function( SessionUpdate_AnalysisChanged value)?  analysisChanged,TResult Function( SessionUpdate_LibraryChanged value)?  libraryChanged,TResult Function( SessionUpdate_UploadProgress value)?  uploadProgress,TResult Function( SessionUpdate_Rejected value)?  rejected,TResult Function( SessionUpdate_Rights value)?  rights,TResult Function( SessionUpdate_AudioOutput value)?  audioOutput,TResult Function( SessionUpdate_AudioPreparation value)?  audioPreparation,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case SessionUpdate_Connection() when connection != null:
@@ -1930,7 +1930,8 @@ return libraryChanged(_that);case SessionUpdate_UploadProgress() when uploadProg
 return uploadProgress(_that);case SessionUpdate_Rejected() when rejected != null:
 return rejected(_that);case SessionUpdate_Rights() when rights != null:
 return rights(_that);case SessionUpdate_AudioOutput() when audioOutput != null:
-return audioOutput(_that);case _:
+return audioOutput(_that);case SessionUpdate_AudioPreparation() when audioPreparation != null:
+return audioPreparation(_that);case _:
   return orElse();
 
 }
@@ -1948,7 +1949,7 @@ return audioOutput(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SessionUpdate_Connection value)  connection,required TResult Function( SessionUpdate_Playback value)  playback,required TResult Function( SessionUpdate_BookmarksChanged value)  bookmarksChanged,required TResult Function( SessionUpdate_AnalysisChanged value)  analysisChanged,required TResult Function( SessionUpdate_LibraryChanged value)  libraryChanged,required TResult Function( SessionUpdate_UploadProgress value)  uploadProgress,required TResult Function( SessionUpdate_Rejected value)  rejected,required TResult Function( SessionUpdate_Rights value)  rights,required TResult Function( SessionUpdate_AudioOutput value)  audioOutput,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( SessionUpdate_Connection value)  connection,required TResult Function( SessionUpdate_Playback value)  playback,required TResult Function( SessionUpdate_BookmarksChanged value)  bookmarksChanged,required TResult Function( SessionUpdate_AnalysisChanged value)  analysisChanged,required TResult Function( SessionUpdate_LibraryChanged value)  libraryChanged,required TResult Function( SessionUpdate_UploadProgress value)  uploadProgress,required TResult Function( SessionUpdate_Rejected value)  rejected,required TResult Function( SessionUpdate_Rights value)  rights,required TResult Function( SessionUpdate_AudioOutput value)  audioOutput,required TResult Function( SessionUpdate_AudioPreparation value)  audioPreparation,}){
 final _that = this;
 switch (_that) {
 case SessionUpdate_Connection():
@@ -1960,7 +1961,8 @@ return libraryChanged(_that);case SessionUpdate_UploadProgress():
 return uploadProgress(_that);case SessionUpdate_Rejected():
 return rejected(_that);case SessionUpdate_Rights():
 return rights(_that);case SessionUpdate_AudioOutput():
-return audioOutput(_that);}
+return audioOutput(_that);case SessionUpdate_AudioPreparation():
+return audioPreparation(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -1974,7 +1976,7 @@ return audioOutput(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SessionUpdate_Connection value)?  connection,TResult? Function( SessionUpdate_Playback value)?  playback,TResult? Function( SessionUpdate_BookmarksChanged value)?  bookmarksChanged,TResult? Function( SessionUpdate_AnalysisChanged value)?  analysisChanged,TResult? Function( SessionUpdate_LibraryChanged value)?  libraryChanged,TResult? Function( SessionUpdate_UploadProgress value)?  uploadProgress,TResult? Function( SessionUpdate_Rejected value)?  rejected,TResult? Function( SessionUpdate_Rights value)?  rights,TResult? Function( SessionUpdate_AudioOutput value)?  audioOutput,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( SessionUpdate_Connection value)?  connection,TResult? Function( SessionUpdate_Playback value)?  playback,TResult? Function( SessionUpdate_BookmarksChanged value)?  bookmarksChanged,TResult? Function( SessionUpdate_AnalysisChanged value)?  analysisChanged,TResult? Function( SessionUpdate_LibraryChanged value)?  libraryChanged,TResult? Function( SessionUpdate_UploadProgress value)?  uploadProgress,TResult? Function( SessionUpdate_Rejected value)?  rejected,TResult? Function( SessionUpdate_Rights value)?  rights,TResult? Function( SessionUpdate_AudioOutput value)?  audioOutput,TResult? Function( SessionUpdate_AudioPreparation value)?  audioPreparation,}){
 final _that = this;
 switch (_that) {
 case SessionUpdate_Connection() when connection != null:
@@ -1986,7 +1988,8 @@ return libraryChanged(_that);case SessionUpdate_UploadProgress() when uploadProg
 return uploadProgress(_that);case SessionUpdate_Rejected() when rejected != null:
 return rejected(_that);case SessionUpdate_Rights() when rights != null:
 return rights(_that);case SessionUpdate_AudioOutput() when audioOutput != null:
-return audioOutput(_that);case _:
+return audioOutput(_that);case SessionUpdate_AudioPreparation() when audioPreparation != null:
+return audioPreparation(_that);case _:
   return null;
 
 }
@@ -2003,7 +2006,7 @@ return audioOutput(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ConnectionState field0)?  connection,TResult Function( PlaybackView field0)?  playback,TResult Function( BigInt recordingId)?  bookmarksChanged,TResult Function( BigInt recordingId)?  analysisChanged,TResult Function()?  libraryChanged,TResult Function( String uploadId,  BigInt receivedBytes)?  uploadProgress,TResult Function( ReasonInfo reason)?  rejected,TResult Function( RightsInfo rights)?  rights,TResult Function( bool available)?  audioOutput,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ConnectionState field0)?  connection,TResult Function( PlaybackView field0)?  playback,TResult Function( BigInt recordingId)?  bookmarksChanged,TResult Function( BigInt recordingId)?  analysisChanged,TResult Function()?  libraryChanged,TResult Function( String uploadId,  BigInt receivedBytes)?  uploadProgress,TResult Function( ReasonInfo reason)?  rejected,TResult Function( RightsInfo rights)?  rights,TResult Function( bool available)?  audioOutput,TResult Function( BigInt recordingId,  int? percent,  String? failure)?  audioPreparation,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case SessionUpdate_Connection() when connection != null:
 return connection(_that.field0);case SessionUpdate_Playback() when playback != null:
@@ -2014,7 +2017,8 @@ return libraryChanged();case SessionUpdate_UploadProgress() when uploadProgress 
 return uploadProgress(_that.uploadId,_that.receivedBytes);case SessionUpdate_Rejected() when rejected != null:
 return rejected(_that.reason);case SessionUpdate_Rights() when rights != null:
 return rights(_that.rights);case SessionUpdate_AudioOutput() when audioOutput != null:
-return audioOutput(_that.available);case _:
+return audioOutput(_that.available);case SessionUpdate_AudioPreparation() when audioPreparation != null:
+return audioPreparation(_that.recordingId,_that.percent,_that.failure);case _:
   return orElse();
 
 }
@@ -2032,7 +2036,7 @@ return audioOutput(_that.available);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ConnectionState field0)  connection,required TResult Function( PlaybackView field0)  playback,required TResult Function( BigInt recordingId)  bookmarksChanged,required TResult Function( BigInt recordingId)  analysisChanged,required TResult Function()  libraryChanged,required TResult Function( String uploadId,  BigInt receivedBytes)  uploadProgress,required TResult Function( ReasonInfo reason)  rejected,required TResult Function( RightsInfo rights)  rights,required TResult Function( bool available)  audioOutput,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ConnectionState field0)  connection,required TResult Function( PlaybackView field0)  playback,required TResult Function( BigInt recordingId)  bookmarksChanged,required TResult Function( BigInt recordingId)  analysisChanged,required TResult Function()  libraryChanged,required TResult Function( String uploadId,  BigInt receivedBytes)  uploadProgress,required TResult Function( ReasonInfo reason)  rejected,required TResult Function( RightsInfo rights)  rights,required TResult Function( bool available)  audioOutput,required TResult Function( BigInt recordingId,  int? percent,  String? failure)  audioPreparation,}) {final _that = this;
 switch (_that) {
 case SessionUpdate_Connection():
 return connection(_that.field0);case SessionUpdate_Playback():
@@ -2043,7 +2047,8 @@ return libraryChanged();case SessionUpdate_UploadProgress():
 return uploadProgress(_that.uploadId,_that.receivedBytes);case SessionUpdate_Rejected():
 return rejected(_that.reason);case SessionUpdate_Rights():
 return rights(_that.rights);case SessionUpdate_AudioOutput():
-return audioOutput(_that.available);}
+return audioOutput(_that.available);case SessionUpdate_AudioPreparation():
+return audioPreparation(_that.recordingId,_that.percent,_that.failure);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -2057,7 +2062,7 @@ return audioOutput(_that.available);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ConnectionState field0)?  connection,TResult? Function( PlaybackView field0)?  playback,TResult? Function( BigInt recordingId)?  bookmarksChanged,TResult? Function( BigInt recordingId)?  analysisChanged,TResult? Function()?  libraryChanged,TResult? Function( String uploadId,  BigInt receivedBytes)?  uploadProgress,TResult? Function( ReasonInfo reason)?  rejected,TResult? Function( RightsInfo rights)?  rights,TResult? Function( bool available)?  audioOutput,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ConnectionState field0)?  connection,TResult? Function( PlaybackView field0)?  playback,TResult? Function( BigInt recordingId)?  bookmarksChanged,TResult? Function( BigInt recordingId)?  analysisChanged,TResult? Function()?  libraryChanged,TResult? Function( String uploadId,  BigInt receivedBytes)?  uploadProgress,TResult? Function( ReasonInfo reason)?  rejected,TResult? Function( RightsInfo rights)?  rights,TResult? Function( bool available)?  audioOutput,TResult? Function( BigInt recordingId,  int? percent,  String? failure)?  audioPreparation,}) {final _that = this;
 switch (_that) {
 case SessionUpdate_Connection() when connection != null:
 return connection(_that.field0);case SessionUpdate_Playback() when playback != null:
@@ -2068,7 +2073,8 @@ return libraryChanged();case SessionUpdate_UploadProgress() when uploadProgress 
 return uploadProgress(_that.uploadId,_that.receivedBytes);case SessionUpdate_Rejected() when rejected != null:
 return rejected(_that.reason);case SessionUpdate_Rights() when rights != null:
 return rights(_that.rights);case SessionUpdate_AudioOutput() when audioOutput != null:
-return audioOutput(_that.available);case _:
+return audioOutput(_that.available);case SessionUpdate_AudioPreparation() when audioPreparation != null:
+return audioPreparation(_that.recordingId,_that.percent,_that.failure);case _:
   return null;
 
 }
@@ -2648,6 +2654,78 @@ class _$SessionUpdate_AudioOutputCopyWithImpl<$Res>
   return _then(SessionUpdate_AudioOutput(
 available: null == available ? _self.available : available // ignore: cast_nullable_to_non_nullable
 as bool,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class SessionUpdate_AudioPreparation extends SessionUpdate {
+  const SessionUpdate_AudioPreparation({required this.recordingId, this.percent, this.failure}): super._();
+  
+
+ final  BigInt recordingId;
+ final  int? percent;
+ final  String? failure;
+
+/// Create a copy of SessionUpdate
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SessionUpdate_AudioPreparationCopyWith<SessionUpdate_AudioPreparation> get copyWith => _$SessionUpdate_AudioPreparationCopyWithImpl<SessionUpdate_AudioPreparation>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SessionUpdate_AudioPreparation&&(identical(other.recordingId, recordingId) || other.recordingId == recordingId)&&(identical(other.percent, percent) || other.percent == percent)&&(identical(other.failure, failure) || other.failure == failure));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,recordingId,percent,failure);
+}
+
+@override
+String toString() {
+    return 'SessionUpdate.audioPreparation(recordingId: $recordingId, percent: $percent, failure: $failure)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $SessionUpdate_AudioPreparationCopyWith<$Res> implements $SessionUpdateCopyWith<$Res> {
+  factory $SessionUpdate_AudioPreparationCopyWith(SessionUpdate_AudioPreparation value, $Res Function(SessionUpdate_AudioPreparation) _then) = _$SessionUpdate_AudioPreparationCopyWithImpl;
+@useResult
+$Res call({
+ BigInt recordingId, int? percent, String? failure
+});
+
+
+
+
+}
+/// @nodoc
+class _$SessionUpdate_AudioPreparationCopyWithImpl<$Res>
+    implements $SessionUpdate_AudioPreparationCopyWith<$Res> {
+  _$SessionUpdate_AudioPreparationCopyWithImpl(this._self, this._then);
+
+  final SessionUpdate_AudioPreparation _self;
+  final $Res Function(SessionUpdate_AudioPreparation) _then;
+
+/// Create a copy of SessionUpdate
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? recordingId = null,Object? percent = freezed,Object? failure = freezed,}) {
+  return _then(SessionUpdate_AudioPreparation(
+recordingId: null == recordingId ? _self.recordingId : recordingId // ignore: cast_nullable_to_non_nullable
+as BigInt,percent: freezed == percent ? _self.percent : percent // ignore: cast_nullable_to_non_nullable
+as int?,failure: freezed == failure ? _self.failure : failure // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

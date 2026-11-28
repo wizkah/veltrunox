@@ -4,7 +4,9 @@ use crate::access::rights_from_dto;
 use crate::diagnostics;
 use ewebsock::{Options, WsEvent, WsMessage, WsSender};
 use std::ops::ControlFlow;
-use veltrunox_client_app::{ChannelAccess, ChannelEvent, LinkError, LinkEvent, ServerEvent};
+use veltrunox_client_app::{
+    AudioPreparation, ChannelAccess, ChannelEvent, LinkError, LinkEvent, ServerEvent,
+};
 use veltrunox_core::{Intent, Millis, RecordingId};
 use veltrunox_protocol::{
     ClientMessageDto, EVENTS_PATH, PROTOCOL_VERSION, ServerEventDto, intent_to_message,
@@ -161,6 +163,17 @@ fn channel_event_from(text: &str) -> Option<ChannelEvent> {
             upload_id,
             received_bytes,
         })),
+        ServerEventDto::AudioPreparation {
+            recording_id,
+            percent,
+            failure,
+        } => Some(ChannelEvent::Server(ServerEvent::AudioPreparation(
+            AudioPreparation {
+                recording: RecordingId::new(recording_id),
+                percent,
+                failure,
+            },
+        ))),
         ServerEventDto::AudioOutput { available } => {
             Some(ChannelEvent::Server(ServerEvent::AudioOutput(available)))
         }

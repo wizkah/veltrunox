@@ -807,6 +807,13 @@ pub enum SessionUpdate {
     AudioOutput {
         available: bool,
     },
+    /// The server is making the audio of a recording ready: `percent` while it runs,
+    /// `failure` (a reason code) if it could not, neither once it is done.
+    AudioPreparation {
+        recording_id: u64,
+        percent: Option<u8>,
+        failure: Option<String>,
+    },
 }
 
 /// What the user asks the shared player to do.
@@ -948,6 +955,11 @@ fn forward(event: ServerEvent, updates: &StreamSink<SessionUpdate>) {
         }),
         ViewChange::Rights(rights) => Some(SessionUpdate::Rights {
             rights: RightsInfo::from(&rights),
+        }),
+        ViewChange::AudioPreparation(preparation) => Some(SessionUpdate::AudioPreparation {
+            recording_id: preparation.recording.value(),
+            percent: preparation.percent,
+            failure: preparation.failure,
         }),
         ViewChange::AudioOutput => view
             .audio_output()

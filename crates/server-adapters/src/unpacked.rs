@@ -43,6 +43,17 @@ pub enum UnpackError {
     Io(#[from] io::Error),
 }
 
+impl UnpackError {
+    /// The reason code for the interface.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::DoesNotFit(_) => "cache_full",
+            Self::Io(error) if error.kind() == io::ErrorKind::StorageFull => "cache_full",
+            Self::Io(_) | Self::Decode(..) => "audio_unpack_failed",
+        }
+    }
+}
+
 pub struct UnpackedCache {
     directory: PathBuf,
     limit: u64,
@@ -92,14 +103,37 @@ impl UnpackedCache {
     /// Unpacks what is missing of the tracks of one recording, which belong together: they
     /// are marked as used, and making room removes other tracks, never one of these.
     pub fn ensure(&self, sources: &[Source]) -> Result<Vec<Unpacked>, UnpackError> {
+        self.ensure_reporting(sources, &|_| {})
+    }
+
+    /// Like `ensure`; `report` is told how far the unpacking of what is missing has come,
+    /// in percent.
+    pub fn ensure_reporting(
+        &self,
+        sources: &[Source],
+        report: &dyn Fn(u8),
+    ) -> Result<Vec<Unpacked>, UnpackError> {
         let _guard = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         let group: HashSet<&str> = sources.iter().map(|source| source.hash.as_str()).collect();
         let mut tracks = Vec::new();
         let mut used = 0;
+        let missing = sources
+            .iter()
+            .filter(|source| self.find(&source.hash).is_none())
+            .count()
+            .max(1);
+        let mut unpacked = 0;
         for source in sources {
             let track = match self.find(&source.hash) {
                 Some(track) => track,
-                None => self.unpack(source, self.limit.saturating_sub(used))?,
+                None => {
+                    let overall = |percent: u8| {
+                        report(((unpacked * 100 + usize::from(percent)) / missing).min(99) as u8);
+                    };
+                    let track = self.unpack(source, self.limit.saturating_sub(used), &overall)?;
+                    unpacked += 1;
+                    track
+                }
             };
             used += fs::metadata(&track.path)?.len();
             if used > self.limit {
@@ -115,7 +149,12 @@ impl UnpackedCache {
         Ok(tracks)
     }
 
-    fn unpack(&self, source: &Source, room: u64) -> Result<Unpacked, UnpackError> {
+    fn unpack(
+        &self,
+        source: &Source,
+        room: u64,
+        report: &dyn Fn(u8),
+    ) -> Result<Unpacked, UnpackError> {
         let temporary = Temporary(
             self.directory
                 .join(format!("{TEMPORARY_PREFIX}{}", source.hash)),
@@ -125,7 +164,7 @@ impl UnpackedCache {
         let mut written = 0_u64;
         // The decoder cannot be stopped from here; after a failure nothing more is written.
         let mut failure = None;
-        let sample_rate = decode_blocks(&source.path, &|_| {}, &mut |_, interleaved, channels| {
+        let sample_rate = decode_blocks(&source.path, report, &mut |_, interleaved, channels| {
             if failure.is_some() {
                 return;
             }

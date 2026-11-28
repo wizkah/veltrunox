@@ -78,6 +78,11 @@ final audioOutputProvider = StreamProvider<bool>(
   (ref) => ref.watch(playerSourceProvider).audioOutput(),
 );
 
+/// The server making the audio of a recording ready.
+final audioPreparationProvider = StreamProvider<AudioPreparation>(
+  (ref) => ref.watch(playerSourceProvider).audioPreparation(),
+);
+
 /// Turns user actions into commands for the shared player.
 final playerControllerProvider = Provider<PlayerController>(
   (ref) => PlayerController(

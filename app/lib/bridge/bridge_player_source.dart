@@ -21,6 +21,9 @@ class BridgePlayerSource implements PlayerSource {
   Stream<bool> audioOutput() => _session.audioOutput();
 
   @override
+  Stream<AudioPreparation> audioPreparation() => _session.audioPreparation();
+
+  @override
   Future<int?> position() async => (await rust.playbackPositionMs())?.toInt();
 
   @override

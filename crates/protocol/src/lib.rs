@@ -199,6 +199,14 @@ pub enum ServerEventDto {
     /// Whether the server can play sound; sent to a joining client and on change.
     /// Without an output device the shared state still runs, silently.
     AudioOutput { available: bool },
+    /// The server is making the audio of a recording ready for playback: `percent` while it
+    /// runs, `failure` (a reason code) if it could not, neither once it is done. Sent to a
+    /// joining client and on change.
+    AudioPreparation {
+        recording_id: u64,
+        percent: Option<u8>,
+        failure: Option<String>,
+    },
 }
 
 /// Messages a client sends over the real-time channel.
@@ -649,6 +657,24 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<ClientMessageDto>(&json).unwrap(),
             seek
+        );
+    }
+
+    #[test]
+    fn audio_preparation_event_has_a_stable_wire_format() {
+        let event = ServerEventDto::AudioPreparation {
+            recording_id: 3,
+            percent: Some(40),
+            failure: None,
+        };
+        let json = serde_json::to_string(&event).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"audio_preparation","recording_id":3,"percent":40,"failure":null}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<ServerEventDto>(&json).unwrap(),
+            event
         );
     }
 

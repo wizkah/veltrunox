@@ -1,5 +1,6 @@
 //! The real-time channel: greets, publishes state, takes intents.
 
+use crate::hub::{Preparation, PreparationState};
 use crate::{
     access::{identify, is_owner, open_identity},
     accounts_http::identity_to_dto,
@@ -40,6 +41,7 @@ enum Outcome {
 async fn serve_connection(app: AppState, mut socket: WebSocket) {
     let mut states = app.hub.subscribe_state();
     let mut audio_output = app.hub.subscribe_audio_output();
+    let mut preparations = app.hub.subscribe_preparation();
     let mut bookmark_notices = app.hub.subscribe_bookmarks();
     let mut analysis_notices = app.hub.subscribe_analysis();
     let mut library_notices = app.hub.subscribe_library();
@@ -70,6 +72,15 @@ async fn serve_connection(app: AppState, mut socket: WebSocket) {
     if send(&mut socket, &ServerEventDto::State(state_to_dto(&current)))
         .await
         .is_err()
+    {
+        return;
+    }
+
+    let current = *preparations.borrow_and_update();
+    if let Some(preparation) = current
+        && send(&mut socket, &preparation_event(preparation))
+            .await
+            .is_err()
     {
         return;
     }
@@ -109,6 +120,18 @@ async fn serve_connection(app: AppState, mut socket: WebSocket) {
                 Ok(()) => {
                     let available = *audio_output.borrow_and_update();
                     forward(&mut socket, ServerEventDto::AudioOutput { available }).await
+                }
+                Err(_) => Outcome::Stop,
+            },
+            changed = preparations.changed() => match changed {
+                Ok(()) => {
+                    let current = *preparations.borrow_and_update();
+                    match current {
+                        Some(preparation) => {
+                            forward(&mut socket, preparation_event(preparation)).await
+                        }
+                        None => Outcome::Continue,
+                    }
                 }
                 Err(_) => Outcome::Stop,
             },
@@ -167,6 +190,19 @@ async fn serve_connection(app: AppState, mut socket: WebSocket) {
         if matches!(outcome, Outcome::Stop) {
             break;
         }
+    }
+}
+
+fn preparation_event(preparation: Preparation) -> ServerEventDto {
+    let (percent, failure) = match preparation.state {
+        PreparationState::Running(percent) => (Some(percent), None),
+        PreparationState::Failed(code) => (None, Some(code.to_owned())),
+        PreparationState::Done => (None, None),
+    };
+    ServerEventDto::AudioPreparation {
+        recording_id: preparation.recording.value(),
+        percent,
+        failure,
     }
 }
 

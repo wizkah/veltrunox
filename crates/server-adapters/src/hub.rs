@@ -11,6 +11,21 @@ pub struct UploadProgress {
     pub received_bytes: u64,
 }
 
+/// How far making the audio of a recording ready has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Preparation {
+    pub recording: RecordingId,
+    pub state: PreparationState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreparationState {
+    Running(u8),
+    /// The code of the reason, for the interface.
+    Failed(&'static str),
+    Done,
+}
+
 /// Holds the latest state, so a joining client reads it directly. Clients that
 /// are slow skip intermediate states; each one is complete anyway.
 pub struct Hub {
@@ -20,6 +35,7 @@ pub struct Hub {
     library: broadcast::Sender<()>,
     uploads: broadcast::Sender<UploadProgress>,
     audio_output: watch::Sender<bool>,
+    preparation: watch::Sender<Option<Preparation>>,
 }
 
 impl Hub {
@@ -32,6 +48,7 @@ impl Hub {
             uploads: broadcast::channel(64).0,
             // Until a device is opened there is no sound.
             audio_output: watch::channel(false).0,
+            preparation: watch::channel(None).0,
         }
     }
 
@@ -45,6 +62,25 @@ impl Hub {
 
     pub fn set_audio_output(&self, available: bool) {
         self.audio_output.send_replace(available);
+    }
+
+    pub fn subscribe_preparation(&self) -> watch::Receiver<Option<Preparation>> {
+        self.preparation.subscribe()
+    }
+
+    /// Publishes a change. That something is done only matters if it was announced.
+    pub fn set_preparation(&self, preparation: Preparation) {
+        self.preparation.send_if_modified(|current| {
+            let announced = current.is_some_and(|held| {
+                held.recording == preparation.recording && held.state != PreparationState::Done
+            });
+            let changed = *current != Some(preparation)
+                && (preparation.state != PreparationState::Done || announced);
+            if changed {
+                *current = Some(preparation);
+            }
+            changed
+        });
     }
 
     pub fn subscribe_analysis(&self) -> broadcast::Receiver<RecordingId> {

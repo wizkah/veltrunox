@@ -59,4 +59,7 @@ abstract final class PlayerTexts {
   static String decimal(double value) => decimalText(value);
   static String keyValue(int semitones) =>
       semitones > 0 ? '+$semitones' : '$semitones';
+
+  static String preparingAudio(int percent) =>
+      tr('Audio wird vorbereitet … $percent %', 'Preparing audio … $percent %');
 }

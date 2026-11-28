@@ -182,6 +182,14 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Die Segmente haben eine andere Abtastrate als die Aufnahme.',
     'The stems do not have the sample rate of the recording.',
   ),
+  'cache_full' => tr(
+    'Die Aufnahme passt nicht in den Zwischenspeicher des Servers.',
+    'The recording does not fit into the cache of the server.',
+  ),
+  'audio_unpack_failed' => tr(
+    'Der Server konnte das Audio nicht vorbereiten.',
+    'The server could not prepare the audio.',
+  ),
   'stems_unavailable' => tr(
     'Dieser Server nimmt keine Segmente an.',
     'This server takes no stems.',

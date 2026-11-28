@@ -26,8 +26,19 @@ pub enum ServerEvent {
     },
     /// Whether the server can play sound.
     AudioOutput(bool),
+    /// How far the server is from being able to play a recording.
+    AudioPreparation(AudioPreparation),
     /// The server accepted the sign-in of the channel.
     Authenticated(Rights),
+}
+
+/// The server making the audio of a recording ready: `percent` while it runs, `failure`
+/// if it could not, neither once it is done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioPreparation {
+    pub recording: RecordingId,
+    pub percent: Option<u8>,
+    pub failure: Option<String>,
 }
 
 /// What changed for the user interface after an event.
@@ -43,6 +54,7 @@ pub enum ViewChange {
         received_bytes: u64,
     },
     AudioOutput,
+    AudioPreparation(AudioPreparation),
     Rejected(Reason),
     /// The rights of the signed-in person, for the interface.
     Rights(Rights),
@@ -128,6 +140,7 @@ impl SessionView {
                 received_bytes,
             },
             ServerEvent::Authenticated(rights) => ViewChange::Rights(rights),
+            ServerEvent::AudioPreparation(preparation) => ViewChange::AudioPreparation(preparation),
             ServerEvent::AudioOutput(available) => {
                 if self.audio_output.replace(available) == Some(available) {
                     ViewChange::Nothing

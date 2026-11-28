@@ -20,6 +20,7 @@ import 'fake_access_source.dart';
 import 'fake_player_source.dart';
 
 import 'package:veltrunox_app/shared_ui/server_reason.dart';
+import 'package:veltrunox_app/features/player/player_source.dart';
 
 class _Recordings with NoRecordingActions implements RecordingSource {
   @override
@@ -193,6 +194,32 @@ void main() {
     app.player.audioOutputs.add(true);
     await tester.pumpAndSettle();
     expect(find.textContaining('kein Audiogerät'), findsNothing);
+  });
+
+  testWidgets('the page says how far the loaded audio is from ready', (
+    tester,
+  ) async {
+    final app = await _pump(tester);
+    void tell(int id, {int? percent, String? failure}) =>
+        app.player.preparations.add(
+          AudioPreparation(recordingId: id, percent: percent, failure: failure),
+        );
+
+    tell(1, percent: 40);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('40 %'), findsOneWidget);
+
+    tell(1, failure: 'cache_full');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Zwischenspeicher'), findsOneWidget);
+
+    tell(1);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Zwischenspeicher'), findsNothing);
+
+    tell(99, percent: 10);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10 %'), findsNothing);
   });
 
   testWidgets('a channel the server no longer lets in asks to sign in again', (

@@ -2724,6 +2724,17 @@ impl SseDecode for Option<u64> {
     }
 }
 
+impl SseDecode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u8>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::PasswordPolicyChoice {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3071,6 +3082,16 @@ impl SseDecode for crate::api::SessionUpdate {
                 let mut var_available = <bool>::sse_decode(deserializer);
                 return crate::api::SessionUpdate::AudioOutput {
                     available: var_available,
+                };
+            }
+            9 => {
+                let mut var_recordingId = <u64>::sse_decode(deserializer);
+                let mut var_percent = <Option<u8>>::sse_decode(deserializer);
+                let mut var_failure = <Option<String>>::sse_decode(deserializer);
+                return crate::api::SessionUpdate::AudioPreparation {
+                    recording_id: var_recordingId,
+                    percent: var_percent,
+                    failure: var_failure,
                 };
             }
             _ => {
@@ -4035,6 +4056,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::SessionUpdate {
             crate::api::SessionUpdate::AudioOutput { available } => {
                 [8.into_dart(), available.into_into_dart().into_dart()].into_dart()
             }
+            crate::api::SessionUpdate::AudioPreparation {
+                recording_id,
+                percent,
+                failure,
+            } => [
+                9.into_dart(),
+                recording_id.into_into_dart().into_dart(),
+                percent.into_into_dart().into_dart(),
+                failure.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -4785,6 +4817,16 @@ impl SseEncode for Option<u64> {
     }
 }
 
+impl SseEncode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u8>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::PasswordPolicyChoice {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5058,6 +5100,16 @@ impl SseEncode for crate::api::SessionUpdate {
             crate::api::SessionUpdate::AudioOutput { available } => {
                 <i32>::sse_encode(8, serializer);
                 <bool>::sse_encode(available, serializer);
+            }
+            crate::api::SessionUpdate::AudioPreparation {
+                recording_id,
+                percent,
+                failure,
+            } => {
+                <i32>::sse_encode(9, serializer);
+                <u64>::sse_encode(recording_id, serializer);
+                <Option<u8>>::sse_encode(percent, serializer);
+                <Option<String>>::sse_encode(failure, serializer);
             }
             _ => {
                 unimplemented!("");

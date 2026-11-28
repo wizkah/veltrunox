@@ -2394,6 +2394,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   ConnectionState dco_decode_connection_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ConnectionState.values[raw as int];
@@ -2647,6 +2653,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
+  }
+
+  @protected
   PasswordPolicyChoice dco_decode_password_policy_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PasswordPolicyChoice.values[raw as int];
@@ -2881,6 +2893,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 8:
         return SessionUpdate_AudioOutput(available: dco_decode_bool(raw[1]));
+      case 9:
+        return SessionUpdate_AudioPreparation(
+          recordingId: dco_decode_u_64(raw[1]),
+          percent: dco_decode_opt_box_autoadd_u_8(raw[2]),
+          failure: dco_decode_opt_String(raw[3]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -3287,6 +3305,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_8(deserializer));
+  }
+
+  @protected
   ConnectionState sse_decode_connection_state(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3668,6 +3692,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_8(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PasswordPolicyChoice sse_decode_password_policy_choice(
     SseDeserializer deserializer,
   ) {
@@ -3939,6 +3974,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 8:
         var var_available = sse_decode_bool(deserializer);
         return SessionUpdate_AudioOutput(available: var_available);
+      case 9:
+        var var_recordingId = sse_decode_u_64(deserializer);
+        var var_percent = sse_decode_opt_box_autoadd_u_8(deserializer);
+        var var_failure = sse_decode_opt_String(deserializer);
+        return SessionUpdate_AudioPreparation(
+          recordingId: var_recordingId,
+          percent: var_percent,
+          failure: var_failure,
+        );
       default:
         throw UnimplementedError('');
     }
@@ -4352,6 +4396,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self, serializer);
+  }
+
+  @protected
   void sse_encode_connection_state(
     ConnectionState self,
     SseSerializer serializer,
@@ -4720,6 +4770,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_8(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_password_policy_choice(
     PasswordPolicyChoice self,
     SseSerializer serializer,
@@ -4934,6 +4994,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case SessionUpdate_AudioOutput(available: final available):
         sse_encode_i_32(8, serializer);
         sse_encode_bool(available, serializer);
+      case SessionUpdate_AudioPreparation(
+        recordingId: final recordingId,
+        percent: final percent,
+        failure: final failure,
+      ):
+        sse_encode_i_32(9, serializer);
+        sse_encode_u_64(recordingId, serializer);
+        sse_encode_opt_box_autoadd_u_8(percent, serializer);
+        sse_encode_opt_String(failure, serializer);
     }
   }
 

@@ -13,6 +13,7 @@ import 'composition/shell_status.dart';
 import 'features/access/access_controller.dart';
 import 'features/access/access_gate.dart';
 import 'features/player/audio_output_banner.dart';
+import 'features/player/audio_preparation_banner.dart';
 import 'features/player/player_controller.dart';
 import 'features/player/player_notices.dart';
 
@@ -55,6 +56,7 @@ class HomePage extends ConsumerWidget {
           children: [
             const ConnectionBanner(),
             const AudioOutputBanner(),
+            const AudioPreparationBanner(),
             Expanded(
               child: switch (destination) {
                 ShellDestination.library => const LibraryPage(),

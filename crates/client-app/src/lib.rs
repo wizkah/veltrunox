@@ -17,7 +17,7 @@ pub use exchange::{
     ImportReport, ImportStatus, RecordingImport,
 };
 pub use reconnect::{CLOCK_SYNC_INTERVAL, ReconnectPolicy, Timer};
-pub use session::{ScrubThrottle, ServerEvent, SessionView, ViewChange};
+pub use session::{AudioPreparation, ScrubThrottle, ServerEvent, SessionView, ViewChange};
 pub use stems::{ImportedPackage, StemJob, StemLink, StemOverview, StemSummary};
 pub use waveform::{RecordingWaveform, WaveformCache, cached_waveform};
 
