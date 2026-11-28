@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'player_texts.dart';
-import 'throttled_value.dart';
+import '../../shared_ui/throttled_value.dart';
 
 /// Identifies the volume slider.
 const volumeSliderKey = ValueKey('volume-slider');

@@ -321,7 +321,7 @@ void main() {
 
   group('on a tall screen', () {
     testWidgets('the page fits and only the regions scroll', (tester) async {
-      await _pump(tester, height: 800, extraRegions: 12);
+      await _pump(tester, height: 900, extraRegions: 12);
       expect(tester.takeException(), isNull);
       final lanes = find.byType(RegionLanes);
       final scrollable = find.ancestor(

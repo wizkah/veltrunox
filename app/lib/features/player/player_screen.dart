@@ -23,6 +23,9 @@ class PlayerScreen extends ConsumerWidget {
     this.markers,
     this.markerOpener,
     this.waveform,
+    this.mix,
+    this.mixChanged = false,
+    this.mixNote,
     super.key,
   });
 
@@ -39,6 +42,11 @@ class PlayerScreen extends ConsumerWidget {
   /// Shown above the settings.
   final Widget? waveform;
 
+  /// The stem mix, passed in so the player knows no mixer.
+  final Widget? mix;
+  final bool mixChanged;
+  final String? mixNote;
+
   /// From this width the markers stand beside the controls.
   static const _markersBesideMin = AppBreakpoint.desktopMin;
   static const _markerColumnWidth = 380.0;
@@ -47,7 +55,7 @@ class PlayerScreen extends ConsumerWidget {
   /// screen: the markers list and the regions scroll on their own. Below it
   /// even the smallest waveform and one region lane do not fit, and the whole
   /// page scrolls.
-  static const _fitHeightMin = 580.0;
+  static const _fitHeightMin = 680.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,6 +84,9 @@ class PlayerScreen extends ConsumerWidget {
           analysis: analysis,
           connected: connected,
           above: _stage(showMarkerOpener: !beside),
+          mix: mix,
+          mixChanged: mixChanged,
+          mixNote: mixNote,
         );
         final fits =
             beside &&

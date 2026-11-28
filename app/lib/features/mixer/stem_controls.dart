@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/tokens/app_colors.dart';
-import '../../design/tokens/app_geometry.dart';
 import 'mixer_texts.dart';
+import 'stem_toggle.dart';
 
 /// Name, volume, solo and mute of one stem. Without callbacks ([enabled] off)
 /// they show their values but take no input. A silent stem says why.
@@ -106,14 +106,14 @@ class _StemControlsState extends State<StemControls> {
                 onChangeEnd: _release,
               ),
             ),
-            _Toggle(
+            StemToggle(
               letter: 'S',
               label: MixerTexts.soloOf(widget.name),
               selected: widget.solo,
               color: AppColors.warning,
               onChanged: widget.enabled ? widget.onSolo : null,
             ),
-            _Toggle(
+            StemToggle(
               letter: 'M',
               label: MixerTexts.muteOf(widget.name),
               selected: widget.muted,
@@ -125,62 +125,4 @@ class _StemControlsState extends State<StemControls> {
       ],
     );
   }
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.letter,
-    required this.label,
-    required this.selected,
-    required this.color,
-    required this.onChanged,
-  });
-
-  final String letter;
-  final String label;
-  final bool selected;
-  final Color color;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    toggled: selected,
-    enabled: onChanged != null,
-    label: label,
-    excludeSemantics: true,
-    onTap: onChanged == null ? null : () => onChanged!(!selected),
-    child: Tooltip(
-      message: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.small),
-        onTap: onChanged == null ? null : () => onChanged!(!selected),
-        child: SizedBox(
-          width: 36,
-          height: AppSize.touchTarget,
-          child: Center(
-            child: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? color : null,
-                border: Border.all(color: selected ? color : AppColors.border),
-                borderRadius: BorderRadius.circular(AppRadius.small),
-              ),
-              child: Text(
-                letter,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: selected
-                      ? AppColors.onAction
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

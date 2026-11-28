@@ -365,3 +365,12 @@ Environment: macOS; Flutter widget tests; Playwright with Chromium; web build ch
 - By hand: one row at 1400 and 1200 px, two rows at 1000 px, phone width with the bar above the navigation and its sheet; a tap in the overview moved the position.
 
 Limits: nothing was heard; no touch device; dragging in the overview, “Original | Mix” with real stems and the macOS application were not checked by hand.
+
+## Mix in the player (2026-11-29)
+
+Environment: macOS; Flutter widget tests; Playwright with Chromium; web build checked by hand in an embedded browser with a test package of four stems (four copies of one recording).
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: switching between “Playback” and “Mix”, dragging and clicking faders, muting, the mark on the hidden side, the hint while the original plays; 1400 × 850, 1200 × 750 and phone width.
+
+Limits: nothing was heard (the stems were copies); no touch device; more than four stems only in widget tests.

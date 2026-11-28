@@ -12,6 +12,7 @@ import 'package:veltrunox_app/features/library/library_controller.dart';
 import 'package:veltrunox_app/features/library/recording_source.dart';
 import 'package:veltrunox_app/features/library/recording_summary.dart';
 import 'package:veltrunox_app/features/markers/marker_controller.dart';
+import 'package:veltrunox_app/features/mixer/mixer_source.dart';
 import 'package:veltrunox_app/features/player/mix_source_switch.dart';
 import 'package:veltrunox_app/features/player/now_playing_label.dart';
 import 'package:veltrunox_app/features/player/player_controller.dart';
@@ -23,6 +24,7 @@ import 'package:veltrunox_app/features/waveform/waveform_source.dart';
 
 import 'fake_access_source.dart';
 import 'fake_marker_source.dart';
+import 'fake_mixer_source.dart';
 import 'fake_player_source.dart';
 import 'fake_waveform_source.dart';
 import 'no_recording_actions.dart';
@@ -103,6 +105,7 @@ Future<FakePlayerSource> _pump(
       markerSourceProvider.overrideWithValue(FakeMarkerSource([])),
       waveformSourceProvider.overrideWithValue(FakeWaveformSource()),
       connectionSourceProvider.overrideWithValue(_Connection(connection)),
+      mixerSourceProvider.overrideWithValue(FakeStemSource(['drums'])),
       ...signedInAs(),
     ],
   );

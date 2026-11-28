@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:veltrunox_app/features/player/position_display.dart';
-import 'package:veltrunox_app/features/player/throttled_value.dart';
+import 'package:veltrunox_app/shared_ui/throttled_value.dart';
 
 void main() {
   testWidgets('passes the first value at once and the latest one later', (

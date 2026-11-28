@@ -88,6 +88,7 @@ abstract final class MixerTexts {
   static String muteOf(String name) => tr('Stumm $name', 'Mute $name');
   static String get muted => tr('stumm', 'muted');
   static String get notInSolo => tr('nicht im Solo', 'not soloed');
+  static String get toStemsPage => tr('Zum Mixer', 'To the mixer');
   static String get zoomIn => tr('Hineinzoomen', 'Zoom in');
   static String get zoomOut => tr('Herauszoomen', 'Zoom out');
   static String get fit => tr('Ganze Aufnahme zeigen', 'Fit whole recording');

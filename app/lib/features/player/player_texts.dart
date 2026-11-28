@@ -26,6 +26,12 @@ abstract final class PlayerTexts {
   static String get tuningOutOfRange =>
       tr('Nur 300–500 Hz erlaubt', 'Only 300–500 Hz allowed');
   static String get volume => tr('Lautstärke', 'Volume');
+  static String get panelPlayback => tr('Wiedergabe', 'Playback');
+  static String get panelMix => tr('Mix', 'Mix');
+  static String panelChanged(String panel) => tr(
+    '$panel, abweichend vom Original',
+    '$panel, differs from the original',
+  );
   static String get sourceOriginal => tr('Original', 'Original');
   static String get sourceMix => tr('Mix', 'Mix');
   static String get noStems => tr('Noch nicht getrennt', 'Not split yet');
