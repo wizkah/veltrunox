@@ -14,10 +14,12 @@ The engine runs in the audio callback, which must not block, allocate or read fi
 
 **Unpacked cache.** Every track that is played (original or stem) is first unpacked into a file of raw interleaved stereo `i16` at its own sample rate, named by the content hash, in `<data_dir>/cache/`. Frame *n* is at byte *4n*, so any position is read without a decoder. The cache is derived data: it is not backed up and may be deleted while the server is stopped.
 
-- Stems are unpacked when a package is imported or an analysis finishes; originals after upload or import. A missing file is made when the recording is loaded, which then takes as long as decoding it.
+- Stems are unpacked when a package is imported or an analysis finishes; originals after upload or import. A missing file is made when it is needed; this takes as long as decoding it or writing it within the limit below, whichever is longer.
 - Unpacking runs block by block on a worker thread, writes a temporary file and renames it.
 - Unpacking and receiving uploads flush to the card after every MB (`fdatasync`) and are limited to 3 MB/s, so that writing does not stall reading.
 - The cache has a configurable size limit. The least recently used recordings are removed first, never the loaded one. If the disk is full, the recording does not load and clients are told why.
+
+**Waiting for stems.** If stems are switched on before all of them are unpacked, the original keeps playing and clients show the progress; the stems take over at the current position once they are ready. If the original itself is missing, the recording is silent until it is there, also with progress shown. For four stems of 4:28 the writing limit alone means about 70 s (calculated).
 
 **Blocks in memory.** The engine reads from a fixed pool of blocks (starting value: 8192 frames each), allocated when the recording is loaded. A reader thread fills them and hands them to the callback without locks; used blocks go back the same way. It keeps ready:
 
@@ -59,6 +61,8 @@ Flushing each MB makes late reads more frequent but bounds them far below the re
 
 ## Alternatives considered
 
+- **Starting while unpacking** (all tracks section by section, playing as soon as the beginning is there): shorter wait, but jumps ahead must still wait, and it only works if decoding on the Pi keeps ahead of playback, which is not measured. Can be added later.
+
 - **`i16` in memory:** small change, but about 257 MB for the example, still too much.
 - **Decoding while playing:** no extra disk space, but five decoders at once on the Pi, and seeking in compressed files must be exact to the sample in every track.
 - **Memory-mapped cache files:** little code, but a page fault can stall the audio callback on a slow card.
@@ -72,6 +76,7 @@ Flushing each MB makes late reads more frequent but bounds them far below the re
 - Disk space becomes the limit, and the SD card is written once per unpacked track.
 - A seek costs a file read before sound starts; the 500 ms bound of ADR-006 must be measured again.
 - The engine needs a way to say "not available yet", and its tests need a source that delivers late.
+- The progress of unpacking becomes part of what the server reports to clients, and the interface needs a display for it.
 - The player must pass loop, seek and scrub targets to the reader as well as to the engine.
 
 ## Verification before acceptance as done
