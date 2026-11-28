@@ -3,7 +3,7 @@
 //! growth of the scratch buffer), so it is tested without hardware. Audio that its
 //! source does not hold yet is waited for in silence, without moving on.
 
-use super::source::{CHANNELS, FrameSource};
+use super::source::{CHANNELS, FrameSource, Hints};
 use signalsmith_stretch::Stretch;
 use std::ops::Range;
 use veltrunox_core::{MAX_STEMS, StemMix};
@@ -34,6 +34,10 @@ pub struct Engine {
     source: Box<dyn FrameSource>,
     /// The stretcher still has to be given the audio before the last seek.
     unprimed: bool,
+    /// Where the last scrub piece starts.
+    scrubbed: Option<usize>,
+    /// The audio of the frame before the read position was there.
+    flowing: bool,
     /// Gain of each source now and where it is moving to.
     gains: [f32; SOURCES],
     targets: [f32; SOURCES],
@@ -80,6 +84,8 @@ impl Engine {
         let mut engine = Self {
             source,
             unprimed: false,
+            scrubbed: None,
+            flowing: false,
             gains: original_only(),
             targets: original_only(),
             stretch,
@@ -146,6 +152,9 @@ impl Engine {
     /// Starts or stops playing; ends the pieces of scrubbing.
     pub fn set_running(&mut self, running: bool) {
         self.grains.clear();
+        if running {
+            self.scrubbed = None;
+        }
         self.running = running;
         // Playing on after the stop continues from the stop position.
         if running && let Some(ended) = self.ended.take() {
@@ -167,8 +176,11 @@ impl Engine {
         if self.grains.len() == MAX_GRAINS {
             self.grains.remove(0);
         }
+        let start = self.frame_at(position);
+        self.scrubbed = Some(start);
+        self.look_ahead();
         self.grains.push(Grain {
-            frame: self.frame_at(position) as f64,
+            frame: start as f64,
             played: 0,
             left: self.frames_out(GRAIN_MS),
         });
@@ -197,6 +209,7 @@ impl Engine {
             );
             (end > start).then_some(start..end)
         });
+        self.look_ahead();
     }
 
     /// The position in milliseconds at which playback ends; `None` plays on. A stop that the
@@ -228,7 +241,21 @@ impl Engine {
         self.stretch.reset();
         self.gains = self.targets;
         self.unprimed = true;
+        self.flowing = false;
+        self.look_ahead();
         self.prime();
+    }
+
+    /// Tells the source what is read next, and lets it take in what has arrived.
+    fn look_ahead(&mut self) {
+        self.source.refresh(Hints {
+            playhead: self.read,
+            looping: self
+                .loop_frames
+                .as_ref()
+                .map(|range| (range.start, range.end)),
+            scrub: self.scrubbed,
+        });
     }
 
     /// Gives the stretcher the audio before the read position, once the source holds it.
@@ -275,6 +302,7 @@ impl Engine {
 
     /// Fills `output` (interleaved stereo at the output rate).
     pub fn render(&mut self, output: &mut [f32]) {
+        self.look_ahead();
         if !self.grains.is_empty() {
             self.render_grains(output);
             return;
@@ -355,9 +383,13 @@ impl Engine {
                 continue;
             }
             if self.read < total && !self.source.holds(self.read) {
+                if std::mem::take(&mut self.flowing) {
+                    self.source.ran_dry();
+                }
                 self.input.extend([0.0; CHANNELS]);
                 continue;
             }
+            self.flowing = true;
             self.ramp_mix(mix_step);
             if self.read < total {
                 let gain = match self.stop_frame {

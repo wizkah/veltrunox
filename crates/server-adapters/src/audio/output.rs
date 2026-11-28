@@ -1,17 +1,17 @@
 //! The output device (cpal) and the thread that drives playback.
 
-use super::decode::decode_file;
 use super::engine::Engine;
+use super::loader::Loader;
 use super::player::{Audio, Command, CommandSink, PlayerCore};
-use super::source::Pcm;
 use super::volume::{SystemMixer, engine_gain};
 use crate::hooks::AudioHooks;
+use crate::unpacked::UnpackedCache;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use veltrunox_core::{Millis, PlaybackState, RecordingId, TuningHz, Volume};
+use veltrunox_core::{PlaybackState, RecordingId, TuningHz, Volume};
 use veltrunox_server_app::{
     AnalysisRepository, Clock, MediaCatalog, PlaybackBroadcast, StemRepository,
 };
@@ -238,6 +238,13 @@ pub struct AudioPlayback {
     inputs: Mutex<Sender<Input>>,
 }
 
+/// Where the audio of the recordings is found.
+pub struct AudioFiles {
+    pub media: Arc<dyn MediaCatalog>,
+    pub stems: Arc<dyn StemRepository>,
+    pub cache: Arc<UnpackedCache>,
+}
+
 /// What the playback thread reacts to.
 enum Input {
     State(PlaybackState),
@@ -245,6 +252,8 @@ enum Input {
     Analysis(RecordingId),
     /// The stems of this recording were replaced or removed.
     Stems(RecordingId),
+    /// What was missing of this recording in the cache is there now.
+    Unpacked(RecordingId),
 }
 
 impl AudioPlayback {
@@ -252,21 +261,22 @@ impl AudioPlayback {
     pub fn start(
         device: Option<String>,
         volume: Volume,
-        catalog: Arc<dyn MediaCatalog>,
-        stems: Arc<dyn StemRepository>,
+        files: AudioFiles,
         analyses: Arc<dyn AnalysisRepository>,
         clock: Arc<dyn Clock>,
         hooks: AudioHooks,
     ) -> Self {
         let (inputs, incoming) = channel();
+        let unpacked = inputs.clone();
         thread::spawn(move || {
+            let loader = Loader::start(files, hooks.clone(), move |id| {
+                // A stopped thread means the server is shutting down.
+                let _ = unpacked.send(Input::Unpacked(id));
+            });
             run(
                 device.as_deref(),
                 volume,
-                &Files {
-                    catalog: &*catalog,
-                    stems: &*stems,
-                },
+                loader,
                 &*analyses,
                 &*clock,
                 &hooks,
@@ -305,31 +315,16 @@ impl PlaybackBroadcast for AudioPlayback {
     }
 }
 
-/// Where the audio of the recordings is found.
-struct Files<'a> {
-    catalog: &'a dyn MediaCatalog,
-    stems: &'a dyn StemRepository,
-}
-
 fn run(
     device: Option<&str>,
     volume: Volume,
-    files: &Files,
+    mut loader: Loader,
     analyses: &dyn AnalysisRepository,
     clock: &dyn Clock,
     hooks: &AudioHooks,
     incoming: &Receiver<Input>,
 ) {
-    let mut load = |id: RecordingId, with_stems: bool| {
-        let original = load_audio(files.catalog, id)?;
-        hooks.recording_length(id, Millis::new(original.duration_ms()));
-        let stems = if with_stems {
-            load_stems(files.stems, id)
-        } else {
-            Vec::new()
-        };
-        Some(Audio { original, stems })
-    };
+    let mut load = |id: RecordingId, with_stems: bool| loader.load(id, with_stems);
     let tuning_of = |id: RecordingId| recording_tuning(analyses, id);
     let mut output = match DeviceOutput::open(device) {
         Ok(output) => {
@@ -361,18 +356,23 @@ fn newest_state(
     core: &mut PlayerCore,
 ) -> Option<PlaybackState> {
     let mut newest = None;
-    let mut analysed = Vec::new();
+    let mut again = Vec::new();
     for input in std::iter::once(first).chain(std::iter::from_fn(|| incoming.try_recv().ok())) {
         match input {
             Input::State(state) => newest = Some(state),
-            Input::Analysis(id) => analysed.push(id),
+            Input::Analysis(id) => again.push(id),
             // The state that follows loads the audio anew.
             Input::Stems(id) => core.stems_changed(id),
+            // Loaded anew, and the last state applied to it.
+            Input::Unpacked(id) => {
+                core.stems_changed(id);
+                again.push(id);
+            }
         }
     }
     newest.or_else(|| {
         core.last_state()
-            .filter(|state| state.recording.is_some_and(|id| analysed.contains(&id)))
+            .filter(|state| state.recording.is_some_and(|id| again.contains(&id)))
     })
 }
 
@@ -396,54 +396,20 @@ fn follow_silently(
 ) {
     let mut last = None;
     while let Ok(input) = incoming.recv() {
-        let Input::State(state) = input else {
-            continue;
-        };
-        if state.recording != last {
-            last = state.recording;
-            if let Some(id) = last {
+        match input {
+            Input::State(state) if state.recording != last => {
+                last = state.recording;
+                if let Some(id) = last {
+                    load(id, false);
+                }
+            }
+            // Its length is known now.
+            Input::Unpacked(id) if last == Some(id) => {
                 load(id, false);
             }
+            _ => {}
         }
     }
-}
-
-fn load_audio(catalog: &dyn MediaCatalog, id: RecordingId) -> Option<Arc<Pcm>> {
-    let path = match catalog.media_path(id) {
-        Ok(Some(path)) => path,
-        Ok(None) => return None,
-        Err(error) => {
-            eprintln!("recording {id}: {error}");
-            return None;
-        }
-    };
-    match decode_file(&path) {
-        Ok(pcm) => Some(Arc::new(pcm)),
-        Err(error) => {
-            eprintln!("recording {id} ({}): {error}", path.display());
-            None
-        }
-    }
-}
-
-/// All stems of the recording, or none if one of them cannot be read.
-fn load_stems(stems: &dyn StemRepository, id: RecordingId) -> Vec<Arc<Pcm>> {
-    let set = match stems.stem_set(id) {
-        Ok(set) => set,
-        Err(error) => {
-            eprintln!("recording {id}: {error}");
-            return Vec::new();
-        }
-    };
-    set.stems
-        .iter()
-        .map(|stem| {
-            decode_file(&stem.path)
-                .map(Arc::new)
-                .map_err(|error| eprintln!("recording {id} ({}): {error}", stem.path.display()))
-        })
-        .collect::<Result<_, _>>()
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

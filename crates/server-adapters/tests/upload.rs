@@ -535,7 +535,7 @@ async fn an_upload_is_unpacked_into_the_cache() {
     let cache = fresh_directory("unpack-cache");
     let app = AppState::new(store.clone(), Arc::new(SystemClock::new()))
         .with_uploads(UploadStore::open(&media, 1 << 20, store.as_ref()).unwrap())
-        .with_unpacked(UnpackedCache::open(&cache, 1 << 20).unwrap());
+        .with_unpacked(Arc::new(UnpackedCache::open(&cache, 1 << 20).unwrap()));
     let url = serve(app).await;
 
     let (status, _) = upload(&url, None, "tone.wav", wav(1, 440.0)).await;

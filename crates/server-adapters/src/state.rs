@@ -183,9 +183,9 @@ impl AppState {
     }
 
     /// Unpacks new audio into the cache; needed before `with_stem_analysis`.
-    pub fn with_unpacked(mut self, cache: UnpackedCache) -> Self {
+    pub fn with_unpacked(mut self, cache: Arc<UnpackedCache>) -> Self {
         self.unpacker = Some(Arc::new(UnpackQueue::start(
-            Arc::new(cache),
+            cache,
             self.media.clone(),
             self.stem_repository.clone(),
         )));

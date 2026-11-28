@@ -6,6 +6,17 @@ use veltrunox_core::MAX_STEMS;
 
 pub(super) const CHANNELS: usize = 2;
 
+/// What the engine is about to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Hints {
+    /// The next frame to play.
+    pub playhead: usize,
+    /// The range that wraps, as start and end frame.
+    pub looping: Option<(usize, usize)>,
+    /// Where the last scrub piece starts.
+    pub scrub: Option<usize>,
+}
+
 /// One recording and its stems, aligned frame by frame.
 pub trait FrameSource: Send {
     fn sample_rate(&self) -> u32;
@@ -21,6 +32,12 @@ pub trait FrameSource: Send {
 
     /// A frame that is held, of a stem (`Some`) or the original; silence beyond the end.
     fn frame(&self, stem: Option<usize>, index: usize) -> [f32; CHANNELS];
+
+    /// Takes in what has arrived and learns what is read next.
+    fn refresh(&mut self, _hints: Hints) {}
+
+    /// Playback had to wait in the middle of the audio.
+    fn ran_dry(&mut self) {}
 }
 
 /// A decoded recording: interleaved stereo `f32`.

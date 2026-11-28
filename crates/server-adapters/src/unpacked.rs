@@ -47,6 +47,8 @@ pub struct UnpackedCache {
     directory: PathBuf,
     limit: u64,
     writing: Mutex<()>,
+    /// Tracks in use by playback.
+    pinned: Mutex<Vec<String>>,
 }
 
 impl UnpackedCache {
@@ -67,6 +69,7 @@ impl UnpackedCache {
             directory: directory.to_owned(),
             limit,
             writing: Mutex::new(()),
+            pinned: Mutex::default(),
         })
     }
 
@@ -79,6 +82,11 @@ impl UnpackedCache {
                 sample_rate,
             })
         })
+    }
+
+    /// Names the tracks in use, which are not removed to make room; replaces the last ones.
+    pub fn pin(&self, hashes: Vec<String>) {
+        *self.pinned.lock().unwrap_or_else(PoisonError::into_inner) = hashes;
     }
 
     /// Unpacks what is missing of the tracks of one recording, which belong together: they
@@ -147,11 +155,14 @@ impl UnpackedCache {
         let mut entries = self.entries();
         let mut total: u64 = entries.iter().map(|entry| entry.bytes).sum();
         entries.sort_by_key(|entry| entry.used);
+        let pinned = self.pinned.lock().unwrap_or_else(PoisonError::into_inner);
         for entry in entries {
             if total <= self.limit {
                 break;
             }
-            let kept = parse_name(&entry.path).is_some_and(|(hash, _)| keep.contains(hash));
+            let kept = parse_name(&entry.path).is_some_and(|(hash, _)| {
+                keep.contains(hash) || pinned.iter().any(|used| used == hash)
+            });
             if !kept && fs::remove_file(&entry.path).is_ok() {
                 total -= entry.bytes;
             }
@@ -233,7 +244,10 @@ impl UnpackQueue {
         let (jobs, incoming) = mpsc::channel();
         thread::spawn(move || {
             for id in incoming {
-                if let Err(error) = unpack_recording(&cache, &*media, &*stems, id) {
+                let unpacked = sources_of(&*media, &*stems, id)
+                    .map_err(|error| error.to_string())
+                    .and_then(|sources| cache.ensure(&sources).map_err(|error| error.to_string()));
+                if let Err(error) = unpacked {
                     eprintln!("recording {id}: {error}");
                 }
             }
@@ -247,16 +261,16 @@ impl UnpackQueue {
     }
 }
 
-fn unpack_recording(
-    cache: &UnpackedCache,
+/// The audio files of a recording: the original first, then its stems.
+pub(crate) fn sources_of(
     media: &dyn MediaCatalog,
     stems: &dyn StemRepository,
     id: RecordingId,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut sources = Vec::new();
-    if let (Some(path), Some(hash)) = (media.media_path(id)?, media.content_hash(id)?) {
-        sources.push(Source { hash, path });
-    }
+) -> Result<Vec<Source>, StorageError> {
+    let (Some(path), Some(hash)) = (media.media_path(id)?, media.content_hash(id)?) else {
+        return Ok(Vec::new());
+    };
+    let mut sources = vec![Source { hash, path }];
     for stem in stems.stem_set(id)?.stems {
         // Stem files are named by the hash of their content.
         if let Some(hash) = stem.path.file_stem().and_then(|name| name.to_str()) {
@@ -266,8 +280,7 @@ fn unpack_recording(
             });
         }
     }
-    cache.ensure(&sources)?;
-    Ok(())
+    Ok(sources)
 }
 
 #[cfg(test)]

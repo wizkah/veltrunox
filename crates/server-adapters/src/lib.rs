@@ -31,8 +31,8 @@ mod users;
 pub use analysis::{AnalysisError, analyse, analyse_reporting};
 pub use analysis_worker::{AnalysisQueue, FileAnalyzer};
 pub use audio::{
-    AudioPlayback, DecodeError, Engine, FrameSource, MemorySource, Pcm, decode_file,
-    list_output_devices, system_volume,
+    AudioFiles, AudioPlayback, DecodeError, Engine, FrameSource, Hints, MemorySource, Pcm,
+    StreamSource, decode_file, list_output_devices, system_volume,
 };
 pub use clock::SystemClock;
 pub use end_watch::watch_end;

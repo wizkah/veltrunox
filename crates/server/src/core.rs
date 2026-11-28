@@ -4,9 +4,9 @@ use crate::config::Config;
 use std::{error::Error, sync::Arc};
 use veltrunox_core::RecordingTitle;
 use veltrunox_server_adapters::{
-    AppState, Argon2Hasher, AudioPlayback, ProgramSeparator, RandomTokens, SqliteStore, StemStore,
-    SystemClock, SystemWallClock, UnpackedCache, UploadStore, import_directory, system_volume,
-    watch_end,
+    AppState, Argon2Hasher, AudioFiles, AudioPlayback, ProgramSeparator, RandomTokens, SqliteStore,
+    StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore, import_directory,
+    system_volume, watch_end,
 };
 use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository};
 
@@ -63,12 +63,20 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
     ));
     let audio_clock = clock.clone();
     let volume = system_volume(config.audio_device.as_deref());
+    let cache = Arc::new(UnpackedCache::open(
+        &config.cache_directory(),
+        config.cache_limit_bytes,
+    )?);
+    let playback_cache = cache.clone();
     let app = AppState::with_audio(store, clock, volume, |hooks| {
         Arc::new(AudioPlayback::start(
             config.audio_device.clone(),
             volume,
-            catalog,
-            stem_sets,
+            AudioFiles {
+                media: catalog,
+                stems: stem_sets,
+                cache: playback_cache,
+            },
             analyses,
             audio_clock,
             hooks,
@@ -86,10 +94,7 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
         config.max_upload_bytes,
         store_for_stems.as_ref(),
     )?)
-    .with_unpacked(UnpackedCache::open(
-        &config.cache_directory(),
-        config.cache_limit_bytes,
-    )?);
+    .with_unpacked(cache);
     if let Some(unpacker) = &app.unpacker {
         imported.into_iter().for_each(|id| unpacker.enqueue(id));
     }

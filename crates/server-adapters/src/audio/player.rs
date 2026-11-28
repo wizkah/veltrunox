@@ -2,18 +2,14 @@
 //! the device, the clock and the file loading are passed in.
 
 use super::engine::Engine;
-use super::source::{MemorySource, Pcm};
-use std::sync::Arc;
+use super::source::FrameSource;
 use veltrunox_core::{
     Millis, PlayMode, PlaybackState, RecordingId, StemMix, TuningHz, Volume, pitch_shift_semitones,
 };
 
-/// The audio of a recording, ready to play.
-pub struct Audio {
-    pub original: Arc<Pcm>,
-    /// Empty unless they were asked for and the recording has them.
-    pub stems: Vec<Arc<Pcm>>,
-}
+/// The audio of a recording, ready to play: with its stems if they were asked for, the
+/// recording has them and they are ready.
+pub type Audio = Box<dyn FrameSource>;
 
 /// A position that differs from the expected one by more than this is a jump
 /// and seeks the engine; smaller differences are timing noise.
@@ -122,8 +118,7 @@ impl PlayerCore {
         let with_stems = self.with_stems;
         match recording.and_then(|id| load(id, with_stems)) {
             Some(audio) => {
-                let source = MemorySource::new(audio.original).with_stems(audio.stems);
-                let engine = Engine::new(source, sink.output_rate());
+                let engine = Engine::new(audio, sink.output_rate());
                 sink.send(Command::Replace(Box::new(engine)));
                 self.engine_ready = true;
             }
@@ -211,6 +206,8 @@ fn stopping(state: &PlaybackState) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::source::Pcm;
+    use std::sync::Arc;
     use veltrunox_core::{
         KeyShift, Speed, TimeRange, end_region, pause, play, play_region, seek, select_recording,
         set_key, set_play_mode, set_speed,
@@ -259,10 +256,8 @@ mod tests {
     const ID: RecordingId = RecordingId::new(1);
 
     fn audio() -> Option<Audio> {
-        Some(Audio {
-            original: Arc::new(Pcm::new(vec![0.0; 44_100 * 2], 44_100)),
-            stems: Vec::new(),
-        })
+        let silence = Pcm::new(vec![0.0; 44_100 * 2], 44_100);
+        Some(Arc::new(silence).into())
     }
 
     fn selected() -> PlaybackState {
