@@ -374,3 +374,12 @@ Environment: macOS; Flutter widget tests; Playwright with Chromium; web build ch
 - By hand: switching between “Playback” and “Mix”, dragging and clicking faders, muting, the mark on the hidden side, the hint while the original plays; 1400 × 850, 1200 × 750 and phone width.
 
 Limits: nothing was heard (the stems were copies); no touch device; more than four stems only in widget tests.
+
+## Stems page (2026-11-29)
+
+Environment: as above, with the same test package of four stems.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: the page with its four lanes at 1400 × 850 and phone width (solo and mute above each waveform there), solo and mute, “Original” / “Mix” from the transport bar.
+
+Limits: nothing was heard; splitting, creating regions, import and export were not run again by hand.

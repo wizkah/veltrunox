@@ -412,7 +412,7 @@ void main() {
     );
     await tester.pumpWidget(_app(source));
     await tester.pumpAndSettle();
-    expect(find.text('Segmente vorhanden'), findsOneWidget);
+    expect(find.text('Spuren vorhanden'), findsOneWidget);
 
     await tester.tap(find.text('Soundcheck'));
     await tester.pumpAndSettle();

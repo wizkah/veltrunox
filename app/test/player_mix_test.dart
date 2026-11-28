@@ -201,9 +201,9 @@ void main() {
     final (_, container) = await _pump(tester, stems: const []);
 
     expect(find.byType(MixStrip), findsNothing);
-    await tester.tap(find.text('Zum Mixer'));
+    await tester.tap(find.text('Zu den Spuren'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(shellDestinationProvider), ShellDestination.mixer);
+    expect(container.read(shellDestinationProvider), ShellDestination.stems);
   });
 
   testWidgets('marks the sides that differ from the original', (tester) async {

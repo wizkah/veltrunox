@@ -37,6 +37,9 @@ class MixStrip extends StatefulWidget {
   static const minWidth = 76.0;
   static const _faderLength = 120.0;
 
+  /// Narrower than a touch target, so four strips fit side by side on a phone.
+  static const _toggleWidth = 36.0;
+
   @override
   State<MixStrip> createState() => _MixStripState();
 }
@@ -113,6 +116,7 @@ class _MixStripState extends State<MixStrip> {
               selected: widget.solo,
               color: AppColors.warning,
               onChanged: widget.enabled ? widget.onSolo : null,
+              width: MixStrip._toggleWidth,
             ),
             StemToggle(
               letter: 'M',
@@ -120,6 +124,7 @@ class _MixStripState extends State<MixStrip> {
               selected: widget.muted,
               color: AppColors.error,
               onChanged: widget.enabled ? widget.onMuted : null,
+              width: MixStrip._toggleWidth,
             ),
           ],
         ),

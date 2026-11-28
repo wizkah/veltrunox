@@ -11,6 +11,7 @@ class StemToggle extends StatelessWidget {
     required this.selected,
     required this.color,
     required this.onChanged,
+    this.width = AppSize.touchTarget,
     super.key,
   });
 
@@ -19,6 +20,9 @@ class StemToggle extends StatelessWidget {
   final bool selected;
   final Color color;
   final ValueChanged<bool>? onChanged;
+
+  /// Width of the touch area; its height is always a full touch target.
+  final double width;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -34,7 +38,7 @@ class StemToggle extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.small),
         onTap: onChanged == null ? null : () => onChanged!(!selected),
         child: SizedBox(
-          width: 36,
+          width: width,
           height: AppSize.touchTarget,
           child: Center(
             child: Container(

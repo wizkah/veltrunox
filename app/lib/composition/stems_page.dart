@@ -13,55 +13,68 @@ import '../features/mixer/mixer_texts.dart';
 import '../features/mixer/stem_actions_bar.dart';
 import '../features/mixer/stem_set_picker.dart';
 import '../features/player/player_controller.dart';
-import '../features/player/player_screen.dart';
+import '../features/player/no_recording_notice.dart';
+import '../features/player/player_texts.dart';
 import '../features/waveform/waveform_view_controller.dart';
 import '../shared_ui/app_icon_button.dart';
 import '../shared_ui/server_reason.dart';
 import '../shared_ui/state_notice.dart';
 import 'loaded_recording.dart';
-import 'mixer_board.dart';
+import 'stem_board.dart';
 import 'stem_set_actions.dart';
 
-/// The second view of the loaded recording: the player's transport and panels
-/// with the stem lanes in place of the waveform and the markers.
-class MixerPage extends ConsumerWidget {
-  const MixerPage({super.key});
+/// Manages and checks the stems of the loaded recording: the actions on its
+/// stem sets and a lane per stem. The mix itself is set in the player.
+class StemsPage extends ConsumerWidget {
+  const StemsPage({super.key});
+
+  /// Below this height the page scrolls as a whole instead of the lanes alone.
+  static const _fitHeightMin = 420.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final recordingId = ref.watch(
-      playerStateProvider.select((state) => state.value?.recordingId),
-    );
+    final state = ref.watch(playerStateProvider).value;
+    if (state == null) {
+      return StateNotice(
+        message: PlayerTexts.waiting,
+        icon: Icons.hourglass_empty,
+      );
+    }
+    final recordingId = state.recordingId;
+    if (recordingId == null) {
+      return NoRecordingNotice(
+        onChoose: () => ref
+            .read(shellDestinationProvider.notifier)
+            .select(ShellDestination.library),
+      );
+    }
     final recording = ref.watch(loadedRecordingProvider);
-    final connected =
-        ref.watch(connectionStatusProvider).value == ConnectionStatus.connected;
     // The library is read again when the server reports a change, which may be
     // new stems from another client.
-    if (recordingId != null) {
-      ref.listen(libraryProvider, (_, _) {
-        ref.invalidate(stemsProvider(recordingId));
-      });
-    }
-    return PlayerScreen(
-      onChooseRecording: () => ref
-          .read(shellDestinationProvider.notifier)
-          .select(ShellDestination.library),
-      analysis: ref.watch(loadedAnalysisProvider),
-      connected: connected,
-      waveform: recordingId == null
-          ? null
-          : _MixerArea(
-              recordingId: recordingId,
-              title: recording?.title ?? 'recording-$recordingId',
-              lengthMs: recording?.lengthMs,
-              connected: connected,
+    ref.listen(libraryProvider, (_, _) {
+      ref.invalidate(stemsProvider(recordingId));
+    });
+    final area = _StemsArea(
+      recordingId: recordingId,
+      title: recording?.title ?? 'recording-$recordingId',
+      lengthMs: recording?.lengthMs,
+      connected:
+          ref.watch(connectionStatusProvider).value ==
+          ConnectionStatus.connected,
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) => bounds.maxHeight >= _fitHeightMin
+          ? Padding(padding: const EdgeInsets.all(AppSpace.s4), child: area)
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpace.s4),
+              child: area,
             ),
     );
   }
 }
 
-class _MixerArea extends ConsumerWidget {
-  const _MixerArea({
+class _StemsArea extends ConsumerWidget {
+  const _StemsArea({
     required this.recordingId,
     required this.title,
     required this.lengthMs,
@@ -147,7 +160,7 @@ class _MixerArea extends ConsumerWidget {
       builder: (context, bounds) {
         final board = !hasStems || length == null
             ? StateNotice(message: MixerTexts.none, icon: Icons.graphic_eq)
-            : MixerBoard(
+            : StemBoard(
                 recordingId: recordingId,
                 durationMs: length,
                 stems: stems,

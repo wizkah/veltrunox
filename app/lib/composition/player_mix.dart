@@ -65,7 +65,7 @@ class PlayerMix extends ConsumerWidget {
       return _NoStems(
         onOpenStems: () => ref
             .read(shellDestinationProvider.notifier)
-            .select(ShellDestination.mixer),
+            .select(ShellDestination.stems),
       );
     }
     final overview = ref.watch(loadedStemsProvider);

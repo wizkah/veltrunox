@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:veltrunox_app/composition/mixer_board.dart';
+import 'package:veltrunox_app/composition/stem_board.dart';
 import 'package:veltrunox_app/features/mixer/mixer_source.dart';
 import 'package:veltrunox_app/features/mixer/split_menu_button.dart';
 import 'package:veltrunox_app/features/mixer/stem_set_picker.dart';
@@ -13,6 +13,7 @@ import 'package:veltrunox_app/features/mixer/stem_models.dart';
 import 'package:veltrunox_app/features/player/player_controller.dart';
 import 'package:veltrunox_app/features/player/player_state.dart';
 import 'package:veltrunox_app/features/waveform/playhead.dart';
+import 'package:veltrunox_app/features/waveform/waveform_renderer.dart';
 import 'package:veltrunox_app/features/waveform/waveform_source.dart';
 
 import 'fake_player_source.dart';
@@ -66,7 +67,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: MixerBoard(
+              child: StemBoard(
                 recordingId: 1,
                 durationMs: 60000,
                 stems: stems,
@@ -120,6 +121,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('on a phone solo and mute stand above their waveform and take '
+      'taps', (tester) async {
+    final player = await show(tester, enabled: true, width: 390);
+    final controls = tester.getRect(find.byType(StemControls).first);
+    final waveform = tester.getRect(find.byType(WaveformRenderer).first);
+    expect(controls.bottom, lessThanOrEqualTo(waveform.top + 1));
+    expect(waveform.width, greaterThan(300));
+    await tester.tap(find.text('S').first);
+    expect(player.calls, ['stemSolo 0 true']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the lanes have no volume of their own', (tester) async {
+    await show(tester, enabled: true);
+    expect(find.byType(Slider), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('splitting is offered until there are stems, no deleting', (
     tester,
   ) async {
@@ -138,7 +157,7 @@ void main() {
     expect(find.text('Aufteilen'), findsOneWidget);
     await tester.tap(find.text('Aufteilen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('BS-RoFormer: 6 Segmente'));
+    await tester.tap(find.textContaining('BS-RoFormer: 6 Spuren'));
     await tester.pumpAndSettle();
     expect(asked, [SplitModel.sw6]);
     expect(find.text('Regionen erstellen'), findsNothing);
@@ -181,7 +200,7 @@ void main() {
     await tester.tap(find.text('Aufteilen'));
     await tester.pumpAndSettle();
     final entry = tester.widget<MenuItemButton>(
-      find.widgetWithText(MenuItemButton, 'BS-RoFormer: 4 Segmente'),
+      find.widgetWithText(MenuItemButton, 'BS-RoFormer: 4 Spuren'),
     );
     expect(entry.onPressed, isNull);
   });

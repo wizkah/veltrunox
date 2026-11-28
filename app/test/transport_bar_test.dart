@@ -120,7 +120,7 @@ Future<FakePlayerSource> _pump(
   await tester.pumpAndSettle();
   player.states.add(state ?? _state());
   // The stems page has no stems source here and keeps its spinner turning.
-  if (destination == ShellDestination.mixer) {
+  if (destination == ShellDestination.stems) {
     await tester.pump(const Duration(milliseconds: 300));
   } else {
     await tester.pumpAndSettle();

@@ -42,7 +42,7 @@ class PlayerScreen extends ConsumerWidget {
   /// Shown above the settings.
   final Widget? waveform;
 
-  /// The stem mix, passed in so the player knows no mixer.
+  /// The stem mix, passed in so the player knows no stems.
   final Widget? mix;
   final bool mixChanged;
   final String? mixNote;

@@ -6,7 +6,7 @@ import 'shell_texts.dart';
 /// The places the navigation leads to.
 enum ShellDestination {
   player(Icons.play_circle_outline, Icons.play_circle),
-  mixer(Icons.tune_outlined, Icons.tune),
+  stems(Icons.tune_outlined, Icons.tune),
   library(Icons.library_music_outlined, Icons.library_music);
 
   const ShellDestination(this.icon, this.selectedIcon);
@@ -14,7 +14,7 @@ enum ShellDestination {
   /// The name in the current language.
   String get label => switch (this) {
     player => ShellTexts.player,
-    mixer => ShellTexts.mixer,
+    stems => ShellTexts.stems,
     library => ShellTexts.library,
   };
 
