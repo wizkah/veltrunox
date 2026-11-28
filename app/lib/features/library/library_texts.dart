@@ -31,6 +31,7 @@ abstract final class LibraryTexts {
   static String get loaded => tr('Im Player geladen', 'Loaded in the player');
   static String get openInPlayer =>
       tr('Im Player öffnen', 'Open in the player');
+  static String get openInStems => tr('In Spuren öffnen', 'Open in stems');
   static String get play => tr('Abspielen', 'Play');
   static String get chooseForDetails => tr(
     'Wähle eine Aufnahme, um ihre Details zu sehen.',

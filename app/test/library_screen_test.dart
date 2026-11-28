@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/app.dart';
+import 'package:veltrunox_app/composition/stems_page.dart';
+import 'package:veltrunox_app/features/library/library_screen.dart';
 import 'package:veltrunox_app/features/connection/connection_controller.dart';
 import 'package:veltrunox_app/features/connection/connection_source.dart';
 import 'package:veltrunox_app/features/connection/connection_status.dart';
@@ -97,8 +99,8 @@ void main() {
     expect(find.text('Erneut versuchen'), findsOneWidget);
   });
 
-  testWidgets('the play button loads the recording, plays it and leads to the '
-      'player', (tester) async {
+  testWidgets('the play button loads and plays the recording and stays in the '
+      'library', (tester) async {
     final player = FakePlayerSource();
     await tester.pumpWidget(
       _app(
@@ -114,7 +116,31 @@ void main() {
     await tester.pump();
 
     expect(player.calls, ['select 4', 'play']);
-    expect(find.text('Wiedergabe wird geladen …'), findsOneWidget);
+    expect(find.text('Soundcheck'), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsOneWidget);
+  });
+
+  testWidgets('the details load a recording and open it on the stems page', (
+    tester,
+  ) async {
+    final player = FakePlayerSource();
+    await tester.pumpWidget(
+      _app(
+        _FakeSource(
+          () async => [const RecordingSummary(id: 4, title: 'Soundcheck')],
+        ),
+        player,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Soundcheck'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('In Spuren öffnen'));
+    await tester.pump();
+
+    expect(player.calls, ['select 4']);
+    expect(find.byType(StemsPage), findsOneWidget);
   });
 
   testWidgets('tapping a row shows its details, which open it in the player', (

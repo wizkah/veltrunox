@@ -383,3 +383,12 @@ Environment: as above, with the same test package of four stems.
 - By hand: the page with its four lanes at 1400 × 850 and phone width (solo and mute above each waveform there), solo and mute, “Original” / “Mix” from the transport bar.
 
 Limits: nothing was heard; splitting, creating regions, import and export were not run again by hand.
+
+## Library actions (2026-11-29)
+
+Environment: as above.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: “Play” starts the recording and the library stays; “Open in stems” loads another recording and shows its stems page.
+
+Limits: nothing was heard; no touch device.
