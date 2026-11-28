@@ -114,12 +114,23 @@ pub fn decode_file_reporting(path: &Path, report: &dyn Fn(u8)) -> Result<Pcm, De
     Ok(Pcm::new(stereo, sample_rate))
 }
 
+/// Bytes the decoded audio takes in memory, as far as the container announces its length.
+fn announced_bytes(frames: Option<u64>) -> u64 {
+    frames
+        .unwrap_or(0)
+        .saturating_mul(2 * size_of::<f32>() as u64)
+}
+
+/// Whether the file announces more audio than fits into `max_bytes` of memory.
+pub fn announces_more_than(path: &Path, max_bytes: u64) -> bool {
+    open(path).is_ok_and(|opened| announced_bytes(opened.total_frames) > max_bytes)
+}
+
 /// Like `decode_file`, but `None` if the decoded audio would take more than `max_bytes`.
 /// A container that announces its length is refused without decoding it.
 pub fn decode_within(path: &Path, max_bytes: u64) -> Result<Option<Pcm>, DecodeError> {
-    const BYTES_PER_FRAME: u64 = 2 * size_of::<f32>() as u64;
     let announced = open(path)?.total_frames.unwrap_or(0);
-    if announced.saturating_mul(BYTES_PER_FRAME) > max_bytes {
+    if announced_bytes(Some(announced)) > max_bytes {
         return Ok(None);
     }
     let max_samples = (max_bytes / size_of::<f32>() as u64) as usize;
@@ -225,6 +236,7 @@ mod tests {
         // Four stereo frames of `f32` take 32 bytes.
         assert_eq!(decode_within(&path, 32).unwrap().unwrap().frames(), 4);
         assert!(decode_within(&path, 31).unwrap().is_none());
+        assert!(announces_more_than(&path, 31) && !announces_more_than(&path, 32));
     }
 
     #[test]

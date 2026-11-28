@@ -2,7 +2,7 @@
 //! `i16` (little endian) in a file named by content hash and sample rate, so that any
 //! position can be read without a decoder. Derived data, limited in size.
 
-use crate::audio::decode_blocks;
+use crate::audio::{decode_blocks, too_large_for_memory};
 use crate::paced::{CardUse, PacedFile};
 use std::{
     collections::HashSet,
@@ -298,9 +298,10 @@ impl UnpackQueue {
             for id in incoming {
                 let unpacked = sources_of(&*media, &*stems, id)
                     .map_err(|error| error.to_string())
-                    // A recording without stems plays from memory.
-                    .and_then(|sources| match sources.len() {
-                        0 | 1 => Ok(Vec::new()),
+                    // A recording without stems plays from memory unless it is too large.
+                    .and_then(|sources| match sources.as_slice() {
+                        [] => Ok(Vec::new()),
+                        [original] if !too_large_for_memory(&original.path) => Ok(Vec::new()),
                         _ => cache.ensure(&sources).map_err(|error| error.to_string()),
                     });
                 if let Err(error) = unpacked {

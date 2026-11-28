@@ -16,3 +16,8 @@ pub use output::{AudioFiles, AudioPlayback, list_output_devices};
 pub use source::{FrameSource, Hints, MemorySource, Pcm};
 pub use stream::StreamSource;
 pub use volume::system_volume;
+
+/// Whether a recording is too large to play from memory and has to be streamed.
+pub(crate) fn too_large_for_memory(path: &std::path::Path) -> bool {
+    decode::announces_more_than(path, memory::budget(0))
+}
