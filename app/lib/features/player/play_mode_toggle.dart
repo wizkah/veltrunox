@@ -15,7 +15,7 @@ class PlayModeToggle extends StatelessWidget {
   });
 
   final PlayMode mode;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Tooltip(

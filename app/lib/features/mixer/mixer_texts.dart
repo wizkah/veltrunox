@@ -1,28 +1,22 @@
 import '../../shared_ui/app_language.dart';
 import 'stem_models.dart';
 
-/// User-visible texts of the mixer.
+/// User-visible texts of the stems and their mix.
 abstract final class MixerTexts {
-  static String get stems => tr('Segmente', 'Stems');
   static String preparingStems(int percent) => tr(
-    'Segmente werden vorbereitet … $percent %',
+    'Spuren werden vorbereitet … $percent %',
     'Preparing stems … $percent %',
   );
-  static String get originalPlays => tr(
-    'Es spielt die Originalaufnahme.',
-    'The original recording is playing.',
-  );
   static String get none => tr(
-    'Diese Aufnahme hat noch keine Segmente.',
+    'Diese Aufnahme hat noch keine Spuren.',
     'This recording has no stems yet.',
   );
-  static String get loading =>
-      tr('Segmente werden geladen …', 'Loading stems …');
+  static String get loading => tr('Spuren werden geladen …', 'Loading stems …');
   static String get split => tr('Aufteilen', 'Split');
   static String splitModel(SplitModel model) {
-    final four = tr('4 Segmente', '4 stems');
+    final four = tr('4 Spuren', '4 stems');
     final six = tr(
-      '6 Segmente, mit Gitarre und Klavier',
+      '6 Spuren, mit Gitarre und Klavier',
       '6 stems, with guitar and piano',
     );
     return switch (model) {
@@ -47,10 +41,10 @@ abstract final class MixerTexts {
   }
 
   static String get deleteSet =>
-      tr('Diese Segmente löschen', 'Delete these stems');
-  static String get deleteTitle => tr('Segmente löschen?', 'Delete the stems?');
+      tr('Diese Spuren löschen', 'Delete these stems');
+  static String get deleteTitle => tr('Spuren löschen?', 'Delete the stems?');
   static String deleteMessage(String set) => tr(
-    '„$set“ wird gelöscht. Die anderen Segmente und die Regionen bleiben.',
+    '„$set“ wird gelöscht. Die anderen Spuren und die Regionen bleiben.',
     '"$set" is deleted. The other stems and the regions stay.',
   );
   static String get delete => tr('Löschen', 'Delete');
@@ -70,16 +64,16 @@ abstract final class MixerTexts {
   static String get export => tr('Exportieren', 'Export');
   static String get cancel => tr('Abbrechen', 'Cancel');
   static String get replaceTitle =>
-      tr('Segmente ersetzen?', 'Replace the stems?');
+      tr('Spuren ersetzen?', 'Replace the stems?');
   static String get replaceMessage => tr(
-    'Segmente desselben Modells im Paket ersetzen die vorhandenen; die '
+    'Spuren desselben Modells im Paket ersetzen die vorhandenen; die '
         'anderen bleiben. Die Mischung wird zurückgesetzt.',
     'Stems of the same model in the package replace the existing ones; the '
         'others stay. The mix is reset.',
   );
   static String get replace => tr('Ersetzen', 'Replace');
   static String imported(String title, int stems, int regions) => tr(
-    '„$title“: $stems Segmente importiert, $regions Regionen hinzugefügt.',
+    '„$title“: $stems Spuren importiert, $regions Regionen hinzugefügt.',
     '"$title": $stems stems imported, $regions regions added.',
   );
   static String get exported => tr('Gespeichert', 'Saved');
@@ -89,6 +83,7 @@ abstract final class MixerTexts {
   static String muteOf(String name) => tr('Stumm $name', 'Mute $name');
   static String get muted => tr('stumm', 'muted');
   static String get notInSolo => tr('nicht im Solo', 'not soloed');
+  static String get toStemsPage => tr('Zu den Spuren', 'To the stems');
   static String get zoomIn => tr('Hineinzoomen', 'Zoom in');
   static String get zoomOut => tr('Herauszoomen', 'Zoom out');
   static String get fit => tr('Ganze Aufnahme zeigen', 'Fit whole recording');

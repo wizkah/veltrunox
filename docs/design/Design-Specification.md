@@ -34,7 +34,7 @@ Server architecture, audio processing, analysis algorithms, real authorization, 
 
 | ID | Rule | Status |
 |---|---|---|
-| P-01 | Waveform and transport are the visual centre of the player. | [B] |
+| P-01 | Waveform and transport are the visual centre of the player; the transport stays in the same place on every main page (section 4.4). | [B] |
 | P-02 | The play button is immediately recognizable as the primary action. | [B] |
 | P-03 | Label and region are different marker types. | [B] |
 | P-04 | The waveform is never covered by full-area region overlays. | [B] |
@@ -55,7 +55,10 @@ Server architecture, audio processing, analysis algorithms, real authorization, 
 - **Region:** a named time range with start and end.
 - **Lane:** a display row for regions, outside the waveform.
 - **Marker:** umbrella term for label or region.
-- **Stem** (German "Segment"): one audio track separated from a recording; shown in the mixer.
+- **Stem** (German "Spur"): one audio track separated from a recording. "Stems" (German "Spuren") is also the name of the page that manages them (section 5.7).
+- **Mix:** the volume, solo and mute of the stems, and the sound that results from them.
+- **Loaded recording:** the recording selected for shared playback, as opposed to one merely shown in the library's details.
+- **Transport bar:** the area with the loaded recording and its playback controls (section 4.4).
 - **Stem set:** the stems of one separation model, or of an imported package, of a recording. A recording may have several; one is selected.
 - **Original values:** automatically analysed tuning, key and tempo; they stay visible as a reference where known.
 - **Play mode:** what happens at the end of a region (section 5.3).
@@ -121,9 +124,9 @@ Hit area and visible handle are separate. Large invisible hit areas must not unc
 
 | Viewport | Width | Layout |
 |---|---|---|
-| Mobile | 0–599 px | One column: song, waveform, transport, "set label here" first; marker list as its own view or bottom sheet; tempo/pitch/volume condensed |
+| Mobile | 0–599 px | One column: waveform and "set label here" first, transport bar above the bottom navigation; marker list as its own view or bottom sheet; the Playback / Mix panel condensed |
 | Tablet | 600–1023 px | More room for the waveform; collapsible side list; keep large touch targets |
-| Desktop | from 1024 px | Waveform/transport in the centre, markers on the right, tempo/pitch/volume below; library as list plus detail panel |
+| Desktop | from 1024 px | Transport bar below the navigation; player with waveform, markers beside it and the Playback / Mix panel below; library as list plus detail panel |
 
 Rebuild the layout by content; do not merely scale desktop elements down. No horizontal page scrollbar for the main view; horizontal scrolling inside the time axis is fine.
 
@@ -146,9 +149,10 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 
 ### 4.2 Navigation [V]
 
-- Desktop: compact top navigation **Player / Mixer / Library**; connection status always visible.
-- Mobile: bottom navigation **Player / Mixer / Library**, with enough clearance from the device edge.
-- The library is the way to find a recording; a direct play entry jumps into the player in one step and plays, once the recording's state allows it.
+- Desktop: compact top navigation **Player / Stems / Library**; connection status always visible.
+- Mobile: bottom navigation **Player / Stems / Library**, with enough clearance from the device edge.
+- [B] While no recording is loaded, only the library can be chosen; Player and Stems are shown as unavailable. If the loaded recording goes away, the library shows.
+- The library is the way to find a recording; a direct play entry loads and plays it in one step, once the recording's state allows it, and stays in the library (the transport bar shows what plays).
 
 ### 4.3 Rights as UI capabilities [B]
 
@@ -169,28 +173,64 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 
 A guest has the rights of a user without signing in and exists only while the admin has enabled guest access. The rows "manage recordings", "export bookmarks", "import bookmarks", "API tokens" and "change own password" are [V] (the product rules do not name them); importing needs the same right as editing labels and regions, and a guest has no account to hold tokens or a password. The UI receives **effective capabilities**; disallowed actions do not appear. Real authorization is outside this document.
 
+### 4.4 Transport bar [B for presence and functions, V for arrangement]
+
+One bar with the loaded recording and its controls is shown on **Player, Stems and Library**, always in the same place for a given layout [B]. No page repeats these controls.
+
+```text
+Wide:
+│ Title                 │ ⏮ ▶ Mode │ overview waveform │ 1:12 / 3:14 │ [Original|Mix] │ Volume │
+│ Key · bpm · length    │          │                   │             │                │ button │
+```
+
+| Element | Behaviour | Status |
+|---|---|---|
+| Recording | Title, key, tempo and length of the loaded recording; tapping it opens the player | [V] |
+| Key and tempo | The values that **sound now**; highlighted, not by colour alone, when they differ from the original values. Unknown values are left out | [V] |
+| Transport | The buttons and play mode of section 5.3 | [B] |
+| Overview waveform | The whole loaded recording with its playhead; tap and drag set the position as in section 6.5, without zoom or markers. Until the analysis delivers a waveform, a plain position line that can be used the same way | [B] |
+| Time | Position and length | [B] |
+| Original \| Mix | Two-way switch between the original recording and the stem mix; both choices are visible and the active one is marked. "Mix" is disabled for a recording without stems, with the reason in words | [B] |
+| Volume | A button that shows the state and opens an upright slider for the shared output volume at the right edge of the screen (section 5.6); a tap beside it or Escape closes it | [B] |
+
+- [B] Without a loaded recording the bar says so and disables all playback controls; the library is then the only place (section 4.2). Without a server connection the controls are disabled as well (section 7.3).
+- [V] From 1200 px window width everything stands in **one row**, the waveform between transport and time. Below that the waveform takes a second row of the bar.
+- [V] Desktop and tablet: below the top navigation. Mobile: **above the bottom navigation**, with title, play and "Original | Mix" in one row and the waveform below; volume and play mode open on tapping.
+- [V] The space bar toggles play and pause on all three pages, except while a text field or another control that uses it has the focus.
+
 ## 5. Player
 
 ### 5.1 Desktop structure [B for functions, V for arrangement]
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Logo   Player  Library                       ● Connected   4 clients │
+│ Logo   Player  Stems  Library                ● Connected   4 clients │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Recording title + version / metadata        [subtle remote notice]   │
+│ Transport bar (section 4.4)                 [subtle remote notice]   │
 ├──────────────────────────────────────────┬───────────────────────────┤
 │ Time ruler + label row                   │ Markers                   │
 │ ┌──────────────────────────────────────┐ │ ▶ Entry    00:25          │
 │ │ Waveform / playhead / zoom / scroll  │ │ ▶ Verse    00:10–01:07    │
 │ └──────────────────────────────────────┘ │ ▶ Chorus   00:40–01:32    │
 │ Region lanes (overlaps stacked)          │ ▶ Break    01:25          │
-│                                          │ [Filter: All/Labels/Reg.] │
-├──────────────────────────────────────────┴───────────────────────────┤
-│ [Back] [▶ Play] [Pause] [■ Stop] [Play mode] [Set label here]        │
-├──────────────────────────────────────────────────────────────────────┤
-│ Tempo 0.5× … 2.0× | target bpm · Tuning Hz | Key · Original · Volume │
-└──────────────────────────────────────────────────────────────────────┘
+│ [Playback | Mix]        [Set label here] │ [Filter: All/Labels/Reg.] │
+│ Panel of the chosen tab                  │                           │
+└──────────────────────────────────────────┴───────────────────────────┘
 ```
+
+Below the waveform a two-way switch chooses what the panel shows [B]:
+
+- **Playback** (German "Wiedergabe"): tempo (section 5.4) and pitch (section 5.5).
+- **Mix:** one vertical channel strip per stem of the selected set with name, volume, **Solo** and **Mute** (rules in section 5.7).
+
+Rules for the switch:
+
+- [B] The chosen tab is local to the client; the values are shared state (section 7.1).
+- [V] Both panels have the same height, so that switching does not move the waveform.
+- [V] A tab whose hidden content differs from the original (tempo or pitch changed; a stem turned down, muted or soloed) carries a mark with a text alternative.
+- [V] "Mix" stays available for a recording without stems and then says so, with the way to the Stems page.
+- [V] While "Original" is chosen, the strips stay visible but inactive; the switch in the transport bar says what plays, without a further hint.
+- [V] More stems than fit side by side scroll horizontally inside the panel.
 
 Connected clients are shown as a number only, not by name (D-16).
 
@@ -199,22 +239,23 @@ Connected clients are shown as a number only, not by name (D-16).
 ```text
 ┌──────────────────────────────┐
 │ Logo             ● Connected │
-│ Recording ▾        01:00/03:00│
 │ [Remote notice, only if needed]│
 │ Time ruler / label chips     │
 │ Waveform + playhead          │
 │ 1–2 region lanes     [+ more]│
 │ [− Zoom] [+ Zoom] [Snap]     │
-│ [Back][▶][Pause][Stop][Mode] │
 │ [+ Set label here]           │
 │ [Open markers]               │
-│ Tempo 1.00× · Tuning 440 Hz  │
-│ Volume                       │
-│ Player  Library              │
+│ [Playback | Mix]             │
+│ Panel of the chosen tab      │
+├──────────────────────────────┤
+│ Title  [▶] [Original|Mix]    │
+│ overview waveform            │
+│ Player  Stems  Library       │
 └──────────────────────────────┘
 ```
 
-With many regions, small displays show **at most two lanes by default**; "All regions" expands the view [B]. Other settings may sit below the immediate playback area [B].
+With many regions, small displays show **at most two lanes by default**; "All regions" expands the view [B]. The settings panel may sit below the immediate playback area [B].
 
 ### 5.3 Transport and direct actions
 
@@ -228,7 +269,7 @@ With many regions, small displays show **at most two lanes by default**; "All re
 | "Set label here" | **One action** creates a label at the playhead; the name can be edited later | [B] |
 | Create a region | Two ways: choose the "Region" button, then drag a time range in the waveform (**two steps**); or open the region form (name, start, end) and confirm | [B] |
 | Long-press label/region | Context actions (rename, edit, delete) according to rights | [B] |
-| Open a recording from the library | Visible in the player; started directly on an explicit play | [V] |
+| Open a recording from the library | Loaded for everybody and shown in the transport bar; started directly on an explicit play (section 8.4) | [V] |
 
 **Play mode [B]** has three states and is part of the shared playback state:
 
@@ -257,36 +298,36 @@ The icon, a text label and the state colour must show the active state; tapping 
 
 ### 5.6 Volume [B]
 
-A volume control belongs to the shared playback state. Every client shows the current value and any client may change it. It sits with the other playback settings, not inside the transport row.
+A volume control belongs to the shared playback state. Every client shows the current value and any client may change it. It sits in the transport bar (section 4.4), apart from the play buttons, and applies to the original and the stem mix alike.
 
-### 5.7 Mixer [B for the behaviour, V for the arrangement]
+### 5.7 Stems and mix [B for the behaviour, V for the arrangement]
 
-The mixer is the second view of the selected recording, next to the player in the navigation. Transport, play mode and the panels for tempo, pitch and volume stay as in the player; the single waveform and the marker list are replaced by the stem lanes.
+The Stems page (German "Spuren") manages and checks the stems of the loaded recording. The mix can be set here and in the player's "Mix" tab (section 5.1); transport, volume and "Original | Mix" are in the transport bar. The page has no tempo or pitch panels.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Recording title                                                      │
-│ [Stems ● on] [Set ▾][🗑] [Split ▾] [Create regions] [Import] [Export] │
+│ Transport bar (section 4.4)                                          │
+├──────────────────────────────────────────────────────────────────────┤
+│ [Set ▾][🗑] [Split ▾] [Create regions] [Import] [Export]    [+][−][↔] │
 ├───────────────────────┬──────────────────────────────────────────────┤
-│ Drums  ───●── [S][M]  │ ▁▃▇▂▁▃▇▂ waveform │                         │
-│ Bass   ─────● [S][M]  │ ▂▂▃▃▂▂▃▃          │                         │
-│ Vocals ──●─── [S][M]  │    ▃▅▆▃    ▅▆     │ one playhead            │
-│ Other  ───●── [S][M]  │ ▃▃▃▄▃▃▃▄          │                         │
-├───────────────────────┴──────────────────────────────────────────────┤
-│ Transport · Tempo · Tuning / Key · Volume                            │
-└──────────────────────────────────────────────────────────────────────┘
+│ Drums  ──●── [S][M]   │ ▁▃▇▂▁▃▇▂ waveform │                         │
+│ Bass   ────● [S][M]   │ ▂▂▃▃▂▂▃▃          │                         │
+│ Vocals ─●─── [S][M]   │    ▃▅▆▃    ▅▆     │ one playhead            │
+│ Other  ──●── [S][M]   │ ▃▃▃▄▃▃▃▄          │                         │
+└───────────────────────┴──────────────────────────────────────────────┘
 ```
 
 - [B] One lane per stem, stacked, all on the same time axis with **one** playhead through all lanes. Zoom, scroll, tap to set the position and scrubbing behave as in section 6.
-- [B] Left of each waveform: name, volume control, **Solo** and **Mute** toggles. With any solo only soloed stems sound; mute wins over solo. A silent lane is dimmed and says why.
-- [B] The switch "Stems" chooses between the stem mix and the original recording. Off: the lane controls stay visible but inactive, with a hint that the original plays.
-- [B] Switch and lane values are shared state (section 7.1) and are stored with the recording.
-- [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The mixer shows and exports the selected set.
+- [B] Left of each waveform: name, volume control, **Solo** and **Mute** toggles. They set the same mix as the strips of the player's "Mix" tab.
+- [B] With any solo only soloed stems sound; mute wins over solo. A silent lane or strip is dimmed and says why.
+- [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", volume, Solo and Mute stay visible but inactive, without a further hint.
+- [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
+- [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
 - [B] "Split" offers the models, each named with its stems; a model whose set exists is shown disabled. "Create regions" turns the song structure of the selected set into regions. Both appear only where an analysis program is set up.
-- [B] Without stems the mixer shows an empty state with the allowed actions "Split" and "Import".
+- [B] Without stems the page shows an empty state with the allowed actions "Split" and "Import".
 - [V] Splitting and creating regions show their progress; failure is reported in words. Deleting a set, and importing while sets exist, ask for confirmation first; the text says what is replaced or removed and what stays.
 - [V] A set from a package that names no model is called "Imported".
-- [V] Mobile: lane controls above each waveform; S and M keep 48 px targets.
+- [V] Mobile: lane controls (name, volume, S, M) above each waveform; S and M keep 48 px targets.
 
 ## 6. Waveform – component contract
 
@@ -404,10 +445,10 @@ The region form creates a region from a name, a start and an end time, and edits
 | Shared / authoritative for all clients | Local per client |
 |---|---|
 | Selected recording | Waveform zoom and visible time range |
-| Playback state (play/pause/stop) | Open panel / bottom sheet |
+| Playback state (play/pause/stop) | Open panel / bottom sheet; the player's Playback / Mix tab |
 | Playhead / playback position | Library search and filter input |
 | Play mode | Hover, local focus, scroll position |
-| Tempo, pitch and volume settings; stem mix | Current selection / drag preview of a marker |
+| Tempo, pitch and volume settings; stem mix; Original / Mix | Current selection / drag preview of a marker |
 | Stored labels and regions | Provisional text editing until it is committed |
 
 When another person changes the global position, the visible playback display follows the shared state [B]. A local zoom is not reset by this [V].
@@ -442,7 +483,8 @@ The library is a large, searchable song list. Each recording shows at least its 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Logo  Player  Library                              ● Connected       │
+│ Logo  Player  Stems  Library                       ● Connected       │
+│ Transport bar (section 4.4)                                          │
 │ [Search: title, metadata …] [Sort ▾] [+ Upload]*                     │
 │ [All] [Analysed] [Analysing] [Key ▾] [Tempo ▾]                       │
 ├──────────────────────────────────────────┬───────────────────────────┤
@@ -450,7 +492,8 @@ The library is a large, searchable song list. Each recording shows at least its 
 │ ▶ Back to …     03:00  440  E maj 120    │ Waveform thumbnail        │
 │ ▶ Tight Verse   01:45  440  D maj 124    │ Details / tags / version  │
 │ ◌ New Groove    —     Analysis: 64 %     │ [Open in player]          │
-│                                          │ [Edit]** [Delete]**       │
+│                                          │ [Open in stems]           │
+│                                          │ [Play] [Edit]** [Delete]**│
 └──────────────────────────────────────────┴───────────────────────────┘
 * Only where uploading is permitted.   ** Only where managing is permitted.
 ```
@@ -461,7 +504,7 @@ The library is a large, searchable song list. Each recording shows at least its 
 - Recordings as readable rows/cards with title, length, key and bpm.
 - The primary play action without a long sub-menu.
 - Analysis progress directly on the affected recording.
-- A detail view instead of the permanent desktop side panel.
+- A detail view instead of the permanent desktop side panel, with the same actions.
 - No table columns that force tiny text.
 
 ### 8.4 Library actions
@@ -471,7 +514,9 @@ The library is a large, searchable song list. Each recording shows at least its 
 | Search | Directly findable, clear search text | [B] |
 | Sort | Understandable current sort order | [B] |
 | Filter by analysis state | UI proposal for faster searching; no filters by key or tempo | [V] |
-| Open a recording | Switch to the player; clearly distinct from "play now" | [B/V] |
+| Open a recording | "Open in player" and "Open in stems" load it and switch to that page; clearly distinct from "play now". "Open in stems" is offered with and without stems | [B/V] |
+| Play now | Loads and plays the recording; the library stays open | [V] |
+| Waveform in the details | A picture of the recording shown in the details; it takes no input, because that recording need not be the loaded one | [B] |
 | Running analysis | Progress/status per recording, not only a global spinner | [B] |
 | Failed analysis | Understandable error message, no invented bpm/key values | [V] |
 | Upload | Progress and errors shown | [B] |
@@ -584,7 +629,12 @@ Rules [V]:
 | `ActivityStatus` | idle/loading/progress/success/error | upload and analysis progress |
 | `RecordingListItem` | normal/selected/analysing/unavailable | title, values, direct play action |
 | `RecordingDetails` | read/edit | data and management actions |
+| `TransportBar` | no recording/loaded/offline; one row/two rows/mobile | loaded recording and global playback controls on every main page |
 | `TransportControls` | stopped/playing/paused | playback control |
+| `OverviewWaveform` | ready/loading/empty | whole recording with scrubbable playhead |
+| `MixSourceSwitch` | original/mix/mix unavailable | choose original recording or stem mix |
+| `PlayerPanelSwitch` | playback/mix, with change marks | local choice of the player's panel |
+| `MixStrip` | audible/silent/inactive | one stem: vertical volume, solo, mute |
 | `PlayModeToggle` | to end / to region end / loop | three-state play mode |
 | `WaveformViewport` | default/panning/zooming | time-axis view and zoom |
 | `WaveformRenderer` | ready/loading/empty | amplitudes, no input logic |
@@ -603,8 +653,8 @@ Rules [V]:
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
 | `ToastNotice` | info/success/warning/error | non-blocking feedback |
-| `MixerLane` | audible/silent/inactive | one stem: controls and waveform |
-| `StemControls` | normal/disabled | volume, solo, mute of one stem |
+| `StemLane` | audible/silent/inactive | one stem: volume, solo, mute and waveform |
+| `StemControls` | normal/disabled | volume, solo and mute of one stem |
 | `StemSetPicker` | one/several sets, disabled | choose the selected stem set, delete it |
 | `StemSetActions` | empty/ready/analysing/error | split by model, create regions, import, export |
 
@@ -702,11 +752,18 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-32 | Submit the password dialog with an empty field, a new password that breaks the policy, or a differing repeat | The problem is named at its field; nothing is sent |
 | UI-AC-33 | Enter a wrong current password | A message in the dialog names the current-password field; the dialog stays open |
 | UI-AC-34 | Change the own password successfully | The person is signed out and sees the sign-in screen with the note; the new password signs in, the old one does not |
-| UI-AC-35 | Open the mixer for a recording with stems | One lane per stem with volume, solo and mute; one playhead through all lanes |
-| UI-AC-36 | Solo and mute stems; switch "Stems" off | Silent lanes are marked in words; off, the controls are inactive and the original is announced |
-| UI-AC-37 | Open the mixer without stems as a user without management rights | An empty state, no "Split" or "Import" |
+| UI-AC-35 | Open the Stems page for a recording with stems | One lane per stem with volume, solo and mute; one playhead through all lanes |
+| UI-AC-36 | Solo and mute stems; switch to "Original" | Silent lanes and strips are marked in words; with "Original", they are inactive |
+| UI-AC-37 | Open the Stems page without stems as a user without management rights | An empty state, no "Split" or "Import" |
 | UI-AC-38 | Split a recording that already has stems with another model | Both sets are kept, the new one is selected, the used models are disabled under "Split" |
-| UI-AC-39 | Choose another stem set, then delete it | The mixer shows the chosen set with a reset mix; deleting asks first and another set is shown |
+| UI-AC-39 | Choose another stem set, then delete it | The page shows the chosen set with a reset mix; deleting asks first and another set is shown |
+| UI-AC-40 | Change between Player, Stems and Library during playback | The transport bar stays in the same place and keeps working |
+| UI-AC-41 | No recording is loaded | Only the library can be chosen; the bar says so and its playback controls are disabled |
+| UI-AC-42 | Drag in the overview waveform | The shared position follows on all clients |
+| UI-AC-43 | Look at a recording without stems in the bar | "Mix" is disabled with the reason; "Original" is marked |
+| UI-AC-44 | Switch the player between "Playback" and "Mix" on one client | The waveform does not move; other clients keep their tab; fader changes appear on all |
+| UI-AC-45 | "Open in stems" and "Play" in the library | The first loads the recording and shows the Stems page; the second plays and stays in the library |
+| UI-AC-46 | Narrow the window below 1200 px and to phone width | The waveform moves to a second row; on the phone the bar sits above the bottom navigation |
 
 These are target criteria, not statements about existing code.
 
@@ -742,7 +799,10 @@ These are target criteria, not statements about existing code.
 - **D-26:** API tokens are made, listed and revoked in a dialog of the account menu; the token text is shown exactly once (section 9.6).
 - **D-27:** every account changes its own password in a dialog of the account menu, with its current password; afterwards the person is signed out everywhere, this device included, and signs in with the new password (section 9.7).
 
-- **D-28:** a recording with stems has a mixer view next to the player: one waveform lane per stem with volume, solo and mute, one playhead; a switch chooses between stem mix and original; each model's stem set is kept and one is selected; the mix is shared and stored with the recording (section 5.7).
+- **D-28:** a recording with stems has a Stems page next to the player with one waveform lane per stem (volume, solo, mute, one playhead); each model's stem set is kept and one is selected; the mix is shared and stored with the recording (section 5.7).
+- **D-29:** one transport bar on Player, Stems and Library shows the loaded recording with transport, a scrubbable overview waveform, "Original | Mix" and volume; on wide screens in one row (section 4.4).
+- **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
+- **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
 
 ### 15.2 Proposals to validate [V]
 
@@ -765,6 +825,6 @@ Two isolated layers, first without server and audio:
 1. Foundations from `design-tokens.json` and the visual base components (button, slider, input, status, modal) with all states.
 2. `WaveformViewport` and `RegionLaneLayout` with deterministic test data: three overlapping regions, two labels, one marker group, region creation, handles, pan/zoom/scrub, direct play intent.
 3. Compose the library and the player from the same components.
-4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34.
+4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-46.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
 6. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.

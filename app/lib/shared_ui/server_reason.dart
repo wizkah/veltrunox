@@ -167,19 +167,19 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'The position is beyond the end of the recording.',
   ),
   'stems_package_invalid' => tr(
-    'Die Datei ist kein gültiges Segmentpaket.',
+    'Die Datei ist kein gültiges Spurenpaket.',
     'The file is not a valid stem package.',
   ),
   'stems_unknown_recording' => tr(
-    'Die Aufnahme zu diesen Segmenten ist nicht in der Bibliothek.',
+    'Die Aufnahme zu diesen Spuren ist nicht in der Bibliothek.',
     'The recording of these stems is not in the library.',
   ),
   'stems_length_mismatch' => tr(
-    'Ein Segment ist nicht so lang wie die Aufnahme.',
+    'Eine Spur ist nicht so lang wie die Aufnahme.',
     'A stem is not as long as the recording.',
   ),
   'stems_rate_mismatch' => tr(
-    'Die Segmente haben eine andere Abtastrate als die Aufnahme.',
+    'Die Spuren haben eine andere Abtastrate als die Aufnahme.',
     'The stems do not have the sample rate of the recording.',
   ),
   'cache_full' => tr(
@@ -191,7 +191,7 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'The server could not prepare the audio.',
   ),
   'stems_unavailable' => tr(
-    'Dieser Server nimmt keine Segmente an.',
+    'Dieser Server nimmt keine Spuren an.',
     'This server takes no stems.',
   ),
   'stems_analysis_unavailable' => tr(

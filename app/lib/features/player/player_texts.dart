@@ -26,6 +26,26 @@ abstract final class PlayerTexts {
   static String get tuningOutOfRange =>
       tr('Nur 300–500 Hz erlaubt', 'Only 300–500 Hz allowed');
   static String get volume => tr('Lautstärke', 'Volume');
+  static String get panelPlayback => tr('Wiedergabe', 'Playback');
+  static String get panelMix => tr('Mix', 'Mix');
+  static String panelChanged(String panel) => tr(
+    '$panel, abweichend vom Original',
+    '$panel, differs from the original',
+  );
+  static String get sourceOriginal => tr('Original', 'Original');
+  static String get sourceMix => tr('Mix', 'Mix');
+  static String get noStems => tr('Noch nicht getrennt', 'Not split yet');
+  static String get stemsNotReady =>
+      tr('Die Spuren sind noch nicht bereit', 'The stems are not ready yet');
+  static String get close => tr('Schließen', 'Close');
+  static String volumeOf(int percent) =>
+      tr('Lautstärke: $percent %', 'Volume: $percent %');
+  static String get moreControls =>
+      tr('Weitere Bedienelemente', 'More controls');
+  static String changedValue(String value) => tr(
+    '$value, abweichend vom Original',
+    '$value, differs from the original',
+  );
   static String get keyChoice => tr('Tonart wählen', 'Choose key');
   static String get choose => tr('Aufnahme wählen', 'Choose a recording');
   static String get nothingSelectedHint => tr(

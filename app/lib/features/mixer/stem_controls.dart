@@ -1,13 +1,12 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/tokens/app_colors.dart';
-import '../../design/tokens/app_geometry.dart';
+import '../../shared_ui/throttled_value.dart';
 import 'mixer_texts.dart';
+import 'stem_toggle.dart';
 
-/// Name, volume, solo and mute of one stem. Without callbacks ([enabled] off)
-/// they show their values but take no input. A silent stem says why.
+/// Name, volume, solo and mute of one stem. Without [enabled] they show their
+/// values but take no input. A silent stem says why.
 class StemControls extends StatefulWidget {
   const StemControls({
     required this.name,
@@ -32,42 +31,24 @@ class StemControls extends StatefulWidget {
   final ValueChanged<bool> onMuted;
   final ValueChanged<bool> onSolo;
 
+  /// The name above the row of slider and buttons.
+  static const height = 72.0;
+
   @override
   State<StemControls> createState() => _StemControlsState();
 }
 
 class _StemControlsState extends State<StemControls> {
+  late final ThrottledValue<int> _live = ThrottledValue(
+    (percent) => widget.onVolume(percent),
+  );
+
   /// The value under the finger; `null` shows the shared one.
   double? _dragged;
-  Timer? _throttle;
-  int? _waiting;
-
-  /// Sends at most one value per interval while dragging, the latest last.
-  void _send(int percent) {
-    if (_throttle != null) {
-      _waiting = percent;
-      return;
-    }
-    widget.onVolume(percent);
-    _throttle = Timer(const Duration(milliseconds: 60), () {
-      _throttle = null;
-      final waiting = _waiting;
-      _waiting = null;
-      if (waiting != null) _send(waiting);
-    });
-  }
-
-  void _release(double value) {
-    _throttle?.cancel();
-    _throttle = null;
-    _waiting = null;
-    widget.onVolume(value.round());
-    setState(() => _dragged = null);
-  }
 
   @override
   void dispose() {
-    _throttle?.cancel();
+    _live.dispose();
     super.dispose();
   }
 
@@ -100,20 +81,24 @@ class _StemControlsState extends State<StemControls> {
                 onChanged: widget.enabled
                     ? (value) {
                         setState(() => _dragged = value);
-                        _send(value.round());
+                        _live.add(value.round());
                       }
                     : null,
-                onChangeEnd: _release,
+                onChangeEnd: (value) {
+                  setState(() => _dragged = null);
+                  _live.cancel();
+                  widget.onVolume(value.round());
+                },
               ),
             ),
-            _Toggle(
+            StemToggle(
               letter: 'S',
               label: MixerTexts.soloOf(widget.name),
               selected: widget.solo,
               color: AppColors.warning,
               onChanged: widget.enabled ? widget.onSolo : null,
             ),
-            _Toggle(
+            StemToggle(
               letter: 'M',
               label: MixerTexts.muteOf(widget.name),
               selected: widget.muted,
@@ -125,62 +110,4 @@ class _StemControlsState extends State<StemControls> {
       ],
     );
   }
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.letter,
-    required this.label,
-    required this.selected,
-    required this.color,
-    required this.onChanged,
-  });
-
-  final String letter;
-  final String label;
-  final bool selected;
-  final Color color;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    toggled: selected,
-    enabled: onChanged != null,
-    label: label,
-    excludeSemantics: true,
-    onTap: onChanged == null ? null : () => onChanged!(!selected),
-    child: Tooltip(
-      message: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.small),
-        onTap: onChanged == null ? null : () => onChanged!(!selected),
-        child: SizedBox(
-          width: 36,
-          height: AppSize.touchTarget,
-          child: Center(
-            child: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? color : null,
-                border: Border.all(color: selected ? color : AppColors.border),
-                borderRadius: BorderRadius.circular(AppRadius.small),
-              ),
-              child: Text(
-                letter,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: selected
-                      ? AppColors.onAction
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
