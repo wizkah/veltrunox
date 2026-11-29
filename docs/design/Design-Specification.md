@@ -151,6 +151,7 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 
 - Desktop: compact top navigation **Player / Stems / Library**; connection status always visible.
 - Mobile: bottom navigation **Player / Stems / Library**, with enough clearance from the device edge.
+- [B] While no recording is loaded, only the library can be chosen; Player and Stems are shown as unavailable. If the loaded recording goes away, the library shows.
 - The library is the way to find a recording; a direct play entry loads and plays it in one step, once the recording's state allows it, and stays in the library (the transport bar shows what plays).
 
 ### 4.3 Rights as UI capabilities [B]
@@ -179,7 +180,7 @@ One bar with the loaded recording and its controls is shown on **Player, Stems a
 ```text
 Wide:
 │ Title                 │ ⏮ ▶ Mode │ overview waveform │ 1:12 / 3:14 │ [Original|Mix] │ Volume │
-│ Key · bpm · length    │          │                   │             │                │        │
+│ Key · bpm · length    │          │                   │             │                │ button │
 ```
 
 | Element | Behaviour | Status |
@@ -190,9 +191,9 @@ Wide:
 | Overview waveform | The whole loaded recording with its playhead; tap and drag set the position as in section 6.5, without zoom or markers. Until the analysis delivers a waveform, a plain position line that can be used the same way | [B] |
 | Time | Position and length | [B] |
 | Original \| Mix | Two-way switch between the original recording and the stem mix; both choices are visible and the active one is marked. "Mix" is disabled for a recording without stems, with the reason in words | [B] |
-| Volume | The shared output volume (section 5.6) | [B] |
+| Volume | A button that shows the state and opens an upright slider for the shared output volume at the right edge of the screen (section 5.6); a tap beside it or Escape closes it | [B] |
 
-- [B] Without a loaded recording the bar says so, offers the way to the library and disables all playback controls. Without a server connection the controls are disabled as well (section 7.3).
+- [B] Without a loaded recording the bar says so and disables all playback controls; the library is then the only place (section 4.2). Without a server connection the controls are disabled as well (section 7.3).
 - [V] From 1200 px window width everything stands in **one row**, the waveform between transport and time. Below that the waveform takes a second row of the bar.
 - [V] Desktop and tablet: below the top navigation. Mobile: **above the bottom navigation**, with title, play and "Original | Mix" in one row and the waveform below; volume and play mode open on tapping.
 - [V] The space bar toggles play and pause on all three pages, except while a text field or another control that uses it has the focus.
@@ -228,7 +229,7 @@ Rules for the switch:
 - [V] Both panels have the same height, so that switching does not move the waveform.
 - [V] A tab whose hidden content differs from the original (tempo or pitch changed; a stem turned down, muted or soloed) carries a mark with a text alternative.
 - [V] "Mix" stays available for a recording without stems and then says so, with the way to the Stems page.
-- [V] While "Original" is chosen, the strips stay visible but inactive, with a hint that the original plays.
+- [V] While "Original" is chosen, the strips stay visible but inactive; the switch in the transport bar says what plays, without a further hint.
 - [V] More stems than fit side by side scroll horizontally inside the panel.
 
 Connected clients are shown as a number only, not by name (D-16).
@@ -319,7 +320,7 @@ The Stems page (German "Spuren") manages and checks the stems of the loaded reco
 - [B] One lane per stem, stacked, all on the same time axis with **one** playhead through all lanes. Zoom, scroll, tap to set the position and scrubbing behave as in section 6.
 - [B] Left of each waveform: name, **Solo** and **Mute** toggles for listening in. Stem volume is set only in the player's "Mix" tab.
 - [B] With any solo only soloed stems sound; mute wins over solo. A silent lane or strip is dimmed and says why.
-- [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", Solo and Mute stay visible but inactive, with a hint that the original plays.
+- [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", Solo and Mute stay visible but inactive, without a further hint.
 - [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
 - [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
 - [B] "Split" offers the models, each named with its stems; a model whose set exists is shown disabled. "Create regions" turns the song structure of the selected set into regions. Both appear only where an analysis program is set up.
@@ -752,12 +753,12 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-33 | Enter a wrong current password | A message in the dialog names the current-password field; the dialog stays open |
 | UI-AC-34 | Change the own password successfully | The person is signed out and sees the sign-in screen with the note; the new password signs in, the old one does not |
 | UI-AC-35 | Open the Stems page for a recording with stems | One lane per stem with solo and mute; one playhead through all lanes |
-| UI-AC-36 | Solo and mute stems; switch to "Original" | Silent lanes and strips are marked in words; with "Original", they are inactive and the original is announced |
+| UI-AC-36 | Solo and mute stems; switch to "Original" | Silent lanes and strips are marked in words; with "Original", they are inactive |
 | UI-AC-37 | Open the Stems page without stems as a user without management rights | An empty state, no "Split" or "Import" |
 | UI-AC-38 | Split a recording that already has stems with another model | Both sets are kept, the new one is selected, the used models are disabled under "Split" |
 | UI-AC-39 | Choose another stem set, then delete it | The page shows the chosen set with a reset mix; deleting asks first and another set is shown |
 | UI-AC-40 | Change between Player, Stems and Library during playback | The transport bar stays in the same place and keeps working |
-| UI-AC-41 | No recording is loaded | The bar says so, leads to the library; playback controls are disabled |
+| UI-AC-41 | No recording is loaded | Only the library can be chosen; the bar says so and its playback controls are disabled |
 | UI-AC-42 | Drag in the overview waveform | The shared position follows on all clients |
 | UI-AC-43 | Look at a recording without stems in the bar | "Mix" is disabled with the reason; "Original" is marked |
 | UI-AC-44 | Switch the player between "Playback" and "Mix" on one client | The waveform does not move; other clients keep their tab; fader changes appear on all |
