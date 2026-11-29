@@ -22,7 +22,7 @@ Trials compared ONNX Runtime, OpenVINO, tract and Burn with PyTorch on Windows (
 | RoFormer | ONNX Runtime, CPU | ONNX Runtime, CPU |
 | Structure model | ONNX Runtime, CPU | ONNX Runtime, CPU |
 
-On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO it was about as accurate as Intel's file or clearly more accurate. The choice for Linux on ARM64 is not made here.
+On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO it was about as accurate as Intel's file or clearly more accurate. OpenVINO reads the shipped graph with the assembled weights directly, so nothing is converted on the user's machine. The choice for Linux on ARM64 is not made here.
 
 **Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program.
 
@@ -67,7 +67,7 @@ RoFormer and the structure model were tested with random weights. Quality was no
 
 ## Consequences
 
-- Windows and Linux need two runtimes in the program and in its delivery.
+- Windows and Linux need two runtimes in the program and in its delivery, and OpenVINO's ONNX frontend with it.
 - Results of the systems agree closely but are not identical bit by bit.
 - The spectral transforms, the spectrogram of the structure model and its beat tracking have to be written in Rust.
 - CUDA needs about 1.3 GB of further libraries and serves NVIDIA cards only.
