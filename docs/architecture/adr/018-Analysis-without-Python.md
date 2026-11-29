@@ -49,10 +49,12 @@ RoFormer and the structure model were tested with random weights. Quality was no
 
 ## To be verified before acceptance
 
-- OpenVINO on Windows was measured with Intel's conversion of Demucs, not with the project's own ONNX export. This contradicts the decision to convert the models ourselves. Either the own export proves correct and about as fast with OpenVINO, or this ADR names Intel's file as an exception, or Windows uses ONNX Runtime for Demucs too.
+- OpenVINO on Windows was measured with Intel's conversion of Demucs, not with the project's own ONNX export. On the Mac OpenVINO reads the own export and gives the same figures as with Intel's file; Windows has to show this. If it does not, this ADR names Intel's file as an exception, or Windows uses ONNX Runtime for Demucs too.
 - Windows was measured with artificial audio only.
-- RoFormer on the Mac was tested with 2 s pieces; the full pieces of 8 s needed about 10 GB on Windows.
-- A Mac on which CoreML cannot be used has no tested way to run Demucs within 8 GB.
+- RoFormer with its full pieces of 8 s does not fit into 8 GB on the Mac (about 10 GB on Windows). Shorter pieces, a minimum of memory or not offering RoFormer there is to be decided.
+- A Mac on which CoreML cannot be used has no way chosen to run Demucs within 8 GB; ONNX Runtime on the CPU does not fit.
+- CoreML restricted to the CPU was correct in all runs (75 to 120 dB, 59 to 88 s, 1.3 to 2.5 GB) and needed less memory than the Neural Engine. It is a candidate to replace the Neural Engine in the table above.
+- Linux has no runtimes chosen; a trial on x64 (under WSL2) is outstanding.
 
 ## Alternatives considered
 
