@@ -85,7 +85,7 @@ def load(directory):
     """The network, the names of what it puts out, and its configuration."""
     checkpoint, settings = directory / "model.ckpt", directory / "config.yaml"
     if not (checkpoint.exists() and settings.exists()):
-        raise SystemExit(f"model missing in {directory} (see download_roformer.sh)")
+        raise SystemExit(f"model missing in {directory} (see download_roformer.py)")
     config = yaml.load(settings.read_text(), Loader=Loader)
     network = network_of(config)
     # weights_only: a model file must not be able to run code.

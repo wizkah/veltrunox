@@ -356,3 +356,41 @@ Environment: macOS, Apple M3, 8 GB; release build of the application on an exter
 - A recording split with the six-stem BS-RoFormer (`sw6`) in the application got a second set with six stems, which became the selected one; the imported set with four stems stayed. The user reported that it worked.
 
 Limits: nothing was reported about how the stems sound, switching between sets, creating regions or the package file dialogs; time and memory of the run were not measured.
+
+## Windows: server, analysis and parts of the application (2026-11-28)
+
+Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; Rust 1.100.0 (MSVC), libclang 23.1.6, Flutter 3.50.1, Visual Studio Build Tools 2022; analysis on the CPU, installed with `install.py` into an empty directory. Test audio was synthesised (180 s: drums, bass, chords, melody) and silence.
+
+- Rust workspace tests (449) and Clippy, Dart analysis and the Flutter tests (352) passed; the web app was built with `scripts/build-web.sh` in Git Bash.
+- With the release library of the client core, loaded by a temporary Dart test: the embedded server started, opened the audio output (48 kHz), took uploads (also with a title of umlauts, quotes and `&%^`), found tempo (120.2 for 120 bpm), key and tuning, split the song with Demucs into four stems in 40 s with progress, and reported a web app to offer.
+- Analysis program alone: four stems in 39 s with a peak of 3.6 GB committed (2.0 GB resident), six stems in 38 s with 3.7 GB. The stems add up to the recording (difference 23 dB below the signal, after Vorbis). The rewrite for Apple Silicon changes nothing on this processor. The memory guard stopped a process behind the environment's starter and left none. The RoFormer code ran with a tiny network of random weights.
+- Headless server with the web app in the built-in browser, as guest and at volume 0: played a recording, switched to the stems, jumped; no late reads were logged.
+- The new CMake step, built in a small project of its own, put the library and the web app next to the program with the `INSTALL` target; the single-instance code ended a second start.
+
+Limits: the Windows application as a whole was not built (Developer Mode was off), so its window, file dialogs, clipboard, keyboard, network sharing and firewall question are unchecked. Nothing was heard. Finding the song structure was not run (its model was not downloaded), no RoFormer model was downloaded, and the CI job has not run. `install.py` and `download_roformer.py` have not run on macOS or Linux; `download_roformer.py` has not downloaded anything.
+
+## Windows application (2026-11-29)
+
+Environment: as above, Developer Mode on; release build of the application started with a data directory holding the installed analysis program; synthesised test audio, playback at volume 0.
+
+- `flutter build windows` succeeded in release and debug, with the library of the client core next to the program and the web app in `web`.
+- Started without any settings, it created its data directory, listened on a loopback port only, and a second start ended and brought the minimised window to the front.
+- By hand: opened recordings through the file dialog (analysis found tempo and key), played, paused with the space bar, set the volume, split into four stems from the mixer (progress shown, no console window), switched to the stems, exported the package through the save dialog (four stems and manifest), opened the server settings and the account menu, added a region with an umlaut in its name. Closing the window ended the program; recordings and stems were there after the next start.
+- Closing during a split: the processes of the analysis program ended within 8 s; no audio was left behind.
+- Seen: after a restart the volume is 100 % again, as there is no system mixer to take it from.
+
+Limits: nothing was heard. The network server (and with it the firewall question and HTTPS), the clipboard, importing a package, creating regions, a second machine and the application started from Explorer were not checked.
+
+## Renderer of the Windows application (2026-11-29)
+
+Environment: as above, Intel UHD and RTX 4080, 240 Hz display, window maximised (2560×1494); a temporary entry point of a profile build, mixer with six stem lanes, synthetic pointer drags of about 180 events per second.
+
+- Default renderer (Impeller), dragging the playhead or a stem volume: 7.4 ms to rasterise a frame (a frame is due every 4.2 ms), about 133 frames per second, 3D engine of the graphics chip about 86 % busy.
+- Impeller switched off (Skia): 1.3 ms, about 172 frames per second, keeping up with the events, about 55 % busy.
+- The high-performance graphics chip with Impeller: 1.9 ms in the middle, up to 14 ms.
+
+Limits: what reaches the screen was not measured, and the measurement used no real mouse; the release build with Skia was only seen to show the library. The user then reported that the sluggishness is gone.
+
+## Windows application, reported by the user (2026-11-29)
+
+The user listened to the Windows version and accessed it over plain HTTP, and reported both as tested. Environment: the same machine as above. Which device accessed it, what was played, and the firewall question were not recorded. HTTPS was not part of it.

@@ -99,7 +99,9 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
         imported.into_iter().for_each(|id| unpacker.enqueue(id));
     }
     let app = match config.stem_analysis_program() {
-        Some(program) => app.with_stem_analysis(Arc::new(ProgramSeparator::new(&program))),
+        Some(found) => app.with_stem_analysis(Arc::new(
+            ProgramSeparator::new(&found.program).with_script(found.script.as_deref()),
+        )),
         None => app,
     };
     watch_end(&app);

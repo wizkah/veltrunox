@@ -335,9 +335,9 @@ async fn invalid_bookmarks_and_unknown_recordings_are_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn recordings_bookmarks_and_settings_survive_a_restart() {
-    let directory = std::env::temp_dir().join(format!("veltrunox-restart-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let database = directory.join("veltrunox.db");
+    // Removed when dropped; Windows keeps it as long as the servers below hold the file open.
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("veltrunox.db");
 
     {
         let store = Arc::new(SqliteStore::open(&database).unwrap());
@@ -392,5 +392,4 @@ async fn recordings_bookmarks_and_settings_survive_a_restart() {
     assert_eq!(restored.settings.speed.factor(), 0.8);
     assert_eq!(restored.settings.key.semitones(), -2);
     assert!(!restored.running);
-    std::fs::remove_dir_all(&directory).unwrap();
 }

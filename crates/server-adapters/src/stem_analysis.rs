@@ -22,13 +22,43 @@ use veltrunox_server_app::{
 /// The configured program: `PROGRAM INPUT OUTPUT.zip TITLE` splits with its
 /// default model, `demucs4`; `--model NAME` after it names another; `PROGRAM --structure OUTPUT.json --stem NAME=FILE ...` finds the structure; `progress N` lines on its standard
 /// output.
-pub struct ProgramSeparator(PathBuf);
+pub struct ProgramSeparator {
+    program: PathBuf,
+    /// Goes before all other arguments: the script the program is to run.
+    script: Option<PathBuf>,
+}
 
 impl ProgramSeparator {
     pub fn new(program: &Path) -> Self {
-        Self(program.to_owned())
+        Self {
+            program: program.to_owned(),
+            script: None,
+        }
+    }
+
+    /// For a program that is an interpreter.
+    pub fn with_script(mut self, script: Option<&Path>) -> Self {
+        self.script = script.map(Path::to_owned);
+        self
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        command.args(&self.script);
+        without_console_window(&mut command);
+        command
     }
 }
+
+/// An application without a console would otherwise get a window for every run.
+#[cfg(windows)]
+fn without_console_window(command: &mut Command) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn without_console_window(_command: &mut Command) {}
 
 impl StemSeparator for ProgramSeparator {
     fn separate(
@@ -39,7 +69,7 @@ impl StemSeparator for ProgramSeparator {
         package: &Path,
         report: &dyn Fn(u8),
     ) -> Result<(), String> {
-        let mut command = Command::new(&self.0);
+        let mut command = self.command();
         command.arg(audio).arg(package).arg(title);
         // The default is what a program does without being told.
         if model != SplitModel::default() {
@@ -54,7 +84,7 @@ impl StemSeparator for ProgramSeparator {
         output: &Path,
         report: &dyn Fn(u8),
     ) -> Result<(), String> {
-        let mut command = Command::new(&self.0);
+        let mut command = self.command();
         command.arg("--structure").arg(output);
         for (name, path) in stems {
             let mut stem = OsString::from(format!("{name}="));
@@ -71,7 +101,7 @@ impl ProgramSeparator {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|error| format!("cannot start {}: {error}", self.0.display()))?;
+            .map_err(|error| format!("cannot start {}: {error}", self.program.display()))?;
         let progress = child.stdout.take().map(progress_of);
         // The program's end decides, not the end of its output: that can stay open after it,
         // held by something the program started.
@@ -315,15 +345,31 @@ fn create_regions(
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
-    use std::{os::unix::fs::PermissionsExt, time::Instant};
+    use std::time::Instant;
 
-    fn script(name: &str, body: &str) -> PathBuf {
+    /// What a stand-in program does, as a shell script and as a batch file.
+    #[allow(dead_code)] // each platform reads one of the two
+    struct Body {
+        unix: &'static str,
+        windows: &'static str,
+    }
+
+    #[cfg(unix)]
+    fn script(name: &str, body: Body) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
         let path = std::env::temp_dir().join(format!("veltrunox-{name}-{}", std::process::id()));
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::write(&path, format!("#!/bin/sh\n{}\n", body.unix)).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(windows)]
+    fn script(name: &str, body: Body) -> PathBuf {
+        let file = format!("veltrunox-{name}-{}.cmd", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        std::fs::write(&path, format!("@echo off\r\n{}\r\n", body.windows)).unwrap();
         path
     }
 
@@ -340,7 +386,13 @@ mod tests {
 
     #[test]
     fn the_end_of_the_program_counts_even_if_its_output_stays_open() {
-        let program = script("lingering", "sleep 20 &\necho progress 95");
+        let program = script(
+            "lingering",
+            Body {
+                unix: "sleep 20 &\necho progress 95",
+                windows: "start /b ping -n 20 127.0.0.1\r\necho progress 95",
+            },
+        );
         let started = Instant::now();
         let outcome = run(&program);
         std::fs::remove_file(program).unwrap();
@@ -350,7 +402,13 @@ mod tests {
 
     #[test]
     fn another_model_is_asked_for_by_an_argument() {
-        let program = script("arguments", r#"test "$4 $5" = "--model sw6""#);
+        let program = script(
+            "arguments",
+            Body {
+                unix: r#"test "$4 $5" = "--model sw6""#,
+                windows: r#"if not "%~4 %~5"=="--model sw6" exit /b 1"#,
+            },
+        );
         let unused = Path::new("unused");
         let separator = ProgramSeparator::new(&program);
         let split = |model| separator.separate(unused, "title", model, unused, &|_| {});
@@ -363,9 +421,32 @@ mod tests {
 
     #[test]
     fn a_failing_program_is_an_error() {
-        let program = script("failing", "exit 3");
+        let program = script(
+            "failing",
+            Body {
+                unix: "exit 3",
+                windows: "exit /b 3",
+            },
+        );
         let outcome = run(&program);
         std::fs::remove_file(program).unwrap();
         assert!(outcome.is_err());
+    }
+
+    #[test]
+    fn a_script_goes_before_the_other_arguments() {
+        let program = script(
+            "interpreter",
+            Body {
+                unix: r#"test "$1 $2" = "analyze.py unused""#,
+                windows: r#"if not "%~1 %~2"=="analyze.py unused" exit /b 1"#,
+            },
+        );
+        let unused = Path::new("unused");
+        let outcome = ProgramSeparator::new(&program)
+            .with_script(Some(Path::new("analyze.py")))
+            .separate(unused, "title", SplitModel::DemucsFour, unused, &|_| {});
+        std::fs::remove_file(program).unwrap();
+        assert_eq!(outcome, Ok(()));
     }
 }

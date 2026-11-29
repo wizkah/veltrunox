@@ -15,8 +15,9 @@ abstract final class SharingTexts {
   static String get enable => tr('Server im Netzwerk', 'Server on the network');
   static String get enableHint => tr(
     'Andere Geräte öffnen Veltrunox im Browser. Die Wiedergabe läuft an '
-        'diesem Mac.',
-    'Other devices open Veltrunox in a browser. The audio plays on this Mac.',
+        'diesem Rechner.',
+    'Other devices open Veltrunox in a browser. The audio plays on this '
+        'computer.',
   );
   static String get port => tr('Port', 'Port');
   static String get portInvalid =>

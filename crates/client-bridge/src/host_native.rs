@@ -2,7 +2,7 @@
 
 use crate::host_api::{LocalHost, SharingChoice, SharingInfo, SharingProblem};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
 };
 use veltrunox_server::embedded::{Embedded, Places, SharingError, SharingSettings, SharingStatus};
@@ -45,30 +45,47 @@ pub fn apply(choice: SharingChoice) -> Result<SharingInfo, SharingProblem> {
     .map_err(problem_of)
 }
 
-/// The data of the app, and the web app inside its bundle. Both can be
+/// The data of the app, and the web app delivered with it. Both can be
 /// redirected for development and tests.
 fn places() -> Result<Places, String> {
-    let data_dir = match std::env::var_os("VELTRUNOX_DATA_DIR") {
-        Some(directory) => PathBuf::from(directory),
-        None => std::env::var_os("HOME")
-            .map(|home| PathBuf::from(home).join("Library/Application Support/Veltrunox"))
-            .ok_or("no home directory")?,
-    };
+    let data_dir = std::env::var_os("VELTRUNOX_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(default_data_directory)
+        .ok_or("no directory for the data of the application")?;
     Ok(Places {
         data_dir,
         web_dir: web_directory(),
     })
 }
 
+#[cfg(not(windows))]
+fn default_data_directory() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support/Veltrunox"))
+}
+
+/// The local, not the roaming profile: the library of recordings is large.
+#[cfg(windows)]
+fn default_data_directory() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|data| PathBuf::from(data).join("Veltrunox"))
+}
+
 fn web_directory() -> Option<PathBuf> {
     let directory = std::env::var_os("VELTRUNOX_WEB_DIR")
         .map(PathBuf::from)
-        .or_else(|| {
-            // <bundle>/Contents/MacOS/<program>
-            let program = std::env::current_exe().ok()?;
-            Some(program.parent()?.parent()?.join("Resources/web"))
-        })?;
+        .or_else(|| bundled_web_directory(&std::env::current_exe().ok()?))?;
     directory.join("index.html").is_file().then_some(directory)
+}
+
+/// `<bundle>/Contents/MacOS/<program>` has it in `Contents/Resources`.
+#[cfg(not(windows))]
+fn bundled_web_directory(program: &Path) -> Option<PathBuf> {
+    Some(program.parent()?.parent()?.join("Resources/web"))
+}
+
+#[cfg(windows)]
+fn bundled_web_directory(program: &Path) -> Option<PathBuf> {
+    Some(program.parent()?.join("web"))
 }
 
 fn not_started() -> SharingProblem {

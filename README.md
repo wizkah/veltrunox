@@ -32,13 +32,13 @@ Taken in a desktop browser with synthesised demo recordings.
 
 ## Status
 
-Under development, no release yet. The server runs on Linux (including a 64-bit Raspberry Pi) and macOS, with the browser as client; there is also a macOS application with the server built in. What has been checked, on which hardware, and what has not is recorded in `docs/validation/`.
+Under development, no release yet. The server runs on Linux (including a 64-bit Raspberry Pi) and macOS, with the browser as client; there is also a macOS application with the server built in. That application also builds for Windows, where it has had a first check with test data, by ear and over HTTP. What has been checked, on which hardware, and what has not is recorded in `docs/validation/`.
 
 Limits to know before using it:
 
 - Transport is plain HTTP by default. Use it in a trusted network only, or switch on [HTTPS](#https). Do not expose the server to the internet; see [SECURITY.md](SECURITY.md).
 - Phones and tablets with touch have hardly been checked.
-- The macOS application is not signed or notarized.
+- The macOS application is not signed or notarized, the Windows application not signed.
 - A recording plays from memory (about 100 MB for 4.5 minutes). Stems are streamed from an unpacked copy on disk (about 50 MB per stem of that length) and can be switched on once it is written; streaming them on a Raspberry Pi has had a first short trial only.
 
 ## Technology
@@ -97,6 +97,17 @@ cd app && flutter build macos
 ```
 
 The application lands in `app/build/macos/Build/Products/Release/Veltrunox.app` and keeps its data in `~/Library/Application Support/Veltrunox`. The server for the network is off until switched on in the settings (gear icon).
+
+## Windows application
+
+The same program for x64 (ADR-017). Building needs Rust, Flutter, Visual Studio or its Build Tools with “Desktop development with C++”, LLVM for `libclang` (set `LIBCLANG_PATH` to its `bin` folder if it is not installed in its usual place) and Windows Developer Mode, which Flutter needs for plugins. For the web app it offers to browsers, run `scripts/build-web.sh` in Git Bash first.
+
+```powershell
+cd app
+flutter build windows
+```
+
+The application is the whole folder `app\build\windows\x64\runner\Release` (start `Veltrunox.exe`) and keeps its data in `%LOCALAPPDATA%\Veltrunox`. Splitting into stems needs the analysis program, see `tools/analysis/README.md`.
 
 ## HTTPS
 
