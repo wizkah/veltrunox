@@ -28,8 +28,8 @@ pub struct Config {
     pub web_dir: Option<PathBuf>,
     /// Directory for uploaded audio files; `<data_dir>/media` if unset.
     pub upload_dir: Option<PathBuf>,
-    /// Program that analyses recordings into stems; `<data_dir>/analysis/run` if unset and
-    /// present.
+    /// Program that analyses recordings into stems; if unset, the one installed in
+    /// `<data_dir>/analysis`, if there is one.
     pub analysis_program: Option<PathBuf>,
     /// Largest accepted upload in bytes.
     pub max_upload_bytes: u64,
@@ -76,6 +76,36 @@ impl Default for Config {
     }
 }
 
+/// How the analysis program is started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalysisProgram {
+    pub program: PathBuf,
+    /// Set if the program is an interpreter.
+    pub script: Option<PathBuf>,
+}
+
+/// The installer writes `run` last, so it stands for a complete installation.
+#[cfg(not(windows))]
+fn installed_analysis(directory: &Path) -> Option<AnalysisProgram> {
+    let program = directory.join("run");
+    program.is_file().then_some(AnalysisProgram {
+        program,
+        script: None,
+    })
+}
+
+/// No wrapper on Windows: a batch file would pass the title of a recording through
+/// `cmd.exe`. The installer writes the script last, so it stands for a complete installation.
+#[cfg(windows)]
+fn installed_analysis(directory: &Path) -> Option<AnalysisProgram> {
+    let program = directory.join("venv").join("Scripts").join("python.exe");
+    let script = directory.join("analyze.py");
+    (program.is_file() && script.is_file()).then_some(AnalysisProgram {
+        program,
+        script: Some(script),
+    })
+}
+
 #[derive(Debug)]
 pub enum ConfigError {
     Read(PathBuf, std::io::Error),
@@ -105,11 +135,14 @@ impl Config {
     }
 
     /// The analysis program to use, if there is one.
-    pub fn stem_analysis_program(&self) -> Option<PathBuf> {
-        let installed = self.data_dir.join("analysis").join("run");
-        self.analysis_program
-            .clone()
-            .or_else(|| installed.is_file().then_some(installed))
+    pub fn stem_analysis_program(&self) -> Option<AnalysisProgram> {
+        let configured = self.analysis_program.clone();
+        configured
+            .map(|program| AnalysisProgram {
+                program,
+                script: None,
+            })
+            .or_else(|| installed_analysis(&self.data_dir.join("analysis")))
     }
 
     pub fn upload_directory(&self) -> PathBuf {
@@ -179,6 +212,39 @@ mod tests {
         let config = Config::parse("upload_dir = \"/mnt/audio\"\nmax_upload_bytes = 1000").unwrap();
         assert_eq!(config.upload_directory(), PathBuf::from("/mnt/audio"));
         assert_eq!(config.max_upload_bytes, 1000);
+    }
+
+    #[test]
+    fn an_installed_analysis_program_is_found_in_the_data_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = Config {
+            data_dir: directory.path().to_owned(),
+            ..Config::default()
+        };
+        assert_eq!(config.stem_analysis_program(), None);
+
+        let analysis = directory.path().join("analysis");
+        let interpreter = analysis.join("venv").join("Scripts").join("python.exe");
+        fs::create_dir_all(analysis.join("venv").join("Scripts")).unwrap();
+        for file in [
+            analysis.join("run"),
+            analysis.join("analyze.py"),
+            interpreter.clone(),
+        ] {
+            fs::write(file, "").unwrap();
+        }
+        let expected = if cfg!(windows) {
+            AnalysisProgram {
+                program: interpreter,
+                script: Some(analysis.join("analyze.py")),
+            }
+        } else {
+            AnalysisProgram {
+                program: analysis.join("run"),
+                script: None,
+            }
+        };
+        assert_eq!(config.stem_analysis_program(), Some(expected));
     }
 
     #[test]

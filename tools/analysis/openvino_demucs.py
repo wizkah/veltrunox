@@ -63,7 +63,7 @@ class OpenVinoDemucs(torch.nn.Module):
         folder, self.sources = MODELS[stem_count]
         path = models_directory / folder / "htdemucs_fwd.xml"
         if not path.exists():
-            raise SystemExit(f"model missing: {path} (run install.sh)")
+            raise SystemExit(f"model missing: {path} (run install.py)")
         core = openvino.Core()
         # Half precision is twice as fast, needs far less memory and gives the same stems
         # here; it is what Apple Silicon does unless told otherwise.

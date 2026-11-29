@@ -7,6 +7,7 @@ The command is killed when its memory passes a limit (three quarters of the phys
 or VELTRUNOX_ANALYSIS_MEMORY_GB), when the system reports critical memory pressure, or when
 the system disk, which holds the swap files, is nearly full.
 """
+import contextlib
 import ctypes
 import os
 import shutil
@@ -23,10 +24,19 @@ STOPPED = 75
 
 
 def physical_memory():
+    if sys.platform == "win32":
+        import psutil
+
+        return psutil.virtual_memory().total
     return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 
 
-class MacOs:
+class System:
+    def kill(self, child):
+        child.kill()
+
+
+class MacOs(System):
     """Reads what Activity Monitor shows, which counts compressed and swapped memory."""
 
     def __init__(self):
@@ -47,7 +57,40 @@ class MacOs:
         return level.value >= 4
 
 
-class Linux:
+class Windows(System):
+    """Counts the committed memory of the process and of all it started: the `python.exe` of
+    a virtual environment only starts the interpreter that does the work."""
+
+    def __init__(self):
+        import psutil
+
+        self.psutil = psutil
+
+    def tree(self, process):
+        try:
+            root = self.psutil.Process(process)
+            return [root, *root.children(recursive=True)]
+        except self.psutil.Error:
+            return []
+
+    def memory_of(self, process):
+        total = 0
+        for member in self.tree(process):
+            with contextlib.suppress(self.psutil.Error):
+                total += member.memory_info().private
+        return total
+
+    def critical(self):
+        return self.psutil.virtual_memory().available < physical_memory() * 0.05
+
+    def kill(self, child):
+        for member in reversed(self.tree(child.pid)):
+            with contextlib.suppress(self.psutil.Error):
+                member.kill()
+        child.kill()
+
+
+class Linux(System):
     def memory_of(self, process):
         return self.read(f"/proc/{process}/status", ("VmRSS", "VmSwap"))
 
@@ -76,13 +119,13 @@ def reason_to_stop(system, process, limit):
 
 def run(command, environment=None):
     """Returns the exit code of the command, or STOPPED."""
-    system = MacOs() if sys.platform == "darwin" else Linux()
+    system = {"darwin": MacOs, "win32": Windows}.get(sys.platform, Linux)()
     set_limit = os.environ.get("VELTRUNOX_ANALYSIS_MEMORY_GB")
     limit = float(set_limit) * GIB if set_limit else physical_memory() * 0.75
     child = subprocess.Popen(command, env=environment)
 
     def stop(*_):
-        child.kill()
+        system.kill(child)
         sys.exit(STOPPED)
 
     signal.signal(signal.SIGTERM, stop)
@@ -90,7 +133,7 @@ def run(command, environment=None):
     while child.poll() is None:
         reason = reason_to_stop(system, child.pid, limit)
         if reason:
-            child.kill()
+            system.kill(child)
             child.wait()
             print(f"analysis stopped: {reason}", file=sys.stderr, flush=True)
             return STOPPED

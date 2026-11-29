@@ -8,7 +8,6 @@ use std::{
     cell::Cell,
     fs::File,
     io,
-    os::unix::fs::FileExt,
     path::PathBuf,
     sync::{
         Arc,
@@ -350,12 +349,23 @@ fn hints_of(shared: &Shared) -> Hints {
 fn read_up_to(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
     let mut read = 0;
     while read < buffer.len() {
-        match file.read_at(&mut buffer[read..], offset + read as u64)? {
+        match read_at(file, &mut buffer[read..], offset + read as u64)? {
             0 => break,
             more => read += more,
         }
     }
     Ok(read)
+}
+
+#[cfg(unix)]
+fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    std::os::unix::fs::FileExt::read_at(file, buffer, offset)
+}
+
+/// Windows also moves the file's cursor with this, which nothing here relies on.
+#[cfg(windows)]
+fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    std::os::windows::fs::FileExt::seek_read(file, buffer, offset)
 }
 
 #[cfg(test)]

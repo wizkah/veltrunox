@@ -88,7 +88,7 @@ abstract final class AccessTexts {
   );
 
   static String get localOwner =>
-      tr('An diesem Mac (alle Rechte)', 'On this Mac (all rights)');
+      tr('An diesem Rechner (alle Rechte)', 'On this computer (all rights)');
   static String signedInAs(String name) =>
       tr('Angemeldet als $name', 'Signed in as $name');
 

@@ -1,7 +1,8 @@
 # ADR-014 – Desktop application with the server inside
 
 **Status:** Accepted  
-**Date:** 2026-11-26
+**Date:** 2026-11-26  
+**Amended by:** ADR-017 (desktop application on Windows)
 
 ## Context
 

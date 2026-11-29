@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed (Windows): while dragging in the mixer, what was shown fell behind the pointer and the audio. The application draws with Skia instead of Impeller (ADR-017).
+- Windows: the desktop application has a Windows target (x64; ADR-017) with its data in `%LOCALAPPDATA%\Veltrunox` and one instance per user. Fixed on the way: streaming from the unpacked cache did not compile on Windows. A CI job builds and tests on Windows.
+- Analysis on Windows: the server starts the interpreter of the analysis environment without a console window, and the memory guard counts the whole process tree. `tools/analysis/install.sh` and `download_roformer.sh` are replaced on all systems by `install.py` and `download_roformer.py`, run with `uv run --no-project`; Python is now part of the installation. Run `install.py` again after updating. The interface says “this computer” instead of “this Mac”.
 - Design specification: one transport bar on Player, Stems and Library, stem faders in the player (“Playback” / “Mix”), the mixer page becomes “Stems”.
 - A transport bar on Player, Mixer and Library: loaded recording with the key and tempo that sound, transport, a scrubbable overview of the whole recording, “Original” / “Mix” and volume; the space bar plays on all three. It replaces the player’s header, transport row, volume panel and the “Stems” switch of the mixer.
 - The player switches below the waveform between “Playback” (tempo, pitch) and “Mix” (one upright fader with solo and mute per stem); a side that differs from the original is marked.

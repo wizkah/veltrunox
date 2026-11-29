@@ -30,13 +30,18 @@ from pathlib import Path
 
 import guard
 
+# Started by an application without a console there may be nowhere to write errors to, which
+# the libraries do not expect.
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
 # The order in which a package lists them.
 STEMS = ("drums", "bass", "vocals", "other", "guitar", "piano")
 # What the structure model takes.
 STRUCTURE_STEMS = STEMS[:4]
 HERE = Path(__file__).resolve().parent
 MODELS_DIRECTORY = HERE / "models"
-# Directory with a directory per RoFormer model, as download_roformer.sh makes it.
+# Directory with a directory per RoFormer model, as download_roformer.py makes it.
 ROFORMER_DIRECTORY = HERE / "roformer"
 # Demucs by the number of its stems, and the RoFormer models by their directory.
 DEMUCS = {"demucs4": 4, "demucs6": 6}
@@ -57,8 +62,12 @@ def ffmpeg():
 
 def sample_rate(path):
     # ffmpeg describes its input on stderr and fails without an output; that is fine.
+    # The tags of a recording are not always valid text.
     described = subprocess.run(
-        [ffmpeg(), "-hide_banner", "-i", str(path)], capture_output=True, text=True
+        [ffmpeg(), "-hide_banner", "-i", str(path)],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
     ).stderr
     found = re.search(r"Audio:.*?(\d+) Hz", described)
     if not found:
@@ -284,12 +293,31 @@ def main():
     progress(99)
 
 
+def environment_of_the_work(temporary):
+    """Downloads of the structure model and temporary audio stay next to the program, and
+    Python reads and writes UTF-8 whatever the language of the system."""
+    cache = HERE / "cache"
+    return {
+        **os.environ,
+        "VELTRUNOX_GUARDED": "1",
+        "PYTHONUTF8": "1",
+        "TMPDIR": temporary,
+        "TEMP": temporary,
+        "TMP": temporary,
+        "XDG_CACHE_HOME": str(cache),
+        "TORCH_HOME": str(cache / "torch"),
+        "HF_HOME": str(cache / "huggingface"),
+    }
+
+
 def guarded():
     """Runs this program again as a process that is watched."""
+    temporary_files = HERE / "tmp"
+    temporary_files.mkdir(exist_ok=True)
     # The directory of temporary files goes away even if that process is killed.
-    with tempfile.TemporaryDirectory() as temporary:
-        environment = {**os.environ, "VELTRUNOX_GUARDED": "1", "TMPDIR": temporary}
-        return guard.run([sys.executable, __file__, *sys.argv[1:]], environment)
+    with tempfile.TemporaryDirectory(dir=temporary_files) as temporary:
+        command = [sys.executable, __file__, *sys.argv[1:]]
+        return guard.run(command, environment_of_the_work(temporary))
 
 
 if __name__ == "__main__":

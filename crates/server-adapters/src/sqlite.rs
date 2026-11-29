@@ -1390,6 +1390,8 @@ mod tests {
                 .len(),
             1
         );
+        // Windows does not delete files that are still open.
+        drop(reopened);
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -1656,6 +1658,7 @@ mod tests {
         };
         let reopened = SqliteStore::open(&path).unwrap();
         assert_eq!(reopened.analysis(id).unwrap(), Some(sample_analysis(97.5)));
+        drop(reopened);
         std::fs::remove_file(&path).unwrap();
     }
 }

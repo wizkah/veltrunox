@@ -4,17 +4,26 @@ Separates a recording into stems with one of the models below and, from drums, b
 the rest, finds the song structure (all-in-one-infer), for the stems and mixer of Veltrunox (ADR-015). It is optional
 and runs outside the server.
 
+Installing needs [uv](https://docs.astral.sh/uv/) and git; Python comes with the installation.
+
 ```sh
-tools/analysis/install.sh "$HOME/Library/Application Support/Veltrunox"   # macOS app
-tools/analysis/install.sh data                                            # headless server
+uv run --no-project tools/analysis/install.py "$HOME/Library/Application Support/Veltrunox"   # macOS app
+uv run --no-project tools/analysis/install.py data                                            # headless server
 ```
 
-The server uses `<data_dir>/analysis/run`, or the program named by `analysis_program` in its
+On Windows, in PowerShell:
+
+```powershell
+uv run --no-project tools\analysis\install.py "$env:LOCALAPPDATA\Veltrunox"
+```
+
+The server uses what is installed in `<data_dir>/analysis` (`run`; on Windows it starts
+`venv\Scripts\python.exe` with `analyze.py`), or the program named by `analysis_program` in its
 configuration. It splits with `PROGRAM INPUT OUTPUT.zip TITLE` (with `--model NAME` after it for another model than
 `demucs4`) and expects a stem package at
 `OUTPUT.zip`; it creates regions with `PROGRAM --structure OUTPUT.json --stem NAME=FILE ...`
 and expects the `analysis` object of the package manifest at `OUTPUT.json`. Both report
-`progress N` lines on standard output. After an update run `install.sh` again.
+`progress N` lines on standard output. After an update run `install.py` again.
 
 ## Models
 
@@ -28,22 +37,28 @@ and expects the `analysis` object of the package manifest at `OUTPUT.json`. Both
 | `vocals` | Mel-Band RoFormer, [Kimberley Jensen](https://huggingface.co/KimberleyJSN/melbandroformer) | vocals, other | MIT | 913 MB |
 
 The models are **not** part of Veltrunox; check their terms before using them. The structure
-model, downloaded on first use, is CC-BY-NC-SA-4.0 (non-commercial). `install.sh` downloads the
+model, downloaded on first use, is CC-BY-NC-SA-4.0 (non-commercial). `install.py` downloads the
 Demucs models. For RoFormer, download them first and name their directory:
 
 ```sh
-tools/analysis/download_roformer.sh /path/to/models bs4 sw6 vocals
-tools/analysis/install.sh DATA_DIR /path/to/models
+uv run --no-project tools/analysis/download_roformer.py /path/to/models bs4 sw6 vocals
+uv run --no-project tools/analysis/install.py DATA_DIR /path/to/models
 ```
 
 Song structure needs drums, bass and vocals, so there are no regions for `vocals` stems.
 
-To keep everything on another disk (environment, models, downloads, temporary files), install
-there and link the folder into the data directory:
+To keep everything on another disk (Python, environment, models, downloads, temporary files),
+install there and link the folder into the data directory:
 
 ```sh
-tools/analysis/install.sh /Volumes/DISK/veltrunox-analysis /path/to/models
+uv run --no-project tools/analysis/install.py /Volumes/DISK/veltrunox-analysis /path/to/models
 ln -s /Volumes/DISK/veltrunox-analysis/analysis DATA_DIR/analysis
+```
+
+On Windows the link is a junction:
+
+```powershell
+New-Item -ItemType Junction -Path "$env:LOCALAPPDATA\Veltrunox\analysis" -Target D:\veltrunox-analysis\analysis
 ```
 
 ## Resources
