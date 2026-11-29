@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - Fixed (Windows): while dragging in the mixer, what was shown fell behind the pointer and the audio. The application draws with Skia instead of Impeller (ADR-017).
 - Windows: the desktop application has a Windows target (x64; ADR-017) with its data in `%LOCALAPPDATA%\Veltrunox` and one instance per user. Fixed on the way: streaming from the unpacked cache did not compile on Windows. A CI job builds and tests on Windows.
 - Analysis on Windows: the server starts the interpreter of the analysis environment without a console window, and the memory guard counts the whole process tree. `tools/analysis/install.sh` and `download_roformer.sh` are replaced on all systems by `install.py` and `download_roformer.py`, run with `uv run --no-project`; Python is now part of the installation. Run `install.py` again after updating. The interface says “this computer” instead of “this Mac”.
+- CI: SonarCloud analyses main and pull requests from this repository as part of the build, with test coverage for Rust and Dart.
+- CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.
 - Playback streams from the unpacked cache (ADR-016): the memory it needs no longer grows with the length of a recording or the number of stems. A recording missing from the cache is unpacked when selected; stems join once they are ready while the original plays. Clients show the progress, and why it failed (`audio_preparation` event).
 - Second step of ADR-016, no change in behaviour: the engine reads through a frame source and can wait for audio that is not there yet. The audio still comes from memory.
