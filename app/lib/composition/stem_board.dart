@@ -20,8 +20,8 @@ import '../features/waveform/waveform_gesture_layer.dart';
 import '../features/waveform/waveform_renderer.dart';
 import '../features/waveform/waveform_view_controller.dart';
 
-/// The stem lanes of a recording on one time axis with one playhead: solo and
-/// mute on the left of each waveform, on a narrow screen above it. Zoom and
+/// The stem lanes of a recording on one time axis with one playhead: volume,
+/// solo and mute on the left of each waveform, on a narrow screen above it. Zoom and
 /// visible range are the player's.
 class StemBoard extends ConsumerStatefulWidget {
   const StemBoard({
@@ -46,10 +46,10 @@ class StemBoard extends ConsumerStatefulWidget {
 }
 
 class _StemBoardState extends ConsumerState<StemBoard> {
-  static const _controlsWidth = 220.0;
+  static const _controlsWidth = 260.0;
 
-  /// The row of a lane's controls where they stand above its waveform.
-  static const _controlsRow = AppSize.touchTarget;
+  /// The room of a lane's controls where they stand above its waveform.
+  static const _controlsRow = StemControls.height;
 
   /// Where the playhead is while the user moves it; `null` shows the shared
   /// position.
@@ -200,10 +200,12 @@ class _StemBoardState extends ConsumerState<StemBoard> {
       padding: const EdgeInsets.only(right: AppSpace.s2),
       child: StemControls(
         name: stem.name,
+        volumePercent: channel.volumePercent,
         muted: channel.muted,
         solo: channel.solo,
         audible: channel.audible,
         enabled: widget.connected && widget.state.stemsEnabled,
+        onVolume: (percent) => _player.setStemVolume(index, percent),
         onMuted: (muted) => _player.setStemMuted(index, muted),
         onSolo: (solo) => _player.setStemSolo(index, solo),
       ),

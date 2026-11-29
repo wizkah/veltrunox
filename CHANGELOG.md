@@ -5,7 +5,7 @@
 - Design specification: one transport bar on Player, Stems and Library, stem faders in the player (“Playback” / “Mix”), the mixer page becomes “Stems”.
 - A transport bar on Player, Mixer and Library: loaded recording with the key and tempo that sound, transport, a scrubbable overview of the whole recording, “Original” / “Mix” and volume; the space bar plays on all three. It replaces the player’s header, transport row, volume panel and the “Stems” switch of the mixer.
 - The player switches below the waveform between “Playback” (tempo, pitch) and “Mix” (one upright fader with solo and mute per stem); a side that differs from the original is marked.
-- The mixer page is now “Stems”: lanes with solo and mute only (on a phone above each waveform), no volume sliders and no tempo or pitch panels. The German interface calls stems “Spuren” instead of “Segmente”.
+- The mixer page is now “Stems”: lanes with volume, solo and mute (on a phone above each waveform) and no tempo or pitch panels. The German interface calls stems “Spuren” instead of “Segmente”.
 - Library: the details offer “Open in stems”; “Play” starts a recording and stays in the library.
 - Without a loaded recording only the library can be chosen. The transport bar’s volume is a button that opens an upright slider at the right edge (phones keep the sheet). The hint that the original plays is gone.
 - A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.

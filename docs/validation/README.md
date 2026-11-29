@@ -401,3 +401,12 @@ Environment: as above.
 - By hand: without a loaded recording Player and Stems cannot be chosen; the volume panel at the right edge opens, follows a drag and closes with Escape.
 
 Limits: tablet and phone widths were not looked at again; no touch device.
+
+## Stem volume on the stems page (2026-11-29)
+
+Environment: as above, with the test package of four stems.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: sliders in the lanes at 1400 × 850 and phone width; a click changed the volume of one stem.
+
+Limits: nothing was heard; no touch device.

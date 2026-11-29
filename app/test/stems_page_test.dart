@@ -121,7 +121,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('on a phone solo and mute stand above their waveform and take '
+  testWidgets('on a phone the controls stand above their waveform and take '
       'taps', (tester) async {
     final player = await show(tester, enabled: true, width: 390);
     final controls = tester.getRect(find.byType(StemControls).first);
@@ -133,10 +133,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the lanes have no volume of their own', (tester) async {
-    await show(tester, enabled: true);
-    expect(find.byType(Slider), findsNothing);
-    await tester.pumpWidget(const SizedBox());
+  testWidgets('each lane sets the volume of its stem', (tester) async {
+    for (final width in [1200.0, 390.0]) {
+      final player = await show(tester, enabled: true, width: width);
+      expect(find.byType(Slider), findsNWidgets(2));
+      await tester.drag(find.byType(Slider).last, const Offset(-60, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(player.calls.last, startsWith('stemVolume 1 '));
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('splitting is offered until there are stems, no deleting', (
