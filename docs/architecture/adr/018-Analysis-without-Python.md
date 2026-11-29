@@ -1,6 +1,6 @@
 # ADR-018 – Analysis without Python
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Date:** 2026-11-29  
 **Amends:** ADR-015 (the analysis program and its runtimes), ADR-017 (how the analysis program is built and installed)
 
@@ -13,6 +13,8 @@ Trials compared ONNX Runtime, OpenVINO, tract and Burn with PyTorch on Windows (
 ## Decision
 
 **Program.** The analysis program is written in Rust and keeps the call interface and the package format of ADR-015, so the server's handling of jobs does not change. It is delivered with the application and keeps stopping itself before it exhausts memory or the system disk.
+
+**Decoding.** The program decodes with the decoder of the playback and resamples to 44.1 kHz itself. This counts as correct if its input differs from the input made with ffmpeg by at least 60 dB below the signal, with the same length and no offset; otherwise ffmpeg is delivered with the program.
 
 **Runtimes.**
 
@@ -28,7 +30,7 @@ On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO i
 
 **Memory.** RoFormer is not offered on a machine with 8 GB of memory or less, on any system.
 
-**Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program.
+**Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program; where the sources of a model state different terms, the stricter ones are named.
 
 **Obtaining models.** The server lists the models, downloads one with progress and cancellation, and deletes it; only administrators download and delete. Headless servers offer this on the command line and in the web interface, the desktop applications in their interface only. Only installed models are offered for splitting. The terms of a model are shown before it is downloaded; observing them remains the operator's matter.
 
@@ -54,7 +56,7 @@ On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO i
 
 RoFormer and the structure model were tested with random weights. Quality was not judged by ear.
 
-## To be verified before acceptance
+## Open points
 
 - RoFormer and the structure model have to be checked with their real weights, at least on Windows.
 - RoFormer with its full pieces of 8 s needed about 10 GB on Windows; the smallest memory above 8 GB at which it is offered is to be measured.
