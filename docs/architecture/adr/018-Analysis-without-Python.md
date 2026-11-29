@@ -30,6 +30,8 @@ On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO i
 
 **Memory.** RoFormer is not offered on a machine with 8 GB of memory or less, on any system.
 
+**No fallback.** A Mac on which CoreML cannot be used does not separate; the program says so clearly instead of using a less accurate runtime.
+
 **Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program; where the sources of a model state different terms, the stricter ones are named.
 
 **Obtaining models.** The server lists the models, downloads one with progress and cancellation, and deletes it; only administrators download and delete. Headless servers offer this on the command line and in the web interface, the desktop applications in their interface only. Only installed models are offered for splitting. The terms of a model are shown before it is downloaded; observing them remains the operator's matter.
@@ -60,7 +62,6 @@ RoFormer and the structure model were tested with random weights. Quality was no
 
 - RoFormer and the structure model have to be checked with their real weights, at least on Windows.
 - RoFormer with its full pieces of 8 s needed about 10 GB on Windows; the smallest memory above 8 GB at which it is offered is to be measured.
-- A Mac on which CoreML cannot be used has no way chosen to run Demucs within 8 GB; ONNX Runtime on the CPU does not fit.
 - Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested.
 
 ## Alternatives considered
