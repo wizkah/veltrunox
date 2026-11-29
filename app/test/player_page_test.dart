@@ -7,6 +7,7 @@ import 'package:veltrunox_app/features/connection/connection_controller.dart';
 import 'package:veltrunox_app/features/connection/connection_source.dart';
 import 'package:veltrunox_app/features/connection/connection_status.dart';
 import 'package:veltrunox_app/features/library/library_controller.dart';
+import 'package:veltrunox_app/features/library/library_screen.dart';
 import 'package:veltrunox_app/features/library/recording_source.dart';
 import 'package:veltrunox_app/features/library/recording_summary.dart';
 import 'package:veltrunox_app/features/markers/marker.dart';
@@ -105,7 +106,9 @@ Future<_App> _pump(WidgetTester tester, {double width = 1400}) async {
 }
 
 void main() {
-  testWidgets('without a recording the player says what to do', (tester) async {
+  testWidgets('without a recording the library shows instead of the player', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -130,16 +133,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Wiedergabe wird geladen …'), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsOneWidget);
 
     player.states.add(_state(recording: null));
     await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
     expect(find.text('Keine Aufnahme gewählt'), findsOneWidget);
-
-    await tester.tap(find.text('Aufnahme wählen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Aufnahmen'), findsWidgets);
-    expect(container.read(shellDestinationProvider), ShellDestination.library);
   });
 
   testWidgets('shows the recording and its markers beside the controls', (

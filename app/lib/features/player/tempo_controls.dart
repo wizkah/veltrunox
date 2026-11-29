@@ -4,7 +4,7 @@ import 'labeled_slider.dart';
 import 'player_texts.dart';
 import 'reset_button.dart';
 import 'target_tempo_field.dart';
-import 'throttled_value.dart';
+import '../../shared_ui/throttled_value.dart';
 
 /// Identifies the speed slider.
 const speedSliderKey = ValueKey('speed-slider');

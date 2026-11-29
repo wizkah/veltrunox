@@ -7,11 +7,13 @@ class BottomNavigation extends StatelessWidget {
   const BottomNavigation({
     required this.selected,
     required this.onSelect,
+    this.recordingLoaded = true,
     super.key,
   });
 
   final ShellDestination selected;
   final ValueChanged<ShellDestination> onSelect;
+  final bool recordingLoaded;
 
   @override
   Widget build(BuildContext context) => NavigationBar(
@@ -23,6 +25,7 @@ class BottomNavigation extends StatelessWidget {
           icon: Icon(destination.icon),
           selectedIcon: Icon(destination.selectedIcon),
           label: destination.label,
+          enabled: !destination.needsRecording || recordingLoaded,
         ),
     ],
   );

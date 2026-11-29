@@ -20,10 +20,11 @@ import '../features/waveform/waveform_gesture_layer.dart';
 import '../features/waveform/waveform_renderer.dart';
 import '../features/waveform/waveform_view_controller.dart';
 
-/// The stem lanes of a recording on one time axis with one playhead: controls
-/// on the left of each waveform. Zoom and visible range are the player's.
-class MixerBoard extends ConsumerStatefulWidget {
-  const MixerBoard({
+/// The stem lanes of a recording on one time axis with one playhead: volume,
+/// solo and mute on the left of each waveform, on a narrow screen above it. Zoom and
+/// visible range are the player's.
+class StemBoard extends ConsumerStatefulWidget {
+  const StemBoard({
     required this.recordingId,
     required this.durationMs,
     required this.stems,
@@ -41,12 +42,14 @@ class MixerBoard extends ConsumerStatefulWidget {
   static const laneHeight = 72.0;
 
   @override
-  ConsumerState<MixerBoard> createState() => _MixerBoardState();
+  ConsumerState<StemBoard> createState() => _StemBoardState();
 }
 
-class _MixerBoardState extends ConsumerState<MixerBoard> {
-  static const _controlsWide = 260.0;
-  static const _controlsNarrow = 168.0;
+class _StemBoardState extends ConsumerState<StemBoard> {
+  static const _controlsWidth = 260.0;
+
+  /// The room of a lane's controls where they stand above its waveform.
+  static const _controlsRow = StemControls.height;
 
   /// Where the playhead is while the user moves it; `null` shows the shared
   /// position.
@@ -88,9 +91,9 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final controlsWidth = bounds.maxWidth < AppBreakpoint.tabletMin
-          ? _controlsNarrow
-          : _controlsWide;
+      final above = bounds.maxWidth < AppBreakpoint.tabletMin;
+      final controlsWidth = above ? 0.0 : _controlsWidth;
+      final laneHeight = StemBoard.laneHeight + (above ? _controlsRow : 0);
       final width = math.max(1.0, bounds.maxWidth - controlsWidth);
       final recordingId = widget.recordingId;
       final view = ref.watch(waveformViewProvider(recordingId));
@@ -109,21 +112,25 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
       );
       final shownMs = _scrubMs ?? position.toDouble();
       const top = WaveformGeometry.timeRowHeight + WaveformGeometry.rulerHeight;
-      final lanesHeight = widget.stems.length * MixerBoard.laneHeight;
+      final lanesHeight = widget.stems.length * laneHeight;
 
       final board = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: controlsWidth,
-            child: Column(
-              children: [
-                const SizedBox(height: top),
-                for (final (index, stem) in widget.stems.indexed)
-                  _controls(index, stem),
-              ],
+          if (!above)
+            SizedBox(
+              width: controlsWidth,
+              child: Column(
+                children: [
+                  const SizedBox(height: top),
+                  for (final (index, stem) in widget.stems.indexed)
+                    SizedBox(
+                      height: StemBoard.laneHeight,
+                      child: _controls(index, stem),
+                    ),
+                ],
+              ),
             ),
-          ),
           SizedBox(
             width: width,
             height: top + lanesHeight,
@@ -142,8 +149,10 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
                         onScrub: _scrubTo,
                         onScrubEnd: _scrubEnd,
                       ),
-                      for (final (index, stem) in widget.stems.indexed)
+                      for (final (index, stem) in widget.stems.indexed) ...[
+                        if (above) const SizedBox(height: _controlsRow),
                         _lane(index, stem, viewport, shownMs, controller),
+                      ],
                     ],
                   ),
                   Playhead(
@@ -160,6 +169,16 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
                     onDragEnd: _scrubEnd,
                   ),
                   PlayheadTime(shownMs: shownMs, viewport: viewport),
+                  // Above the playhead, so it never takes a tap on a button.
+                  if (above)
+                    for (final (index, stem) in widget.stems.indexed)
+                      Positioned(
+                        top: top + index * laneHeight,
+                        left: 0,
+                        right: 0,
+                        height: _controlsRow,
+                        child: _controls(index, stem),
+                      ),
                 ],
               ),
             ),
@@ -177,21 +196,18 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
     final channel = index < widget.state.stemChannels.length
         ? widget.state.stemChannels[index]
         : const StemChannel();
-    return SizedBox(
-      height: MixerBoard.laneHeight,
-      child: Padding(
-        padding: const EdgeInsets.only(right: AppSpace.s2),
-        child: StemControls(
-          name: stem.name,
-          volumePercent: channel.volumePercent,
-          muted: channel.muted,
-          solo: channel.solo,
-          audible: channel.audible,
-          enabled: widget.connected && widget.state.stemsEnabled,
-          onVolume: (percent) => _player.setStemVolume(index, percent),
-          onMuted: (muted) => _player.setStemMuted(index, muted),
-          onSolo: (solo) => _player.setStemSolo(index, solo),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpace.s2),
+      child: StemControls(
+        name: stem.name,
+        volumePercent: channel.volumePercent,
+        muted: channel.muted,
+        solo: channel.solo,
+        audible: channel.audible,
+        enabled: widget.connected && widget.state.stemsEnabled,
+        onVolume: (percent) => _player.setStemVolume(index, percent),
+        onMuted: (muted) => _player.setStemMuted(index, muted),
+        onSolo: (solo) => _player.setStemSolo(index, solo),
       ),
     );
   }
@@ -233,7 +249,7 @@ class _MixerBoardState extends ConsumerState<MixerBoard> {
           child: WaveformRenderer(
             data: loaded?.data,
             viewport: viewport,
-            height: MixerBoard.laneHeight - AppSpace.s1,
+            height: StemBoard.laneHeight - AppSpace.s1,
             playedMs: shownMs,
             missingText: MixerTexts.loading,
           ),
