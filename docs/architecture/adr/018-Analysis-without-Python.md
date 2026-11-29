@@ -16,13 +16,13 @@ Trials compared ONNX Runtime, OpenVINO, tract and Burn with PyTorch on Windows (
 
 **Runtimes.**
 
-| Network | macOS (Apple Silicon) | Windows |
+| Network | macOS (Apple Silicon) | Windows and Linux (x64) |
 |---|---|---|
 | Demucs | ONNX Runtime, CoreML on the Neural Engine | OpenVINO on the CPU; ONNX Runtime with CUDA as an option for NVIDIA cards |
 | RoFormer | ONNX Runtime, CPU | ONNX Runtime, CPU |
 | Structure model | ONNX Runtime, CPU | ONNX Runtime, CPU |
 
-The choice for Linux is not made here.
+On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO it was about as accurate as Intel's file or clearly more accurate. The choice for Linux on ARM64 is not made here.
 
 **Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program.
 
@@ -54,7 +54,7 @@ RoFormer and the structure model were tested with random weights. Quality was no
 - RoFormer with its full pieces of 8 s does not fit into 8 GB on the Mac (about 10 GB on Windows). Shorter pieces, a minimum of memory or not offering RoFormer there is to be decided.
 - A Mac on which CoreML cannot be used has no way chosen to run Demucs within 8 GB; ONNX Runtime on the CPU does not fit.
 - CoreML restricted to the CPU was correct in all runs (75 to 120 dB, 59 to 88 s, 1.3 to 2.5 GB) and needed less memory than the Neural Engine. It is a candidate to replace the Neural Engine in the table above.
-- Linux has no runtimes chosen. The trial on x64 under WSL2 supports the same runtimes as on Windows; ARM64 and Linux without a virtual machine are untested.
+- Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested, and ARM64 has no runtimes chosen.
 
 ## Alternatives considered
 
@@ -67,7 +67,7 @@ RoFormer and the structure model were tested with random weights. Quality was no
 
 ## Consequences
 
-- Windows needs two runtimes in the program and in its delivery.
+- Windows and Linux need two runtimes in the program and in its delivery.
 - Results of the systems agree closely but are not identical bit by bit.
 - The spectral transforms, the spectrogram of the structure model and its beat tracking have to be written in Rust.
 - CUDA needs about 1.3 GB of further libraries and serves NVIDIA cards only.
