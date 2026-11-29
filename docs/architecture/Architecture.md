@@ -4,13 +4,13 @@
 **Version:** 0.1  
 **Date:** 2026-11-21  
 **Server:** Rust  
-**Client:** Rust client core and Flutter user interface; browser (WebAssembly) and macOS application
+**Client:** Rust client core and Flutter user interface; browser (WebAssembly), macOS and Windows application
 
 ## 1. Core decisions
 
 - A server holds recordings, bookmarks (labels and regions), users and the shared playback state. Clients connect to it over HTTP and a real-time channel. No cloud service.
 - The server plays the audio (for example on the rehearsal-room speakers). Clients output no audio (in the desktop application, the server inside it does); they control and display the shared playback state in real time. The server is the single authority for that state and decides concurrent changes.
-- The macOS application is the Flutter interface and the server in one program and works without a network (ADR-014). Its interface reaches the built-in server like any client, over a loopback port; a separate endpoint for the network can be switched on and off.
+- The desktop application (macOS and Windows) is the Flutter interface and the server in one program and works without a network (ADR-014, ADR-017). Its interface reaches the built-in server like any client, over a loopback port; a separate endpoint for the network can be switched on and off.
 - LLMs read and edit bookmarks through a Model Context Protocol program that uses the server's HTTP API with an API token (ADR-013).
 - Rust implements the server and the client core (application logic, protocol, state). Flutter implements only the user interface (ADR-001).
 - Clean Architecture determines the direction of dependencies. IOSP separates domain decisions and operations from their coordination. IODA structures the code where it clarifies the flow of data (see Clean-Code).

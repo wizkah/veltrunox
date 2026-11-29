@@ -18,15 +18,19 @@ Trials compared ONNX Runtime, OpenVINO, tract and Burn with PyTorch on Windows (
 
 | Network | macOS (Apple Silicon) | Windows and Linux (x64) |
 |---|---|---|
-| Demucs | ONNX Runtime, CoreML on the Neural Engine | OpenVINO on the CPU; ONNX Runtime with CUDA as an option for NVIDIA cards |
+| Demucs | ONNX Runtime, CoreML restricted to the CPU | OpenVINO on the CPU; ONNX Runtime with CUDA as an option for NVIDIA cards |
 | RoFormer | ONNX Runtime, CPU | ONNX Runtime, CPU |
 | Structure model | ONNX Runtime, CPU | ONNX Runtime, CPU |
 
-On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO it was about as accurate as Intel's file or clearly more accurate. OpenVINO reads the shipped graph with the assembled weights directly, so nothing is converted on the user's machine. The choice for Linux on ARM64 is not made here.
+On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO it was about as accurate as Intel's file or clearly more accurate. OpenVINO reads the shipped graph with the assembled weights directly, so nothing is converted on the user's machine. On Linux on ARM64 (Raspberry Pi) there is no analysis.
+
+**Delivery of the runtimes.** The runtime libraries come from their official releases and are delivered with the application or installed by its installation script. CUDA and NVIDIA's libraries are an optional download.
+
+**Memory.** RoFormer is not offered on a machine with 8 GB of memory or less, on any system.
 
 **Models.** The project converts the models to ONNX itself, once, from the original weights; the conversion may use Python. The project hosts no weights. It ships the network graph without weights, and the program downloads the weights from their original source, checks their checksum and puts both together. Sources, sizes, checksums and terms are fixed in a catalogue in the program.
 
-**Obtaining models.** The server lists the models, downloads one with progress and cancellation, and deletes it. Headless servers offer this on the command line and in the web interface, the desktop applications in their interface only. Only installed models are offered for splitting. The terms of a model are shown before it is downloaded; observing them remains the operator's matter.
+**Obtaining models.** The server lists the models, downloads one with progress and cancellation, and deletes it; only administrators download and delete. Headless servers offer this on the command line and in the web interface, the desktop applications in their interface only. Only installed models are offered for splitting. The terms of a model are shown before it is downloaded; observing them remains the operator's matter.
 
 **Transition.** The program replaces the Python program step by step: Demucs first, then RoFormer, then the structure analysis. Until a part is replaced, it runs with an existing Python installation, and the server chooses the program per job.
 
@@ -36,7 +40,8 @@ On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO i
 
 | Case | Result |
 |---|---|
-| Demucs, macOS, CoreML Neural Engine | correct (75 to 120 dB), 63 to 85 s |
+| Demucs, macOS, CoreML restricted to the CPU | correct (75 to 120 dB), 59 to 88 s, 1.3 to 2.5 GB |
+| Demucs, macOS, CoreML Neural Engine | correct (75 to 120 dB), 63 to 94 s, 2.7 to 3.1 GB |
 | Demucs, macOS, OpenVINO (network rewritten) | about 50 s, but mostly only 28 to 53 dB |
 | Demucs, macOS, ONNX Runtime on the CPU | stopped for lack of memory |
 | Demucs, Windows, OpenVINO | correct (59 to 103 dB), 22 to 26 s; the project's own export as accurate as ONNX Runtime and about as fast as Intel's file |
@@ -51,10 +56,10 @@ RoFormer and the structure model were tested with random weights. Quality was no
 
 ## To be verified before acceptance
 
-- RoFormer with its full pieces of 8 s does not fit into 8 GB on the Mac (about 10 GB on Windows). Shorter pieces, a minimum of memory or not offering RoFormer there is to be decided.
+- RoFormer and the structure model have to be checked with their real weights, at least on Windows.
+- RoFormer with its full pieces of 8 s needed about 10 GB on Windows; the smallest memory above 8 GB at which it is offered is to be measured.
 - A Mac on which CoreML cannot be used has no way chosen to run Demucs within 8 GB; ONNX Runtime on the CPU does not fit.
-- CoreML restricted to the CPU was correct in all runs (75 to 120 dB, 59 to 88 s, 1.3 to 2.5 GB) and needed less memory than the Neural Engine. It is a candidate to replace the Neural Engine in the table above.
-- Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested, and ARM64 has no runtimes chosen.
+- Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested.
 
 ## Alternatives considered
 
