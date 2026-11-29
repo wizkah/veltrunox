@@ -25,7 +25,6 @@ class PlayerScreen extends ConsumerWidget {
     this.waveform,
     this.mix,
     this.mixChanged = false,
-    this.mixNote,
     super.key,
   });
 
@@ -45,7 +44,6 @@ class PlayerScreen extends ConsumerWidget {
   /// The stem mix, passed in so the player knows no stems.
   final Widget? mix;
   final bool mixChanged;
-  final String? mixNote;
 
   /// From this width the markers stand beside the controls.
   static const _markersBesideMin = AppBreakpoint.desktopMin;
@@ -86,7 +84,6 @@ class PlayerScreen extends ConsumerWidget {
           above: _stage(showMarkerOpener: !beside),
           mix: mix,
           mixChanged: mixChanged,
-          mixNote: mixNote,
         );
         final fits =
             beside &&

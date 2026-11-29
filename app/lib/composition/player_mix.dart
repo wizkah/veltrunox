@@ -13,7 +13,6 @@ import '../features/mixer/mixer_source.dart';
 import '../features/mixer/mixer_texts.dart';
 import '../features/mixer/stem_models.dart';
 import '../features/player/player_controller.dart';
-import '../features/player/player_panels.dart';
 import '../features/player/player_state.dart';
 import '../shared_ui/panel_surface.dart';
 import '../shared_ui/state_notice.dart';
@@ -34,16 +33,6 @@ final mixChangedProvider = Provider<bool>((ref) {
   return (channels ?? const <StemChannel>[])
       .take(stems)
       .any((c) => c.volumePercent != 100 || c.muted || c.solo);
-});
-
-/// What the player says beside the switch: that the original plays while the
-/// mix is shown.
-final mixNoteProvider = Provider<String?>((ref) {
-  final enabled = ref.watch(playerStateProvider).value?.stemsEnabled ?? false;
-  final shown = ref.watch(playerPanelProvider) == PlayerPanel.mix;
-  return shown && !enabled && ref.watch(loadedStemsProvider) != null
-      ? MixerTexts.originalPlays
-      : null;
 });
 
 /// The player's mix: one strip per stem of the selected set, wired to the

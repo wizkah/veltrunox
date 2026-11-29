@@ -18,6 +18,7 @@ import '../features/player/transport_bar.dart';
 import '../features/player/transport_clock.dart';
 import '../features/player/transport_controls.dart';
 import '../features/player/transport_more_button.dart';
+import '../features/player/volume_button.dart';
 import '../features/player/volume_control.dart';
 import '../shared_ui/offline_veil.dart';
 import 'loaded_recording.dart';
@@ -81,9 +82,10 @@ class TransportDock extends ConsumerWidget {
                   enabled: usable,
                   sheet: (_) => const _MoreControls(),
                 )
-              : VolumeControl(
+              : VolumeButton(
                   percent: state?.volumePercent ?? 0,
-                  onChanged: usable ? player.setVolume : null,
+                  enabled: usable,
+                  panel: (_) => const _VolumePanel(),
                 ),
         ),
       ),
@@ -91,12 +93,7 @@ class TransportDock extends ConsumerWidget {
   }
 
   Widget _recording(WidgetRef ref, PlayerState? state) {
-    final shell = ref.read(shellDestinationProvider.notifier);
-    if (state == null || state.recordingId == null) {
-      return _NoRecording(
-        onChoose: () => shell.select(ShellDestination.library),
-      );
-    }
+    if (state == null || state.recordingId == null) return const _NoRecording();
     final recording = ref.watch(loadedRecordingProvider);
     return NowPlayingLabel(
       title: recording?.title ?? '',
@@ -104,7 +101,9 @@ class TransportDock extends ConsumerWidget {
       lengthMs: recording?.lengthMs,
       speed: state.speed,
       keyShiftSemitones: state.keyShiftSemitones,
-      onOpen: () => shell.select(ShellDestination.player),
+      onOpen: () => ref
+          .read(shellDestinationProvider.notifier)
+          .select(ShellDestination.player),
     );
   }
 
@@ -137,29 +136,14 @@ class TransportDock extends ConsumerWidget {
 }
 
 class _NoRecording extends StatelessWidget {
-  const _NoRecording({required this.onChoose});
-
-  final VoidCallback onChoose;
+  const _NoRecording();
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        PlayerTexts.nothingSelected,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      TextButton(
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-        ),
-        onPressed: onChoose,
-        child: Text(PlayerTexts.toLibrary),
-      ),
-    ],
+  Widget build(BuildContext context) => Text(
+    PlayerTexts.nothingSelected,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.bodySmall,
   );
 }
 
@@ -209,6 +193,25 @@ class _MoreControls extends ConsumerWidget {
           onChanged: player.setVolume,
         ),
       ],
+    );
+  }
+}
+
+/// The upright volume in its panel; unusable once the connection is lost.
+class _VolumePanel extends ConsumerWidget {
+  const _VolumePanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playerStateProvider).value;
+    final connected =
+        ref.watch(connectionStatusProvider).value == ConnectionStatus.connected;
+    return VolumeControl(
+      percent: state?.volumePercent ?? 0,
+      vertical: true,
+      onChanged: connected
+          ? ref.read(playerControllerProvider).setVolume
+          : null,
     );
   }
 }

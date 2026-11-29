@@ -13,12 +13,14 @@ class TopNavigation extends StatelessWidget implements PreferredSizeWidget {
     required this.selected,
     required this.onSelect,
     required this.status,
+    this.recordingLoaded = true,
     super.key,
   });
 
   final ShellDestination selected;
   final ValueChanged<ShellDestination> onSelect;
   final Widget status;
+  final bool recordingLoaded;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -35,7 +37,9 @@ class TopNavigation extends StatelessWidget implements PreferredSizeWidget {
             child: _Tab(
               destination: destination,
               selected: destination == selected,
-              onTap: () => onSelect(destination),
+              onTap: destination.needsRecording && !recordingLoaded
+                  ? null
+                  : () => onSelect(destination),
             ),
           ),
       ],
@@ -53,7 +57,7 @@ class _Tab extends StatelessWidget {
 
   final ShellDestination destination;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
@@ -64,6 +68,9 @@ class _Tab extends StatelessWidget {
     style:
         TextButton.styleFrom(
           foregroundColor: selected ? AppColors.action : AppColors.textPrimary,
+          disabledForegroundColor: AppColors.textSecondary.withValues(
+            alpha: 0.4,
+          ),
           backgroundColor: selected
               ? AppColors.action.withValues(alpha: 0.12)
               : null,

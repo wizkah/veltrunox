@@ -23,7 +23,6 @@ class PlayerControls extends ConsumerWidget {
     this.above,
     this.mix,
     this.mixChanged = false,
-    this.mixNote,
     super.key,
   });
 
@@ -40,9 +39,6 @@ class PlayerControls extends ConsumerWidget {
 
   /// Whether the mix differs from the original, for the mark on its side.
   final bool mixChanged;
-
-  /// Said beside the switch while the mix is shown.
-  final String? mixNote;
 
   /// From this width the panels stand beside each other.
   static const _wideMin = 900.0;
@@ -81,7 +77,6 @@ class PlayerControls extends ConsumerWidget {
         mix: stems,
         playbackChanged: playbackChanged(),
         mixChanged: mixChanged,
-        note: mixNote,
         fixedHeight: wide,
       );
     }

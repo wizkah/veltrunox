@@ -9,6 +9,7 @@ import 'package:veltrunox_app/features/connection/connection_source.dart';
 import 'package:veltrunox_app/features/connection/connection_status.dart';
 import 'package:veltrunox_app/features/library/analysis_info.dart';
 import 'package:veltrunox_app/features/library/library_controller.dart';
+import 'package:veltrunox_app/features/library/library_screen.dart';
 import 'package:veltrunox_app/features/library/recording_source.dart';
 import 'package:veltrunox_app/features/library/recording_summary.dart';
 import 'package:veltrunox_app/features/markers/marker_controller.dart';
@@ -169,19 +170,29 @@ void main() {
     expect(player.calls, ['play', 'pause', 'seek 0']);
   });
 
-  testWidgets('without a recording it says so and nothing plays', (
-    tester,
-  ) async {
+  testWidgets('without a recording there is only the library', (tester) async {
     final player = await _pump(tester, state: _state(recording: null));
     expect(_inBar(find.text('Keine Aufnahme gewählt')), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.text('Zur Bibliothek'), findsNothing);
     await tester.tap(_inBar(find.byTooltip('Abspielen')), warnIfMissed: false);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(player.calls, isEmpty);
 
-    await tester.tap(find.text('Zur Bibliothek'));
+    for (final place in ['Player', 'Spuren']) {
+      await tester.tap(find.text(place), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsOneWidget, reason: place);
+    }
+
+    // Once the server has loaded one, the chosen place shows.
+    player.states.add(_state());
     await tester.pumpAndSettle();
-    expect(find.text('Aufnahmen'), findsWidgets);
-    expect(_bar, findsOneWidget);
+    expect(find.byType(LibraryScreen), findsNothing);
+
+    player.states.add(_state(recording: null));
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
   });
 
   testWidgets('nothing the user does reaches a lost server (D-22)', (
@@ -237,14 +248,25 @@ void main() {
     expect(find.byTooltip('Noch nicht getrennt'), findsOneWidget);
   });
 
-  testWidgets('the volume shows the shared value and sends changes', (
-    tester,
-  ) async {
+  testWidgets('the volume opens upright at the right edge', (tester) async {
     final player = await _pump(tester);
-    expect(_inBar(find.text('40 %')), findsOneWidget);
-    await tester.drag(find.byKey(volumeSliderKey), const Offset(40, 0));
+    expect(find.byKey(volumeSliderKey), findsNothing);
+
+    await tester.tap(find.byTooltip('Lautstärke: 40 %'));
+    await tester.pumpAndSettle();
+    final slider = tester.getRect(find.byKey(volumeSliderKey));
+    expect(slider.right, greaterThan(1400 - 112));
+    expect(find.text('40 %'), findsOneWidget);
+
+    player.states.add(_state());
+    await tester.drag(find.byKey(volumeSliderKey), const Offset(0, 60));
     await tester.pump(const Duration(milliseconds: 100));
     expect(player.calls.last, startsWith('volume '));
+    expect(int.parse(player.calls.last.split(' ').last), lessThan(40));
+
+    await tester.tapAt(const Offset(100, 500));
+    await tester.pumpAndSettle();
+    expect(find.byKey(volumeSliderKey), findsNothing);
   });
 
   group('overview', () {

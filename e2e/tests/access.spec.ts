@@ -28,8 +28,7 @@ async function adminToken(page: Page): Promise<string> {
 }
 
 async function openAccountMenu(page: Page) {
-  // The semantics layer of the volume slider covers the page, so no real mouse click.
-  await page.getByRole('button', { name: 'Konto' }).dispatchEvent('click');
+  await page.getByRole('button', { name: 'Konto' }).click();
   // The menu is open once its sign-out entry shows; only then can a missing entry mean anything.
   await expect(page.getByRole('menuitem', { name: 'Abmelden' })).toBeVisible();
 }
@@ -95,7 +94,7 @@ test('the admin manages recordings and users', async ({ page }) => {
 test('signing out returns to the sign-in', async ({ page }) => {
   await openSignedIn(page);
   await openAccountMenu(page);
-  await page.getByRole('menuitem', { name: 'Abmelden' }).dispatchEvent('click');
+  await page.getByRole('menuitem', { name: 'Abmelden' }).click();
   await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aufnahmen hochladen' })).toHaveCount(0);
 });

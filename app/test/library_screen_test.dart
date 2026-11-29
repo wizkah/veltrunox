@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/app.dart';
 import 'package:veltrunox_app/composition/stems_page.dart';
 import 'package:veltrunox_app/features/library/library_screen.dart';
+import 'package:veltrunox_app/features/player/player_state.dart';
 import 'package:veltrunox_app/features/connection/connection_controller.dart';
 import 'package:veltrunox_app/features/connection/connection_source.dart';
 import 'package:veltrunox_app/features/connection/connection_status.dart';
@@ -140,6 +141,18 @@ void main() {
     await tester.pump();
 
     expect(player.calls, ['select 4']);
+    // The page shows once the server has loaded the recording.
+    player.states.add(
+      const PlayerState(
+        recordingId: 4,
+        running: false,
+        speed: 1,
+        tuningHz: 440,
+        keyShiftSemitones: 0,
+        volumePercent: 50,
+      ),
+    );
+    await _pumpFrames(tester);
     expect(find.byType(StemsPage), findsOneWidget);
   });
 

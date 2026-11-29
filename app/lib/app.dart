@@ -42,7 +42,23 @@ class HomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final destination = ref.watch(shellDestinationProvider);
+    final chosen = ref.watch(shellDestinationProvider);
+    final loaded = ref.watch(
+      playerStateProvider.select((state) => state.value?.recordingId != null),
+    );
+    // Without a loaded recording there is only the library. What was chosen is
+    // kept, so opening a recording leads there once the server has loaded it.
+    final destination = loaded ? chosen : ShellDestination.library;
+    ref.listen(
+      playerStateProvider.select((state) => state.value?.recordingId),
+      (previous, next) {
+        if (previous != null && next == null) {
+          ref
+              .read(shellDestinationProvider.notifier)
+              .select(ShellDestination.library);
+        }
+      },
+    );
     ref.listen(playerRejectionProvider, (_, rejection) {
       if (rejection.value?.isSignInRequired ?? false) {
         ref.read(accessControllerProvider.notifier).sessionExpired();
@@ -54,6 +70,7 @@ class HomePage extends ConsumerWidget {
         onSelect: ref.read(shellDestinationProvider.notifier).select,
         status: const ShellStatus(),
         transport: const TransportDock(),
+        recordingLoaded: loaded,
         body: Column(
           children: [
             const ConnectionBanner(),

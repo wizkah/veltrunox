@@ -190,7 +190,7 @@ void main() {
   ) async {
     final (player, _) = await _pump(tester, state: _state(mix: false));
 
-    expect(find.textContaining('Originalaufnahme'), findsOneWidget);
+    expect(find.textContaining('Originalaufnahme'), findsNothing);
     await tester.tap(find.text('S').first);
     expect(player.calls, isEmpty);
   });

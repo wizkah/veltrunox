@@ -17,6 +17,7 @@ class AppShell extends StatelessWidget {
     required this.status,
     required this.body,
     this.transport,
+    this.recordingLoaded = true,
     super.key,
   });
 
@@ -30,6 +31,9 @@ class AppShell extends StatelessWidget {
   /// The playback bar of every page: above the body, on a phone above the
   /// bottom navigation.
   final Widget? transport;
+
+  /// Without one, the places that show it cannot be chosen.
+  final bool recordingLoaded;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -49,7 +53,11 @@ class AppShell extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ?transport,
-        BottomNavigation(selected: destination, onSelect: onSelect),
+        BottomNavigation(
+          selected: destination,
+          onSelect: onSelect,
+          recordingLoaded: recordingLoaded,
+        ),
       ],
     ),
   );
@@ -61,7 +69,11 @@ class AppShell extends StatelessWidget {
     ),
     body: Row(
       children: [
-        SideNavigation(selected: destination, onSelect: onSelect),
+        SideNavigation(
+          selected: destination,
+          onSelect: onSelect,
+          recordingLoaded: recordingLoaded,
+        ),
         Expanded(child: _belowTransport()),
       ],
     ),
@@ -72,6 +84,7 @@ class AppShell extends StatelessWidget {
       selected: destination,
       onSelect: onSelect,
       status: status,
+      recordingLoaded: recordingLoaded,
     ),
     body: _belowTransport(),
   );

@@ -11,6 +11,9 @@ enum ShellDestination {
 
   const ShellDestination(this.icon, this.selectedIcon);
 
+  /// Whether it shows the loaded recording and so needs one.
+  bool get needsRecording => this != library;
+
   /// The name in the current language.
   String get label => switch (this) {
     player => ShellTexts.player,

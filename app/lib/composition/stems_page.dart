@@ -172,7 +172,6 @@ class _StemsArea extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             bar,
-            if (hasStems && !state.stemsEnabled) Text(MixerTexts.originalPlays),
             if (preparing != null)
               Semantics(
                 liveRegion: true,

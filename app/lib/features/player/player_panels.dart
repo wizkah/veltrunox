@@ -29,7 +29,6 @@ class PlayerPanels extends ConsumerWidget {
     required this.mix,
     this.playbackChanged = false,
     this.mixChanged = false,
-    this.note,
     this.fixedHeight = false,
     super.key,
   });
@@ -38,9 +37,6 @@ class PlayerPanels extends ConsumerWidget {
   final Widget mix;
   final bool playbackChanged;
   final bool mixChanged;
-
-  /// A word beside the switch, for example that the original plays.
-  final String? note;
 
   /// Both panels get one height to fill (panels side by side); without it each
   /// is as high as its content and the space is that of the higher one.
@@ -57,38 +53,26 @@ class PlayerPanels extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            // Shrinks where a narrow screen has no room for it.
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: SegmentedButton<PlayerPanel>(
-                  showSelectedIcon: false,
-                  segments: [
-                    _segment(
-                      PlayerPanel.playback,
-                      PlayerTexts.panelPlayback,
-                      playbackChanged,
-                    ),
-                    _segment(PlayerPanel.mix, PlayerTexts.panelMix, mixChanged),
-                  ],
-                  selected: {chosen},
-                  onSelectionChanged: (selected) => ref
-                      .read(playerPanelProvider.notifier)
-                      .select(selected.first),
+        // Shrinks where a narrow screen has no room for it.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SegmentedButton<PlayerPanel>(
+              showSelectedIcon: false,
+              segments: [
+                _segment(
+                  PlayerPanel.playback,
+                  PlayerTexts.panelPlayback,
+                  playbackChanged,
                 ),
-              ),
+                _segment(PlayerPanel.mix, PlayerTexts.panelMix, mixChanged),
+              ],
+              selected: {chosen},
+              onSelectionChanged: (selected) =>
+                  ref.read(playerPanelProvider.notifier).select(selected.first),
             ),
-            const SizedBox(width: AppSpace.s3),
-            if (note != null)
-              Expanded(
-                child: Text(
-                  note!,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-          ],
+          ),
         ),
         const SizedBox(height: AppSpace.s2),
         _sized(

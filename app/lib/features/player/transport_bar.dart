@@ -51,7 +51,7 @@ class TransportBar extends StatelessWidget {
   final Widget clock;
   final Widget source;
 
-  /// The volume; in the compact form the button for what does not fit.
+  /// The volume button; in the compact form the button for what does not fit.
   final Widget extra;
 
   static const _titleWidth = 170.0;
@@ -59,7 +59,6 @@ class TransportBar extends StatelessWidget {
   /// From this window width the title gets more room.
   static const _roomyMin = 1360.0;
   static const _roomyTitleWidth = 230.0;
-  static const _volumeWidth = 180.0;
   static const _gap = SizedBox(width: AppSpace.s3);
   static const _smallGap = SizedBox(width: AppSpace.s2);
 
@@ -83,7 +82,7 @@ class TransportBar extends StatelessWidget {
           _gap,
           source,
           _gap,
-          SizedBox(width: _volumeWidth, child: extra),
+          extra,
         ],
       ),
       TransportBarForm.twoRows => Column(
@@ -105,7 +104,7 @@ class TransportBar extends StatelessWidget {
               _gap,
               clock,
               _gap,
-              SizedBox(width: _volumeWidth, child: extra),
+              extra,
             ],
           ),
         ],

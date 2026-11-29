@@ -7,10 +7,6 @@ abstract final class MixerTexts {
     'Spuren werden vorbereitet … $percent %',
     'Preparing stems … $percent %',
   );
-  static String get originalPlays => tr(
-    'Es spielt die Originalaufnahme.',
-    'The original recording is playing.',
-  );
   static String get none => tr(
     'Diese Aufnahme hat noch keine Spuren.',
     'This recording has no stems yet.',

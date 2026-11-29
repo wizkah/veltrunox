@@ -37,7 +37,9 @@ abstract final class PlayerTexts {
   static String get noStems => tr('Noch nicht getrennt', 'Not split yet');
   static String get stemsNotReady =>
       tr('Die Spuren sind noch nicht bereit', 'The stems are not ready yet');
-  static String get toLibrary => tr('Zur Bibliothek', 'To the library');
+  static String get close => tr('Schließen', 'Close');
+  static String volumeOf(int percent) =>
+      tr('Lautstärke: $percent %', 'Volume: $percent %');
   static String get moreControls =>
       tr('Weitere Bedienelemente', 'More controls');
   static String changedValue(String value) => tr(

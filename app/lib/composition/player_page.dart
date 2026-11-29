@@ -62,7 +62,6 @@ class PlayerPage extends ConsumerWidget {
       connected: connected,
       mix: recordingId == null ? null : PlayerMix(recordingId: recordingId),
       mixChanged: ref.watch(mixChangedProvider),
-      mixNote: ref.watch(mixNoteProvider),
       markers: recordingId == null ? null : panel(),
       markerOpener: recordingId == null
           ? null

@@ -392,3 +392,12 @@ Environment: as above.
 - By hand: “Play” starts the recording and the library stays; “Open in stems” loads another recording and shows its stems page.
 
 Limits: nothing was heard; no touch device.
+
+## Hint, navigation and volume panel (2026-11-29)
+
+Environment: as above.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed; the account menu is operated by a real mouse click again.
+- By hand: without a loaded recording Player and Stems cannot be chosen; the volume panel at the right edge opens, follows a drag and closes with Escape.
+
+Limits: tablet and phone widths were not looked at again; no touch device.
