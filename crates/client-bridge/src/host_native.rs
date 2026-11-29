@@ -114,3 +114,29 @@ fn problem_of(error: SharingError) -> SharingProblem {
         SharingError::Failed(detail) => SharingProblem::Failed { detail },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_application_has_a_data_directory_of_its_own() {
+        assert!(default_data_directory().unwrap().ends_with("Veltrunox"));
+        assert!(places().is_ok());
+    }
+
+    #[test]
+    fn the_web_app_is_looked_for_where_the_build_puts_it() {
+        let bundle = Path::new("bundle");
+        let (program, expected) = if cfg!(windows) {
+            (bundle.join("Veltrunox.exe"), bundle.join("web"))
+        } else {
+            let contents = bundle.join("Contents");
+            (
+                contents.join("MacOS").join("Veltrunox"),
+                contents.join("Resources").join("web"),
+            )
+        };
+        assert_eq!(bundled_web_directory(&program), Some(expected));
+    }
+}
