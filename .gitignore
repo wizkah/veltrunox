@@ -1,5 +1,6 @@
 # Rust
 /target/
+/lcov.info
 
 # Flutter / Dart
 .dart_tool/

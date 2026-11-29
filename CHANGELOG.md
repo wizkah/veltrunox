@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI: SonarCloud analyses main and pull requests from this repository as part of the build, with test coverage for Rust and Dart.
 - CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.
 - Playback streams from the unpacked cache (ADR-016): the memory it needs no longer grows with the length of a recording or the number of stems. A recording missing from the cache is unpacked when selected; stems join once they are ready while the original plays. Clients show the progress, and why it failed (`audio_preparation` event).
