@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - Fixed (Windows): while dragging in the mixer, what was shown fell behind the pointer and the audio. The application draws with Skia instead of Impeller (ADR-017).
 - Windows: the desktop application has a Windows target (x64; ADR-017) with its data in `%LOCALAPPDATA%\Veltrunox` and one instance per user. Fixed on the way: streaming from the unpacked cache did not compile on Windows. A CI job builds and tests on Windows.
 - Analysis on Windows: the server starts the interpreter of the analysis environment without a console window, and the memory guard counts the whole process tree. `tools/analysis/install.sh` and `download_roformer.sh` are replaced on all systems by `install.py` and `download_roformer.py`, run with `uv run --no-project`; Python is now part of the installation. Run `install.py` again after updating. The interface says “this computer” instead of “this Mac”.
