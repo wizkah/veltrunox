@@ -302,7 +302,7 @@ A volume control belongs to the shared playback state. Every client shows the cu
 
 ### 5.7 Stems and mix [B for the behaviour, V for the arrangement]
 
-The Stems page (German "Spuren") manages and checks the stems of the loaded recording. The mix itself is set in the player (section 5.1); transport, volume and "Original | Mix" are in the transport bar. The page has no tempo or pitch panels.
+The Stems page (German "Spuren") manages and checks the stems of the loaded recording. The mix can be set here and in the player's "Mix" tab (section 5.1); transport, volume and "Original | Mix" are in the transport bar. The page has no tempo or pitch panels.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -310,24 +310,24 @@ The Stems page (German "Spuren") manages and checks the stems of the loaded reco
 ├──────────────────────────────────────────────────────────────────────┤
 │ [Set ▾][🗑] [Split ▾] [Create regions] [Import] [Export]    [+][−][↔] │
 ├───────────────────────┬──────────────────────────────────────────────┤
-│ Drums        [S][M]   │ ▁▃▇▂▁▃▇▂ waveform │                         │
-│ Bass         [S][M]   │ ▂▂▃▃▂▂▃▃          │                         │
-│ Vocals       [S][M]   │    ▃▅▆▃    ▅▆     │ one playhead            │
-│ Other        [S][M]   │ ▃▃▃▄▃▃▃▄          │                         │
+│ Drums  ──●── [S][M]   │ ▁▃▇▂▁▃▇▂ waveform │                         │
+│ Bass   ────● [S][M]   │ ▂▂▃▃▂▂▃▃          │                         │
+│ Vocals ─●─── [S][M]   │    ▃▅▆▃    ▅▆     │ one playhead            │
+│ Other  ──●── [S][M]   │ ▃▃▃▄▃▃▃▄          │                         │
 └───────────────────────┴──────────────────────────────────────────────┘
 ```
 
 - [B] One lane per stem, stacked, all on the same time axis with **one** playhead through all lanes. Zoom, scroll, tap to set the position and scrubbing behave as in section 6.
-- [B] Left of each waveform: name, **Solo** and **Mute** toggles for listening in. Stem volume is set only in the player's "Mix" tab.
+- [B] Left of each waveform: name, volume control, **Solo** and **Mute** toggles. They set the same mix as the strips of the player's "Mix" tab.
 - [B] With any solo only soloed stems sound; mute wins over solo. A silent lane or strip is dimmed and says why.
-- [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", Solo and Mute stay visible but inactive, without a further hint.
+- [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", volume, Solo and Mute stay visible but inactive, without a further hint.
 - [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
 - [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
 - [B] "Split" offers the models, each named with its stems; a model whose set exists is shown disabled. "Create regions" turns the song structure of the selected set into regions. Both appear only where an analysis program is set up.
 - [B] Without stems the page shows an empty state with the allowed actions "Split" and "Import".
 - [V] Splitting and creating regions show their progress; failure is reported in words. Deleting a set, and importing while sets exist, ask for confirmation first; the text says what is replaced or removed and what stays.
 - [V] A set from a package that names no model is called "Imported".
-- [V] Mobile: lane controls above each waveform; S and M keep 48 px targets.
+- [V] Mobile: lane controls (name, volume, S, M) above each waveform; S and M keep 48 px targets.
 
 ## 6. Waveform – component contract
 
@@ -653,8 +653,8 @@ Rules [V]:
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
 | `ToastNotice` | info/success/warning/error | non-blocking feedback |
-| `StemLane` | audible/silent/inactive | one stem: solo, mute and waveform |
-| `StemControls` | normal/disabled | solo and mute of one stem |
+| `StemLane` | audible/silent/inactive | one stem: volume, solo, mute and waveform |
+| `StemControls` | normal/disabled | volume, solo and mute of one stem |
 | `StemSetPicker` | one/several sets, disabled | choose the selected stem set, delete it |
 | `StemSetActions` | empty/ready/analysing/error | split by model, create regions, import, export |
 
@@ -752,7 +752,7 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-32 | Submit the password dialog with an empty field, a new password that breaks the policy, or a differing repeat | The problem is named at its field; nothing is sent |
 | UI-AC-33 | Enter a wrong current password | A message in the dialog names the current-password field; the dialog stays open |
 | UI-AC-34 | Change the own password successfully | The person is signed out and sees the sign-in screen with the note; the new password signs in, the old one does not |
-| UI-AC-35 | Open the Stems page for a recording with stems | One lane per stem with solo and mute; one playhead through all lanes |
+| UI-AC-35 | Open the Stems page for a recording with stems | One lane per stem with volume, solo and mute; one playhead through all lanes |
 | UI-AC-36 | Solo and mute stems; switch to "Original" | Silent lanes and strips are marked in words; with "Original", they are inactive |
 | UI-AC-37 | Open the Stems page without stems as a user without management rights | An empty state, no "Split" or "Import" |
 | UI-AC-38 | Split a recording that already has stems with another model | Both sets are kept, the new one is selected, the used models are disabled under "Split" |
@@ -799,9 +799,9 @@ These are target criteria, not statements about existing code.
 - **D-26:** API tokens are made, listed and revoked in a dialog of the account menu; the token text is shown exactly once (section 9.6).
 - **D-27:** every account changes its own password in a dialog of the account menu, with its current password; afterwards the person is signed out everywhere, this device included, and signs in with the new password (section 9.7).
 
-- **D-28:** a recording with stems has a Stems page next to the player with one waveform lane per stem (solo, mute, one playhead); each model's stem set is kept and one is selected; the mix is shared and stored with the recording (section 5.7).
+- **D-28:** a recording with stems has a Stems page next to the player with one waveform lane per stem (volume, solo, mute, one playhead); each model's stem set is kept and one is selected; the mix is shared and stored with the recording (section 5.7).
 - **D-29:** one transport bar on Player, Stems and Library shows the loaded recording with transport, a scrubbable overview waveform, "Original | Mix" and volume; on wide screens in one row (section 4.4).
-- **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders); stem volume is set there only (section 5.1).
+- **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
 
 ### 15.2 Proposals to validate [V]
