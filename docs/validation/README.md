@@ -516,5 +516,6 @@ Environment: macOS, Apple M3, 8 GB; release builds; ONNX Runtime 1.32.0 (library
 - A split that was killed left about 600 MB of compiled CoreML files in the temporary directory of the system. Fixed: they are kept beside the model; after killing a split nothing was left in the temporary directory, and the next run removed the folder.
 - A headless server with the analyzer beside it split 30 s into four stems over its HTTP API (97 s, data on an external disk).
 - The built application holds analyzer, graphs and ONNX Runtime, its signature verifies, and the analyzer ran from the bundle with an empty environment. The application, started with a data directory of the test, split 30 s into four stems from the stems page (under a minute) and showed the lanes.
+- `scripts/fetch-onnxruntime.sh` fetched the package from PyPI, checked its sum and gave the same library as used above; the application built with it holds it, and its analyzer ran from the bundle.
 
-Limits: nothing was heard; the model weights were put into the data directory, not downloaded in the application; the web interface was not used; no script fetches ONNX Runtime; the application was not tried on another Mac or on macOS before 14 (the library needs 14, the application allows 12).
+Limits: nothing was heard; the model weights were put into the data directory, not downloaded in the application; the web interface was not used; the application was not tried on another Mac or on macOS before 14 (the library needs 14, the application allows 12).
