@@ -1,5 +1,5 @@
 //! The analysis program (ADR-015, ADR-018): splits a recording into stems and writes a stem
-//! package. Prints `progress N` lines. The work runs in a second process that is watched.
+//! package, or finds the song structure in stems. Prints `progress N` lines. The work runs in a second process that is watched.
 
 mod audio;
 mod cli;
@@ -11,10 +11,11 @@ mod roformer;
 mod runtime_path;
 mod spectrum;
 mod stft;
+mod structure;
 mod weights;
 
 use audio::{MODEL_RATE, Stereo};
-use cli::Request;
+use cli::{Command, Request, StructureRequest};
 use std::{
     env,
     io::Write,
@@ -90,13 +91,32 @@ fn with_roformer(
         .collect()
 }
 
-fn split(request: &Request) -> Result<(), AnalyzerError> {
-    let id = request.model.id();
-    let directory = match &request.models {
+/// The folder of the model `id` among the installed ones.
+fn installed(models: Option<&PathBuf>, id: &str) -> Result<PathBuf, AnalyzerError> {
+    Ok(match models {
         Some(models) => models.clone(),
         None => beside_the_program("models")?,
     }
-    .join(id);
+    .join(id))
+}
+
+fn find_structure(request: &StructureRequest) -> Result<(), AnalyzerError> {
+    let found = structure::find(
+        &request.stems,
+        &beside_the_program("graphs")?.join(structure::MODEL),
+        &installed(request.models.as_ref(), structure::MODEL)?,
+        &between(0.0, WRITTEN),
+    )?;
+    let written =
+        serde_json::to_vec(&found).map_err(|error| AnalyzerError::Package(error.to_string()))?;
+    std::fs::write(&request.output, written)?;
+    progress(99.0);
+    Ok(())
+}
+
+fn split(request: &Request) -> Result<(), AnalyzerError> {
+    let id = request.model.id();
+    let directory = installed(request.models.as_ref(), id)?;
     let shipped = beside_the_program("graphs")?.join(id);
     weights::install(&shipped, &directory)?;
 
@@ -149,7 +169,10 @@ fn run() -> Result<ExitCode, AnalyzerError> {
         return guard::run();
     }
     guard::end_with_the_watcher();
-    split(&request)?;
+    match request {
+        Command::Split(request) => split(&request)?,
+        Command::Structure(request) => find_structure(&request)?,
+    }
     Ok(ExitCode::SUCCESS)
 }
 

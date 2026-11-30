@@ -25,3 +25,14 @@ python CHECKOUT/tools/export/package.py MODEL_FOLDER/model.ckpt WORK/graph.onnx 
 ```
 
 Copy `WORK/model.json` into `OUTPUT` as well.
+
+The structure model has eight folds in one folder and one graph for all of them. Export and
+package each fold and check that the eight graphs are the same:
+
+```sh
+python CHECKOUT/tools/export/export_structure.py CHECKPOINTS 0 WORK0
+python CHECKOUT/tools/export/package.py CHECKPOINTS/harmonix-fold0-0vra4ys2.pth WORK0/graph.onnx OUTPUT0
+```
+
+Ship `graph.onnx` and `constants.bin` once, each `recipe.json` as `fold<n>.json` and
+`WORK0/model.json`. It needs `all-in-one-infer` as in `tools/analysis/requirements.txt`.

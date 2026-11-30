@@ -13,7 +13,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use std::sync::Arc;
-use veltrunox_core::{Capability, Reason, Refusal, SplitModel};
+use veltrunox_core::{Capability, CatalogueModel, Reason, Refusal};
 use veltrunox_protocol::{
     MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto, ModelListDto, ModelStateDto,
 };
@@ -52,8 +52,8 @@ fn models_of(app: &AppState) -> Result<Arc<Models>, ApiError> {
     })
 }
 
-fn model_of(id: &str) -> Result<SplitModel, ApiError> {
-    SplitModel::from_id(id).ok_or_else(|| ModelError::Unknown.into())
+fn model_of(id: &str) -> Result<CatalogueModel, ApiError> {
+    CatalogueModel::from_id(id).ok_or_else(|| ModelError::Unknown.into())
 }
 
 async fn list(State(app): State<AppState>, caller: Caller) -> Result<Json<ModelListDto>, ApiError> {
@@ -84,7 +84,7 @@ fn model_dto(status: ModelStatus) -> ModelDto {
     };
     ModelDto {
         id: status.entry.model.id().to_owned(),
-        bytes: status.entry.bytes,
+        bytes: status.entry.bytes(),
         source: status.entry.url,
         terms: status.entry.terms.id().to_owned(),
         state,
@@ -133,10 +133,7 @@ async fn remove(
     caller.require(Capability::ManageModels)?;
     let models = models_of(&app)?;
     let model = model_of(&id)?;
-    let needed = app
-        .stem_jobs
-        .as_ref()
-        .is_some_and(|jobs| jobs.splits_with(model));
+    let needed = app.stem_jobs.as_ref().is_some_and(|jobs| jobs.uses(model));
     blocking(move || {
         models.delete(model, needed)?;
         Ok(StatusCode::NO_CONTENT)

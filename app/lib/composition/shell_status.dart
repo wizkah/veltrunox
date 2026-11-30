@@ -45,7 +45,7 @@ class ShellStatus extends ConsumerWidget {
             onManageUsers: () => UsersDialog.show(context),
             // A model is called as in the menu of "Split".
             onManageModels: offered
-                ? () => ModelsDialog.show(context, nameOf: MixerTexts.setName)
+                ? () => ModelsDialog.show(context, nameOf: MixerTexts.modelName)
                 : null,
             onManageTokens: () => TokensDialog.show(context),
             onChangePassword: () => _changePassword(context, ref),

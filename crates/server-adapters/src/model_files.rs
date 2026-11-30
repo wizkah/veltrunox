@@ -9,11 +9,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
-use veltrunox_core::SplitModel;
+pub use veltrunox_core::MODEL_FILE;
+use veltrunox_core::{CatalogueModel, ModelFile};
 use veltrunox_server_app::{Download, DownloadFailure, ModelStore, StorageError};
 
-/// The weights file of a model as its source has it.
-pub const MODEL_FILE: &str = "original.th";
 /// Ends the name of a file that is still being written.
 const PARTIAL: &str = "part";
 
@@ -32,55 +31,81 @@ impl ModelFiles {
         }
     }
 
-    fn folder(&self, model: SplitModel) -> PathBuf {
+    fn folder(&self, model: CatalogueModel) -> PathBuf {
         self.directory.join(model.id())
+    }
+
+    /// Where the file of that name lies.
+    fn file(&self, model: CatalogueModel, name: &str) -> PathBuf {
+        name.split('/')
+            .fold(self.folder(model), |path, part| path.join(part))
     }
 
     /// Removes what downloads left behind that did not come to an end, as when the program
     /// was ended during one.
     pub fn remove_leftovers(&self) {
-        for model in SplitModel::ALL {
-            let folder = self.folder(model);
-            let Ok(entries) = fs::read_dir(&folder) else {
-                continue;
-            };
-            for path in entries.flatten().map(|entry| entry.path()) {
-                if path.extension().is_some_and(|found| found == PARTIAL) {
-                    let _ = fs::remove_file(path);
+        for model in CatalogueModel::all() {
+            for name in model.files() {
+                let file = self.file(model, name);
+                let Some(folder) = file.parent() else {
+                    continue;
+                };
+                let Ok(entries) = fs::read_dir(folder) else {
+                    continue;
+                };
+                for path in entries.flatten().map(|entry| entry.path()) {
+                    if path.extension().is_some_and(|found| found == PARTIAL) {
+                        let _ = fs::remove_file(path);
+                    }
                 }
+                // Only removes a folder that holds nothing.
+                let _ = fs::remove_dir(folder);
             }
-            // Only removes a folder that holds nothing.
-            let _ = fs::remove_dir(folder);
+            let _ = fs::remove_dir(self.folder(model));
         }
     }
 
-    /// Fetches the model of `download` and keeps it if it is the file of the catalogue.
-    /// `report` is told how many bytes have arrived. Blocks; on any failure nothing stays.
+    /// Fetches the model of `download` and keeps it if its files are those of the
+    /// catalogue. `report` is told how many bytes have arrived. Blocks; on any failure
+    /// nothing stays.
     pub fn fetch(&self, download: &Download, report: &dyn Fn(u64)) -> Result<(), DownloadFailure> {
         // Of its own, so that two programs never write to the same file.
         static FETCHES: AtomicU64 = AtomicU64::new(0);
-        let folder = self.folder(download.entry.model);
-        let partial = folder.join(format!(
-            "{MODEL_FILE}.{}-{}.{PARTIAL}",
-            std::process::id(),
-            FETCHES.fetch_add(1, Ordering::Relaxed)
-        ));
-        let outcome = receive(download, &partial, report)
-            .and_then(|()| fs::rename(&partial, folder.join(MODEL_FILE)).map_err(storage_failure));
+        let model = download.entry.model;
+        let mut before = 0;
+        let mut outcome = Ok(());
+        for file in &download.entry.files {
+            let target = self.file(model, file.name);
+            let partial = target.with_file_name(format!(
+                "{MODEL_FILE}.{}-{}.{PARTIAL}",
+                std::process::id(),
+                FETCHES.fetch_add(1, Ordering::Relaxed)
+            ));
+            outcome = receive(file, download, &partial, &|bytes| report(before + bytes))
+                .and_then(|()| fs::rename(&partial, &target).map_err(storage_failure));
+            if outcome.is_err() {
+                let _ = fs::remove_file(&partial);
+                break;
+            }
+            before += file.bytes;
+        }
         if outcome.is_err() {
-            let _ = fs::remove_file(&partial);
-            let _ = fs::remove_dir(&folder);
+            // The model was not there before, or nothing would have been fetched.
+            let _ = fs::remove_dir_all(self.folder(model));
         }
         outcome
     }
 }
 
 impl ModelStore for ModelFiles {
-    fn is_installed(&self, model: SplitModel) -> bool {
-        self.folder(model).join(MODEL_FILE).is_file()
+    fn is_installed(&self, model: CatalogueModel) -> bool {
+        model
+            .files()
+            .iter()
+            .all(|name| self.file(model, name).is_file())
     }
 
-    fn delete(&self, model: SplitModel) -> Result<(), StorageError> {
+    fn delete(&self, model: CatalogueModel) -> Result<(), StorageError> {
         match fs::remove_dir_all(self.folder(model)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 Err(StorageError(error.to_string()))
@@ -107,13 +132,13 @@ fn unless_cancelled(download: &Download) -> Result<(), DownloadFailure> {
     Ok(())
 }
 
-/// Writes the file at the source of the model to `target` and checks it.
+/// Writes one file of the model from its source to `target` and checks it.
 fn receive(
+    entry: &ModelFile,
     download: &Download,
     target: &Path,
     report: &dyn Fn(u64),
 ) -> Result<(), DownloadFailure> {
-    let entry = &download.entry;
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         // For the blocking client this limits each wait, not the whole download.

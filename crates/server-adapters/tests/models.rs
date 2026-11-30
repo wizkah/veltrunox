@@ -10,7 +10,10 @@ use veltrunox_client_adapters::HttpServerLink;
 use veltrunox_client_app::{
     Credentials, LinkError, ModelLink, ModelState, NewUser, ServerLink, StemLink,
 };
-use veltrunox_core::{ModelEntry, ModelTerms, RecordingId, RecordingTitle, Role, SplitModel};
+use veltrunox_core::{
+    CatalogueModel, ModelEntry, ModelFile, ModelTerms, RecordingId, RecordingTitle, Role,
+    SplitModel,
+};
 use veltrunox_server_adapters::{
     AppState, Argon2Hasher, ChosenSeparator, MODEL_FILE, RandomTokens, SqliteStore, StemStore,
     SystemClock, SystemWallClock, router,
@@ -19,7 +22,8 @@ use veltrunox_server_app::{
     AccountService, MediaCatalog, RecordingRepository, SessionTokens, StemSeparator,
 };
 
-const MODEL: SplitModel = SplitModel::DemucsFour;
+const SPLIT: SplitModel = SplitModel::DemucsFour;
+const MODEL: CatalogueModel = CatalogueModel::Split(SPLIT);
 const CONTENT: &[u8] = b"stands for the weights of a model";
 
 async fn serve(routes: Router) -> String {
@@ -48,12 +52,16 @@ async fn source() -> String {
 fn entry(url: String, bytes: u64) -> ModelEntry {
     ModelEntry {
         model: MODEL,
-        url,
-        bytes,
-        sha256: Sha256::digest(CONTENT)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
+        url: url.clone(),
+        files: vec![ModelFile {
+            name: MODEL_FILE,
+            url,
+            bytes,
+            sha256: Sha256::digest(CONTENT)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        }],
         terms: ModelTerms::ResearchOnly,
     }
 }
@@ -135,7 +143,7 @@ async fn a_downloaded_model_can_be_split_with_until_it_is_deleted() {
     assert!(list.available);
     assert_eq!(list.models[0].state, ModelState::NotInstalled);
     assert!(splittable(link).await.is_empty());
-    let refused = link.request_stem_analysis(RecordingId::new(1), MODEL).await;
+    let refused = link.request_stem_analysis(RecordingId::new(1), SPLIT).await;
     assert!(
         matches!(&refused, Err(LinkError::Refused(reason)) if reason.code == "stems_model_not_installed"),
         "{refused:?}"
@@ -157,7 +165,7 @@ async fn a_downloaded_model_can_be_split_with_until_it_is_deleted() {
 async fn a_file_with_another_checksum_is_not_kept() {
     let source = source().await;
     let mut offered = entry(format!("{source}/model"), CONTENT.len() as u64);
-    offered.sha256 = "0".repeat(64);
+    offered.files[0].sha256 = "0".repeat(64);
     let server = server(offered).await;
 
     server.link.request_model_download(MODEL).await.unwrap();
@@ -208,7 +216,7 @@ struct Busy(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
 
 impl StemSeparator for Busy {
     fn splittable(&self) -> Vec<SplitModel> {
-        vec![MODEL]
+        vec![SPLIT]
     }
 
     fn finds_structure(&self) -> bool {
@@ -262,7 +270,7 @@ async fn a_model_that_a_splitting_job_needs_is_not_deleted() {
         .with_stem_analysis(Arc::new(Busy(std::sync::Mutex::new(waiting))))
         .with_models(vec![entry("http://127.0.0.1:9".to_owned(), 1)], &models);
     let link = HttpServerLink::with_token(&serve(router(app)).await, None);
-    link.request_stem_analysis(RecordingId::new(1), MODEL)
+    link.request_stem_analysis(RecordingId::new(1), SPLIT)
         .await
         .unwrap();
 

@@ -2,7 +2,7 @@
 
 use crate::model_files::ModelFiles;
 use std::{sync::Arc, thread};
-use veltrunox_core::{ModelEntry, SplitModel};
+use veltrunox_core::{CatalogueModel, ModelEntry};
 use veltrunox_server_app::{ModelError, ModelService, PlaybackBroadcast};
 
 pub struct Models {
@@ -27,7 +27,7 @@ impl Models {
     }
 
     /// Starts the download of a model; it runs on after this returns.
-    pub(crate) fn download(&self, model: SplitModel) -> Result<(), ModelError> {
+    pub(crate) fn download(&self, model: CatalogueModel) -> Result<(), ModelError> {
         let download = self.service.start(model)?;
         let (service, files, broadcast) = (
             self.service.clone(),
@@ -43,7 +43,7 @@ impl Models {
         Ok(())
     }
 
-    pub(crate) fn delete(&self, model: SplitModel, needed: bool) -> Result<(), ModelError> {
+    pub(crate) fn delete(&self, model: CatalogueModel, needed: bool) -> Result<(), ModelError> {
         self.service.delete(model, needed)?;
         self.broadcast.library_changed();
         Ok(())

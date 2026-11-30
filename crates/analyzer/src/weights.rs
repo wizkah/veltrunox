@@ -16,7 +16,7 @@ use zip::ZipArchive;
 /// The shipped graph.
 pub const GRAPH_FILE: &str = "graph.onnx";
 /// The weights file as it is downloaded from its source.
-pub const ORIGINAL_FILE: &str = veltrunox_server_adapters::MODEL_FILE;
+pub const ORIGINAL_FILE: &str = veltrunox_core::MODEL_FILE;
 const RECIPE_FILE: &str = "recipe.json";
 const CONSTANTS_FILE: &str = "constants.bin";
 const WEIGHTS_FILE: &str = "weights.bin";
@@ -102,6 +102,11 @@ fn missing(file: &str) -> AnalyzerError {
 /// gets the graph of `shipped` and the weights for it. Does nothing if that graph is there
 /// with its weights already; another graph, as of a newer program, is installed anew.
 pub fn install(shipped: &Path, installed: &Path) -> Result<(), AnalyzerError> {
+    install_with(shipped, RECIPE_FILE, installed)
+}
+
+/// As `install`, with the recipe of that name among those shipped for one graph.
+pub fn install_with(shipped: &Path, recipe: &str, installed: &Path) -> Result<(), AnalyzerError> {
     let original = installed.join(ORIGINAL_FILE);
     if !original.is_file() {
         return Err(missing(ORIGINAL_FILE));
@@ -116,13 +121,18 @@ pub fn install(shipped: &Path, installed: &Path) -> Result<(), AnalyzerError> {
     if target.is_file() {
         std::fs::remove_file(&target)?;
     }
-    assemble(shipped, &original, &weights)?;
+    assemble(shipped, recipe, &original, &weights)?;
     std::fs::write(target, graph)?;
     Ok(())
 }
 
-fn assemble(shipped: &Path, original: &Path, target: &Path) -> Result<(), AnalyzerError> {
-    let recipe = File::open(shipped.join(RECIPE_FILE)).map_err(|_| missing(RECIPE_FILE))?;
+fn assemble(
+    shipped: &Path,
+    recipe: &str,
+    original: &Path,
+    target: &Path,
+) -> Result<(), AnalyzerError> {
+    let recipe = File::open(shipped.join(recipe)).map_err(|_| missing(recipe))?;
     let recipe: Recipe = serde_json::from_reader(BufReader::new(recipe)).map_err(broken)?;
     if checksum(original)? != recipe.original_sha256 {
         return Err(broken(
@@ -271,9 +281,17 @@ mod tests {
     fn the_catalogue_offers_the_files_the_recipes_were_made_from() {
         let graphs = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphs");
         for entry in veltrunox_core::model_catalogue() {
-            let recipe = std::fs::read(graphs.join(entry.model.id()).join(RECIPE_FILE)).unwrap();
-            let recipe: Recipe = serde_json::from_slice(&recipe).unwrap();
-            assert_eq!(entry.sha256, recipe.original_sha256);
+            for (fold, file) in entry.files.iter().enumerate() {
+                // One recipe per file; a model of one file has one of the plain name.
+                let name = if entry.files.len() == 1 {
+                    RECIPE_FILE.to_owned()
+                } else {
+                    format!("fold{fold}.json")
+                };
+                let recipe = std::fs::read(graphs.join(entry.model.id()).join(name)).unwrap();
+                let recipe: Recipe = serde_json::from_slice(&recipe).unwrap();
+                assert_eq!(file.sha256, recipe.original_sha256);
+            }
         }
     }
 

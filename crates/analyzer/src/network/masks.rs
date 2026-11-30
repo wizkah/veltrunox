@@ -1,38 +1,53 @@
-//! The mask network of a RoFormer model: ONNX Runtime on the processor, on every system
-//! (ADR-018). `ORT_DYLIB_PATH` names the library of ONNX Runtime.
+//! ONNX Runtime on the processor, on every system (ADR-018), and with it the mask network
+//! of a RoFormer model. `ORT_DYLIB_PATH` names the library of ONNX Runtime.
 
 use crate::AnalyzerError;
 use crate::roformer::Masker;
-use ort::{ep, session::Session, value::Tensor};
-use std::path::Path;
+use ort::{environment::Environment, ep, session::Session, value::Tensor};
+use std::{path::Path, sync::OnceLock};
 
 pub struct MaskNetwork {
     session: Session,
 }
 
-fn failed(error: impl std::fmt::Display) -> AnalyzerError {
+pub(super) fn failed(error: impl std::fmt::Display) -> AnalyzerError {
     AnalyzerError::Runtime(error.to_string())
 }
 
+/// ONNX Runtime allows one environment per process.
+fn environment() -> Result<&'static Environment, AnalyzerError> {
+    static ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
+    if let Some(environment) = ENVIRONMENT.get() {
+        return Ok(environment);
+    }
+    let environment = ort::init().build().map_err(failed)?;
+    Ok(ENVIRONMENT.get_or_init(|| environment))
+}
+
+/// Opens `graph`, the exported `graph.onnx` with its weights beside it, on the processor.
+pub(super) fn session(graph: &Path) -> Result<Session, AnalyzerError> {
+    // Left to itself the system may find another, older library of that name.
+    if std::env::var_os("ORT_DYLIB_PATH").is_none() {
+        return Err(AnalyzerError::Runtime(
+            "ONNX Runtime was not delivered with this program".into(),
+        ));
+    }
+    let environment = environment()?;
+    // The arena keeps what one run needed for good; the runs are few and large.
+    let processor = ep::CPU::default().with_arena_allocator(false).build();
+    Session::builder(environment)
+        .map_err(failed)?
+        .with_execution_providers([processor])
+        .map_err(failed)?
+        .commit_from_file(graph)
+        .map_err(failed)
+}
+
 impl MaskNetwork {
-    /// `graph` is the exported `graph.onnx` with its weights beside it.
     pub fn load(graph: &Path) -> Result<Self, AnalyzerError> {
-        // Left to itself the system may find another, older library of that name.
-        if std::env::var_os("ORT_DYLIB_PATH").is_none() {
-            return Err(AnalyzerError::Runtime(
-                "ONNX Runtime was not delivered with this program".into(),
-            ));
-        }
-        let environment = ort::init().build().map_err(failed)?;
-        // The arena keeps what a chunk needed for good; the chunks are few and large.
-        let processor = ep::CPU::default().with_arena_allocator(false).build();
-        let session = Session::builder(&environment)
-            .map_err(failed)?
-            .with_execution_providers([processor])
-            .map_err(failed)?
-            .commit_from_file(graph)
-            .map_err(failed)?;
-        Ok(Self { session })
+        Ok(Self {
+            session: session(graph)?,
+        })
     }
 }
 

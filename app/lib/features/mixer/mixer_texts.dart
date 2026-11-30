@@ -45,6 +45,11 @@ abstract final class MixerTexts {
     };
   }
 
+  /// A model of the analysis by its name on the server.
+  static String modelName(String id) => id == 'structure'
+      ? tr('Songstruktur (für Regionen)', 'Song structure (for regions)')
+      : setName(id);
+
   /// [set] is the name of its model, or `imported`.
   static String setName(String set) {
     for (final model in SplitModel.values) {

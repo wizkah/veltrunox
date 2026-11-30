@@ -29,7 +29,7 @@ pub use bookmark_import::{
     ConflictKind, ImportConflict, ImportDiff, ImportedBookmarks, ImportedLabel, ImportedRegion,
     KnownEntry, plan_import,
 };
-pub use models::{ModelEntry, ModelTerms, model_catalogue};
+pub use models::{CatalogueModel, MODEL_FILE, ModelEntry, ModelFile, ModelTerms, model_catalogue};
 pub use playback::{
     Intent, PlayMode, PlaybackSettings, PlaybackState, PositionReference, TransportError,
     end_playback, end_region, pause, play, play_region, seek, select_recording, set_key,

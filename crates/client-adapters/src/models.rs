@@ -2,13 +2,13 @@
 
 use crate::HttpServerLink;
 use veltrunox_client_app::{LinkError, ModelLink, ModelList, ModelState, ModelSummary};
-use veltrunox_core::SplitModel;
+use veltrunox_core::CatalogueModel;
 use veltrunox_protocol::{
     MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelListDto, ModelStateDto,
 };
 
 impl HttpServerLink {
-    fn model_url(&self, path: &str, model: SplitModel) -> String {
+    fn model_url(&self, path: &str, model: CatalogueModel) -> String {
         format!("{}{}", self.base_url, path.replace("{id}", model.id()))
     }
 }
@@ -40,17 +40,17 @@ impl ModelLink for HttpServerLink {
         })
     }
 
-    async fn request_model_download(&self, model: SplitModel) -> Result<(), LinkError> {
+    async fn request_model_download(&self, model: CatalogueModel) -> Result<(), LinkError> {
         let request = self.post(self.model_url(MODEL_DOWNLOAD_PATH, model));
         Self::account_call(request).await.map(|_| ())
     }
 
-    async fn cancel_model_download(&self, model: SplitModel) -> Result<(), LinkError> {
+    async fn cancel_model_download(&self, model: CatalogueModel) -> Result<(), LinkError> {
         let request = self.delete(self.model_url(MODEL_DOWNLOAD_PATH, model));
         Self::account_call(request).await.map(|_| ())
     }
 
-    async fn remove_model(&self, model: SplitModel) -> Result<(), LinkError> {
+    async fn remove_model(&self, model: CatalogueModel) -> Result<(), LinkError> {
         let request = self.delete(self.model_url(MODEL_PATH, model));
         Self::account_call(request).await.map(|_| ())
     }

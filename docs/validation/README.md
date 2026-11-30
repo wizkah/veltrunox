@@ -540,3 +540,14 @@ Environment: Windows 11, i9-14900HX, 30 GB; release build of the analyzer with O
 
 Limits: ONNX Runtime was taken from a Python package installed before, not by `scripts/fetch-onnxruntime.sh`, whose new Windows and Linux parts were not run; neither the Windows application nor a server release was built; no download of these models by the product and no split through the server; Linux and macOS were not run; `mel4` has no graph; recordings longer than 268 s were not measured; nothing was heard.
 - All graphs were remade so that no learned value of the weights files is left in them or in the constants. Demucs 4 and 6 give the same stems bit by bit as before; the RoFormer figures above are unchanged.
+
+## Analyzer without Python, song structure (2026-12-01)
+
+Environment: as for RoFormer above; the eight published folds; stems of the analyzer's own Demucs split, as Ogg files.
+
+- From the same stem files the analyzer and the Python analysis found the same tempo, beats, downbeats and sections with their times and labels: four stems of a recording of 268 s (146 bpm, 643 beats, 161 downbeats, 14 sections) and six stems of 40 s (99 beats, 24 downbeats, 4 sections).
+- Time and largest committed memory for the 268 s: analyzer 77 s and 1.9 GiB, Python 23 s and 3.3 GiB.
+- The eight folds give one graph; all learned values come from the original files.
+- Workspace tests (515), Clippy, Flutter analysis and Flutter tests (377) passed; `veltrunox-server models list` shows the model.
+
+Limits: one recording; no download of the model by the product and no “Create regions” through the server or the interface; recordings longer than 268 s, machines with little memory, Linux and macOS were not run.

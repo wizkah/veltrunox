@@ -49,6 +49,95 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Song structure
+
+`structure` is the model of All-In-One, an ensemble of eight folds that share one graph;
+`fold0.json` to `fold7.json` are their recipes, `model.json` the threshold the folds were
+published with. The weights are
+[`harmonix-fold0` to `harmonix-fold7`](https://huggingface.co/taejunkim/allinone), checksums in
+the catalogue of the program; their terms are CC BY-NC-SA 4.0 (no commercial use), and
+observing them is the operator's matter.
+
+The network and its post-processing are those of
+[all-in-one](https://github.com/mir-aidj/all-in-one), exported with
+[all-in-one-infer](https://github.com/openmirlab/all-in-one-infer):
+
+```text
+MIT License
+
+This package includes code from multiple sources:
+
+1. All-In-One (https://github.com/mir-aidj/all-in-one)
+   Copyright (c) 2023 Taejun Kim
+
+2. Integration and Modifications
+   Copyright (c) 2025 Bo-Yu Chen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The spectrogram and the beat tracking in the program follow
+[madmom](https://github.com/CPJKU/madmom), as reimplemented in
+[madmom-infer](https://github.com/openmirlab/madmom-infer):
+
+```text
+BSD 2-Clause License
+
+Copyright (c) 2012-2014 Department of Computational Perception, Johannes Kepler University, Linz, Austria and Austrian Research Institute for Artificial Intelligence (OFAI), Vienna, Austria (Original madmom)
+Copyright (c) 2026 Package Maintainers
+
+This package (madmom-infer) is an independent, from-scratch reimplementation of
+algorithms published in madmom by the Department of Computational Perception,
+Johannes Kepler University, Linz, Austria, and the Austrian Research Institute
+for Artificial Intelligence (OFAI), Vienna, Austria. The original madmom
+research, algorithm design, and publications remain the work of the original
+authors. madmom-infer provides a from-scratch numpy/scipy (with optional
+torch) implementation targeting modern Python, without depending on or
+redistributing any of madmom's original source code.
+
+Note: this license covers madmom-infer's SOURCE CODE only. madmom's own
+pretrained model weights are separately licensed under CC BY-NC-SA 4.0
+(non-commercial) by the original authors, and madmom-infer never bundles or
+redistributes them -- see NOTICE.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## License of the Demucs network
 
 The network of `demucs4` and `demucs6` is that of Demucs, under this license:

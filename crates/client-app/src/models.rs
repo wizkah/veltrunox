@@ -2,7 +2,7 @@
 
 use crate::LinkError;
 use std::future::Future;
-use veltrunox_core::SplitModel;
+use veltrunox_core::CatalogueModel;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelState {
@@ -40,11 +40,11 @@ pub trait ModelLink {
     /// Starts a download; it shows in the list.
     fn request_model_download(
         &self,
-        model: SplitModel,
+        model: CatalogueModel,
     ) -> impl Future<Output = Result<(), LinkError>>;
     fn cancel_model_download(
         &self,
-        model: SplitModel,
+        model: CatalogueModel,
     ) -> impl Future<Output = Result<(), LinkError>>;
-    fn remove_model(&self, model: SplitModel) -> impl Future<Output = Result<(), LinkError>>;
+    fn remove_model(&self, model: CatalogueModel) -> impl Future<Output = Result<(), LinkError>>;
 }

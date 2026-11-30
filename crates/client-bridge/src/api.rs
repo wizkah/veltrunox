@@ -27,10 +27,10 @@ use veltrunox_client_app::{
     set_password_policy, set_up_first_admin, sign_in, sign_out,
 };
 use veltrunox_core::{
-    AnalysisProgress, ApiTokenId, BookmarkId, BookmarkName, Bpm, Capability, EntryRef, Intent,
-    InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis, PasswordPolicy, PlayMode, Reason,
-    RecordingId, RecordingTitle, Refusal, Role, Speed, SplitModel, TargetSpeed, TimeRange,
-    TokenScope, TuningHz, UserId, Version, Volume, speed_for_target_tempo,
+    AnalysisProgress, ApiTokenId, BookmarkId, BookmarkName, Bpm, Capability, CatalogueModel,
+    EntryRef, Intent, InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis, PasswordPolicy,
+    PlayMode, Reason, RecordingId, RecordingTitle, Refusal, Role, Speed, SplitModel, TargetSpeed,
+    TimeRange, TokenScope, TuningHz, UserId, Version, Volume, speed_for_target_tempo,
 };
 
 /// A recording as the user interface needs it.
@@ -253,9 +253,15 @@ fn model_of(name: &str) -> Result<SplitModel, RecordingActionError> {
     })
 }
 
+fn catalogue_model_of(name: &str) -> Result<CatalogueModel, RecordingActionError> {
+    CatalogueModel::from_id(name).ok_or_else(|| RecordingActionError::Failed {
+        detail: format!("there is no model {name}"),
+    })
+}
+
 pub async fn download_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .request_model_download(model_of(&model)?)
+        .request_model_download(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }
@@ -265,14 +271,14 @@ pub async fn cancel_model_download(
     model: String,
 ) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .cancel_model_download(model_of(&model)?)
+        .cancel_model_download(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }
 
 pub async fn delete_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .remove_model(model_of(&model)?)
+        .remove_model(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }
