@@ -29,7 +29,8 @@ fi
 downloads=${OPENVINO_ARCHIVES:-$root/target/openvino/downloads}
 mkdir -p "$downloads"
 if [ ! -f "$downloads/$archive" ]; then
-    curl -fL -o "$downloads/$archive.part" \
+    # HTTPS only, also where a redirect leads.
+    curl -fL --proto '=https' --proto-redir '=https' -o "$downloads/$archive.part" \
         "https://storage.openvinotoolkit.org/repositories/openvino/packages/$release/$system/$archive"
     mv "$downloads/$archive.part" "$downloads/$archive"
 fi

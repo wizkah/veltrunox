@@ -23,3 +23,7 @@ veltrunox-server = { path = "../server" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+axum.workspace = true
+tokio.workspace = true

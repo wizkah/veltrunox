@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The scripts that export the network graphs read and write below their working directory only and load the weights file without running anything in it; `scripts/fetch-openvino.sh` downloads over HTTPS only.
 - Models of the analysis (ADR-018): the admin downloads and deletes Demucs 4 and 6 in the new “Models” dialog of the account menu, with size, source, terms, progress and cancellation; downloads are checked against their sums. Headless servers also offer `veltrunox-server models list | download <name> | delete <name>`. “Split” offers only models that can be used now, and “Create regions” appears only where it can work. New endpoints under `/api/v1/models`; the stem list names `split_models` and `regions_available`. No restart is needed for a new model.
 - Analysis without Python, first step (ADR-018): a program in Rust (`veltrunox-analyzer`) splits with Demucs. The server uses it for a Demucs model whose files lie in `<data_dir>/models/<name>` and the program beside the server; everything else still goes to the Python program. The Windows application and the server release for Linux x64 are delivered with it, the network graphs and OpenVINO (`scripts/fetch-openvino.sh`); macOS is not delivered with it. The installer for Linux keeps server and analysis program in `/usr/local/lib/veltrunox` and links the server into `/usr/local/bin`.
 - Fixed (Windows): while dragging in the mixer, what was shown fell behind the pointer and the audio. The application draws with Skia instead of Impeller (ADR-017).

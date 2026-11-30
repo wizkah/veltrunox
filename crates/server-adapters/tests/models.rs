@@ -12,10 +12,12 @@ use veltrunox_client_app::{
 };
 use veltrunox_core::{ModelEntry, ModelTerms, RecordingId, RecordingTitle, Role, SplitModel};
 use veltrunox_server_adapters::{
-    AppState, Argon2Hasher, ChosenSeparator, RandomTokens, SqliteStore, StemStore, SystemClock,
-    SystemWallClock, router,
+    AppState, Argon2Hasher, ChosenSeparator, MODEL_FILE, RandomTokens, SqliteStore, StemStore,
+    SystemClock, SystemWallClock, router,
 };
-use veltrunox_server_app::{AccountService, RecordingRepository, SessionTokens};
+use veltrunox_server_app::{
+    AccountService, MediaCatalog, RecordingRepository, SessionTokens, StemSeparator,
+};
 
 const MODEL: SplitModel = SplitModel::DemucsFour;
 const CONTENT: &[u8] = b"stands for the weights of a model";
@@ -199,6 +201,78 @@ async fn a_cancelled_download_leaves_nothing() {
     state_once(link, |state| *state == ModelState::NotInstalled).await;
 
     assert!(!server.model_folder().exists());
+}
+
+/// Splits until it is told to stop.
+struct Busy(std::sync::Mutex<std::sync::mpsc::Receiver<()>>);
+
+impl StemSeparator for Busy {
+    fn splittable(&self) -> Vec<SplitModel> {
+        vec![MODEL]
+    }
+
+    fn finds_structure(&self) -> bool {
+        false
+    }
+
+    fn separate(
+        &self,
+        _audio: &Path,
+        _title: &str,
+        _model: SplitModel,
+        _package: &Path,
+        _report: &dyn Fn(u8),
+    ) -> Result<(), String> {
+        let _ = self.0.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        Err("stopped".to_owned())
+    }
+
+    fn find_structure(
+        &self,
+        _stems: &[(&str, &Path)],
+        _output: &Path,
+        _report: &dyn Fn(u8),
+    ) -> Result<(), String> {
+        Err("not asked".to_owned())
+    }
+}
+
+#[tokio::test]
+async fn a_model_that_a_splitting_job_needs_is_not_deleted() {
+    let data = tempfile::tempdir().unwrap();
+    let models = data.path().join("models");
+    std::fs::create_dir_all(models.join(MODEL.id())).unwrap();
+    std::fs::write(models.join(MODEL.id()).join(MODEL_FILE), b"x").unwrap();
+    let audio = data.path().join("song.wav");
+    std::fs::write(&audio, b"x").unwrap();
+    let store = Arc::new(SqliteStore::in_memory().unwrap());
+    store
+        .add_media(RecordingTitle::new("Song").unwrap(), &audio, "hash")
+        .unwrap();
+    let (stop, waiting) = std::sync::mpsc::channel();
+    let app = AppState::new(store, Arc::new(SystemClock::new()))
+        .with_stems(
+            StemStore::open(
+                &data.path().join("stems"),
+                1 << 20,
+                &SqliteStore::in_memory().unwrap(),
+            )
+            .unwrap(),
+        )
+        .with_stem_analysis(Arc::new(Busy(std::sync::Mutex::new(waiting))))
+        .with_models(vec![entry("http://127.0.0.1:9".to_owned(), 1)], &models);
+    let link = HttpServerLink::with_token(&serve(router(app)).await, None);
+    link.request_stem_analysis(RecordingId::new(1), MODEL)
+        .await
+        .unwrap();
+
+    let refused = link.remove_model(MODEL).await;
+
+    assert!(
+        matches!(&refused, Err(LinkError::Refused(reason)) if reason.code == "model_in_use"),
+        "{refused:?}"
+    );
+    stop.send(()).unwrap();
 }
 
 #[tokio::test]

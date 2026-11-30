@@ -4079,8 +4079,10 @@ dependencies = [
 name = "veltrunox-client-bridge"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "flutter_rust_bridge",
  "js-sys",
+ "tokio",
  "veltrunox-client-adapters",
  "veltrunox-client-app",
  "veltrunox-core",

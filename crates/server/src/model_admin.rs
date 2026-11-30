@@ -251,6 +251,77 @@ mod tests {
         assert!(!directory.path().join("demucs4").exists());
     }
 
+    /// A source with one file, and the catalogue entry that points to it.
+    async fn source(file: &str) -> Vec<ModelEntry> {
+        const CONTENT: &[u8] = b"stands for weights";
+        let routes = axum::Router::new().route("/model", axum::routing::get(|| async { CONTENT }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+        let mut entry = model_catalogue().remove(0);
+        entry.url = format!("http://{address}/{file}");
+        entry.bytes = CONTENT.len() as u64;
+        entry.sha256 =
+            "e9316ef7f253a7858736a2a2f2b1d77820f89fae2edaac12f9e9323b039d73a3".to_owned();
+        vec![entry]
+    }
+
+    const DOWNLOAD: ModelCommand = ModelCommand::Download {
+        model: SplitModel::DemucsFour,
+        confirmed: false,
+    };
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_agreed_download_shows_its_progress_and_installs_the_model() {
+        let directory = tempfile::tempdir().unwrap();
+        let entries = source("model").await;
+        let path = directory.path().to_owned();
+
+        let (result, output) =
+            tokio::task::spawn_blocking(move || run_in(&path, entries, &DOWNLOAD, "y\n"))
+                .await
+                .unwrap();
+
+        result.unwrap();
+        assert!(output.contains("100 %"), "{output}");
+        assert!(output.contains("installed demucs4"));
+        assert!(
+            directory
+                .path()
+                .join("demucs4")
+                .join(veltrunox_server_adapters::MODEL_FILE)
+                .is_file()
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_download_that_fails_says_why_and_leaves_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let entries = source("nothing").await;
+        let path = directory.path().to_owned();
+
+        let (result, _) =
+            tokio::task::spawn_blocking(move || run_in(&path, entries, &DOWNLOAD, "yes\n"))
+                .await
+                .unwrap();
+
+        let refused = result.unwrap_err().to_string();
+        assert!(refused.contains("could not be reached"), "{refused}");
+        assert!(!directory.path().join("demucs4").exists());
+    }
+
+    #[test]
+    fn every_failure_is_told_in_words() {
+        for failure in [
+            DownloadFailure::Network,
+            DownloadFailure::Checksum,
+            DownloadFailure::Storage,
+            DownloadFailure::Cancelled,
+        ] {
+            assert!(!failure_text(failure).is_empty());
+        }
+    }
+
     #[test]
     fn without_a_program_that_uses_them_there_are_no_models() {
         let directory = tempfile::tempdir().unwrap();

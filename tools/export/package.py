@@ -8,18 +8,22 @@ The original file is a zip archive; the recipe names its entries, so the program
 assembles needs to read no pickle and runs nothing from the file.
 
     package.py WEIGHTS.th GRAPH.onnx OUTPUT_DIRECTORY
+
+All three lie below the working directory.
 """
 import hashlib
 import json
 import sys
 import zipfile
-from pathlib import Path
+from fractions import Fraction
 
 import demucs_infer  # noqa: F401 -- resolves the module names the pickle refers to
 import numpy
 import onnx
 import torch
+from demucs_infer.htdemucs import HTDemucs
 from onnx import numpy_helper
+from work_paths import in_working_directory
 
 # Values up to this size stay in the graph.
 SMALL = 4096
@@ -44,10 +48,25 @@ def without_traces(model):
         assert not any(a.HasField("g") for n in graph.node for a in n.attribute), "subgraphs"
 
 
+def state_of(weights):
+    """The tensors of the weights file. Only what Meta's files need besides them is built;
+    anything else in the file is refused rather than run."""
+    needed = [
+        (HTDemucs, "demucs.htdemucs.HTDemucs"),
+        Fraction,
+        (numpy._core.multiarray.scalar, "numpy.core.multiarray.scalar"),
+        numpy.dtype,
+        type(numpy.dtype("float64")),
+    ]
+    with torch.serialization.safe_globals(needed):
+        return torch.load(weights, "cpu", weights_only=True)["state"]
+
+
 def main(weights, graph, output):
-    output = Path(output)
+    weights, graph = in_working_directory(weights), in_working_directory(graph)
+    output = in_working_directory(output)
     output.mkdir(parents=True, exist_ok=True)
-    state = torch.load(weights, "cpu", weights_only=False)["state"]
+    state = state_of(weights)
     with zipfile.ZipFile(weights) as archive:
         entries = {
             archive.read(entry): entry for entry in archive.namelist() if "/data/" in entry
@@ -98,12 +117,12 @@ def main(weights, graph, output):
 
     without_traces(model)
     shipped = model.SerializeToString()
-    for trace in (b"site-packages", b"export_demucs", str(Path(graph).resolve().parent).encode()):
+    for trace in (b"site-packages", b"export_demucs", str(graph.parent).encode()):
         assert trace not in shipped, f"the graph still names {trace}"
     (output / "graph.onnx").write_bytes(shipped)
     (output / "constants.bin").write_bytes(bytes(constants))
     recipe = {
-        "original_sha256": hashlib.sha256(Path(weights).read_bytes()).hexdigest(),
+        "original_sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
         "pieces": pieces,
     }
     (output / "recipe.json").write_text(json.dumps(recipe, separators=(",", ":")))

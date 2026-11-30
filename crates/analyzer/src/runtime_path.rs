@@ -50,6 +50,28 @@ pub fn add_delivered(command: &mut Command, program: &Path) {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn only_a_delivery_with_libraries_changes_where_they_are_searched() {
+        let directory = tempfile::tempdir().unwrap();
+        let program = directory.path().join("analyzer");
+        let searched = || {
+            let mut command = Command::new(&program);
+            add_delivered(&mut command, &program);
+            command
+                .get_envs()
+                .find(|(name, _)| *name == SEARCH_PATH)
+                .and_then(|(_, value)| value.map(OsString::from))
+        };
+        assert_eq!(searched(), None);
+
+        let libraries = directory.path().join(OPENVINO);
+        std::fs::create_dir(&libraries).unwrap();
+
+        let found = searched().unwrap();
+        assert_eq!(env::split_paths(&found).next(), Some(libraries));
+    }
+
     #[test]
     fn the_delivered_libraries_are_searched_first() {
         let before = env::join_paths(["one", "two"]).unwrap();

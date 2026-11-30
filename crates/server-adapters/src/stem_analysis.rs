@@ -621,6 +621,56 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_program_gets_the_work_and_says_what_it_can() {
+        let directory = tempfile::tempdir().unwrap();
+        let written = script(
+            "delivered-split",
+            Body {
+                unix: r#"test "$4" = "--models""#,
+                windows: r#"if not "%~4"=="--models" exit /b 1"#,
+            },
+        );
+        let installed = script(
+            "installed-work",
+            Body {
+                unix: "exit 0",
+                windows: "exit /b 0",
+            },
+        );
+        // In a folder of its own, since its graphs lie beside it.
+        let delivered = directory.path().join(written.file_name().unwrap());
+        std::fs::rename(&written, &delivered).unwrap();
+        let models = directory.path().join("models");
+        std::fs::create_dir_all(models.join("demucs4")).unwrap();
+        std::fs::write(models.join("demucs4").join(MODEL_FILE), b"x").unwrap();
+        let graphs = delivered.with_file_name("graphs").join("demucs4");
+        std::fs::create_dir_all(&graphs).unwrap();
+        std::fs::write(graphs.join("graph.onnx"), b"x").unwrap();
+        let chosen = ChosenSeparator::new(
+            Some((delivered.as_path(), models.as_path())),
+            Some(ProgramSeparator::new(&installed)),
+        );
+        let unused = Path::new("unused");
+        let split = |model| chosen.separate(unused, "title", model, unused, &|_| {});
+
+        let by_the_delivered = split(SplitModel::DemucsFour);
+        let by_the_installed = split(SplitModel::Vocals);
+        let structure = chosen.find_structure(&[("drums", unused)], unused, &|_| {});
+
+        assert!(ChosenSeparator::has_graph(
+            &delivered,
+            SplitModel::DemucsFour
+        ));
+        assert!(chosen.finds_structure());
+        assert!(ProgramSeparator::new(&installed).finds_structure());
+        assert_eq!(chosen.splittable(), SplitModel::ALL);
+        std::fs::remove_file(installed).unwrap();
+        assert_eq!(by_the_delivered, Ok(()));
+        assert_eq!(by_the_installed, Ok(()));
+        assert_eq!(structure, Ok(()));
+    }
+
+    #[test]
     fn an_installation_splits_with_the_models_that_lie_in_it() {
         let directory = tempfile::tempdir().unwrap();
         let program =
