@@ -482,3 +482,13 @@ Environment: WSL2 with Ubuntu 26.04 on the Windows machine above; Rust 1.100.0, 
 - Audible stems of the MP3 21 to 31 dB below PyTorch after Ogg, as on Windows.
 
 Limits: `scripts/build-release.sh` itself (needs Flutter for the web app) and the installer with its service were not run; WSL2 has no sound card; Linux without a virtual machine was not tried; nothing was heard.
+
+## Server release on Linux and splitting in the web interface (2026-11-30)
+
+Environment: WSL2 as above, Flutter 3.50.1; the web interface in an embedded browser on the Windows host.
+
+- `scripts/build-release.sh` ran through and produced the server with the web app, the analyzer, graphs and OpenVINO (136 MB); no checked-in file changed.
+- The server from that folder, with test data and a test account: an artificial recording of three minutes was split into four stems from the stems page; progress was shown, then the four lanes.
+- Seen there: the split menu still offers models that are not installed, and “Create regions” is offered although nothing installed finds the song structure.
+
+Limits: nothing was heard (no sound card); the installer and its service were not run; Linux without a virtual machine was not tried.
