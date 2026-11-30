@@ -2,10 +2,17 @@
 
 ## Unreleased
 
-- CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - Fixed (Windows): while dragging in the mixer, what was shown fell behind the pointer and the audio. The application draws with Skia instead of Impeller (ADR-017).
 - Windows: the desktop application has a Windows target (x64; ADR-017) with its data in `%LOCALAPPDATA%\Veltrunox` and one instance per user. Fixed on the way: streaming from the unpacked cache did not compile on Windows. A CI job builds and tests on Windows.
 - Analysis on Windows: the server starts the interpreter of the analysis environment without a console window, and the memory guard counts the whole process tree. `tools/analysis/install.sh` and `download_roformer.sh` are replaced on all systems by `install.py` and `download_roformer.py`, run with `uv run --no-project`; Python is now part of the installation. Run `install.py` again after updating. The interface says “this computer” instead of “this Mac”.
+- Design specification: one transport bar on Player, Stems and Library, stem faders in the player (“Playback” / “Mix”), the mixer page becomes “Stems”.
+- A transport bar on Player, Mixer and Library: loaded recording with the key and tempo that sound, transport, a scrubbable overview of the whole recording, “Original” / “Mix” and volume; the space bar plays on all three. It replaces the player’s header, transport row, volume panel and the “Stems” switch of the mixer.
+- The player switches below the waveform between “Playback” (tempo, pitch) and “Mix” (one upright fader with solo and mute per stem); a side that differs from the original is marked.
+- The mixer page is now “Stems”: lanes with volume, solo and mute (on a phone above each waveform) and no tempo or pitch panels. The German interface calls stems “Spuren” instead of “Segmente”.
+- Library: the details offer “Open in stems”; “Play” starts a recording and stays in the library.
+- Without a loaded recording only the library can be chosen. The transport bar’s volume is a button that opens an upright slider at the right edge (phones keep the sheet). The hint that the original plays is gone.
+- CI: SonarCloud analyses main and pull requests from this repository as part of the build, with test coverage for Rust and Dart.
+- CI: third-party GitHub Actions are pinned to commit hashes; the Rust toolchain version is passed to its action as an input.
 - A recording played without stems is decoded into memory again and starts without being unpacked first; only recordings larger than half of the available memory are streamed. Stems are unpacked in the background when their recording is selected and can be switched on once they are ready. Writing is limited to 3 MB/s only while playback reads from the card.
 - Playback streams from the unpacked cache (ADR-016): the memory it needs no longer grows with the length of a recording or the number of stems. A recording missing from the cache is unpacked when selected; stems join once they are ready while the original plays. Clients show the progress, and why it failed (`audio_preparation` event).
 - Second step of ADR-016, no change in behaviour: the engine reads through a frame source and can wait for audio that is not there yet. The audio still comes from memory.

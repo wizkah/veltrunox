@@ -26,6 +26,7 @@ class SettingsControls extends StatelessWidget {
     required this.onTargetTempo,
     this.analysis,
     this.sideBySide = false,
+    this.fill = false,
     super.key,
   });
 
@@ -38,6 +39,9 @@ class SettingsControls extends StatelessWidget {
 
   /// The panels stand next to each other instead of one above the other.
   final bool sideBySide;
+
+  /// Side by side the panels take the height they are given.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +57,9 @@ class SettingsControls extends StatelessWidget {
       );
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: fill
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
       children: [
         for (final (index, panel) in panels.indexed) ...[
           if (index > 0) const SizedBox(width: AppSpace.s4),

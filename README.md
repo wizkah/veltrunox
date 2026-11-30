@@ -25,7 +25,7 @@ Taken in a desktop browser with synthesised demo recordings.
 - One playback state shared by all connected clients. The audio comes out of the server, not the clients.
 - Detection of tuning (for example 412 Hz), key (for example A major) and tempo (bpm); tuning and key can be adjusted.
 - Playback speed from 0.5× to 2× at constant pitch, also by entering a target tempo.
-- Stems with a mixer; an optional external program separates them and finds the song sections (see `tools/analysis/README.md` for the terms of its models).
+- Stems with a mix in the player and a page of their own; an optional external program separates them and finds the song sections (see `tools/analysis/README.md` for the terms of its models).
 - Accounts with the roles admin, user and an optional guest.
 - Export and import of bookmarks as JSON or CSV, API tokens and an MCP server for LLMs.
 - Interface in German and English.

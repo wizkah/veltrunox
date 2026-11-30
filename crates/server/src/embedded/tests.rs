@@ -155,3 +155,22 @@ fn guest_access_alone_is_enough_and_nobody_on_the_network_can_become_admin() {
         assert_eq!(setup.send().await.unwrap().status(), StatusCode::NOT_FOUND);
     });
 }
+
+#[test]
+fn an_installed_analysis_program_is_offered() {
+    let directory = tempfile::tempdir().unwrap();
+    assert!(start(directory.path()).app.stem_jobs.is_none());
+
+    // What the installer leaves behind, on either platform.
+    let analysis = directory.path().join("analysis");
+    let scripts = analysis.join("venv").join("Scripts");
+    std::fs::create_dir_all(&scripts).unwrap();
+    for file in [
+        analysis.join("run"),
+        analysis.join("analyze.py"),
+        scripts.join("python.exe"),
+    ] {
+        std::fs::write(file, "").unwrap();
+    }
+    assert!(start(directory.path()).app.stem_jobs.is_some());
+}

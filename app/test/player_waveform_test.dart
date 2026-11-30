@@ -12,12 +12,10 @@ import 'package:veltrunox_app/features/library/recording_source.dart';
 import 'package:veltrunox_app/features/library/recording_summary.dart';
 import 'package:veltrunox_app/features/markers/marker.dart';
 import 'package:veltrunox_app/features/markers/marker_controller.dart';
-import 'package:veltrunox_app/shared_ui/panel_surface.dart';
 import 'package:veltrunox_app/features/player/player_controller.dart';
+import 'package:veltrunox_app/features/player/player_screen.dart';
 import 'package:veltrunox_app/features/player/player_state.dart';
-import 'package:veltrunox_app/features/player/position_slider.dart';
 import 'package:veltrunox_app/features/player/settings_panel.dart';
-import 'package:veltrunox_app/features/player/volume_control.dart';
 import 'package:veltrunox_app/features/waveform/label_layer.dart';
 import 'package:veltrunox_app/features/waveform/region_handle.dart';
 import 'package:veltrunox_app/features/waveform/region_lanes.dart';
@@ -144,14 +142,17 @@ Future<_App> _pump(
   return _App(player, markers, waveforms, container);
 }
 
+/// The waveform of the player itself; the transport bar has its own overview.
+Finder get _stage => find.descendant(
+  of: find.byType(PlayerScreen),
+  matching: find.byType(WaveformRenderer),
+);
+
 void main() {
-  testWidgets('a scanned recording shows the waveform instead of the slider', (
-    tester,
-  ) async {
+  testWidgets('a scanned recording shows its waveform', (tester) async {
     final app = await _pump(tester);
 
-    expect(find.byType(WaveformRenderer), findsOneWidget);
-    expect(find.byKey(positionSliderKey), findsNothing);
+    expect(_stage, findsOneWidget);
     expect(app.waveforms.requests, [1]);
     expect(find.text('Einsatz'), findsWidgets);
   });
@@ -161,7 +162,7 @@ void main() {
   ) async {
     final app = await _pump(tester, scanned: false);
 
-    expect(find.byType(WaveformRenderer), findsNothing);
+    expect(_stage, findsNothing);
     expect(
       find.text('Für diese Aufnahme gibt es noch keine Wellenform.'),
       findsOneWidget,
@@ -219,7 +220,7 @@ void main() {
   ) async {
     final app = await _pump(tester);
 
-    final origin = tester.getTopLeft(find.byType(WaveformRenderer));
+    final origin = tester.getTopLeft(_stage);
     await tester.tapAt(origin + const Offset(300, 60));
     await tester.pump();
 
@@ -229,8 +230,8 @@ void main() {
 
   testWidgets('dragging the playhead scrubs the shared player', (tester) async {
     final app = await _pump(tester);
-    final origin = tester.getTopLeft(find.byType(WaveformRenderer));
-    final width = tester.getSize(find.byType(WaveformRenderer)).width;
+    final origin = tester.getTopLeft(_stage);
+    final width = tester.getSize(_stage).width;
     final playheadX = 10000 / 72936 * width;
 
     final gesture = await tester.startGesture(origin + Offset(playheadX, 60));
@@ -285,47 +286,20 @@ void main() {
   });
 
   group('layout', () {
-    testWidgets('on a wide screen the markers stand left and the volume right '
-        'of the waveform and the transport', (tester) async {
+    testWidgets('on a wide screen the markers stand left of the waveform', (
+      tester,
+    ) async {
       await _pump(tester);
-      final waveform = tester.getRect(find.byType(WaveformRenderer));
+      final waveform = tester.getRect(_stage);
       final markers = tester.getTopLeft(find.text('Markierungen'));
-      final volume = tester.getTopLeft(find.text('Lautstärke'));
-      final play = tester.getCenter(find.byIcon(Icons.play_arrow).last);
-
       expect(markers.dx, lessThan(waveform.left));
-      expect(volume.dx, greaterThan(waveform.right));
-      expect(volume.dx, greaterThan(play.dx));
-      // The volume reaches from the waveform's level down to the transport.
-      expect(volume.dy, lessThan(play.dy));
-    });
-
-    testWidgets('on a wide screen the volume panel reaches down to the pitch '
-        'panel, which reaches the right edge', (tester) async {
-      await _pump(tester);
-      final volume = tester.getRect(
-        find.ancestor(
-          of: find.byKey(volumeSliderKey),
-          matching: find.byType(PanelSurface),
-        ),
-      );
-      final pitch = tester.getRect(
-        find.ancestor(
-          of: find.text('Tonhöhe'),
-          matching: find.byType(SettingsPanel),
-        ),
-      );
-      // The volume ends where the pitch panel begins, which reaches the edge.
-      expect(volume.bottom, lessThanOrEqualTo(pitch.top));
-      expect(pitch.top - volume.bottom, lessThan(24));
-      expect(pitch.right, greaterThanOrEqualTo(volume.right - 0.5));
     });
 
     testWidgets('on a narrow screen the way to the markers is above the '
         'waveform', (tester) async {
       await _pump(tester, width: 500);
       final opener = tester.getTopLeft(find.text('Markierungen (2)'));
-      final waveform = tester.getTopLeft(find.byType(WaveformRenderer));
+      final waveform = tester.getTopLeft(_stage);
       expect(opener.dy, lessThan(waveform.dy));
     });
   });
@@ -347,7 +321,7 @@ void main() {
 
   group('on a tall screen', () {
     testWidgets('the page fits and only the regions scroll', (tester) async {
-      await _pump(tester, height: 800, extraRegions: 12);
+      await _pump(tester, height: 900, extraRegions: 12);
       expect(tester.takeException(), isNull);
       final lanes = find.byType(RegionLanes);
       final scrollable = find.ancestor(
@@ -371,10 +345,7 @@ void main() {
         'the bottom', (tester) async {
       await _pump(tester);
       expect(tester.takeException(), isNull);
-      expect(
-        tester.getSize(find.byType(WaveformRenderer)).height,
-        greaterThan(200),
-      );
+      expect(tester.getSize(_stage).height, greaterThan(200));
       final pitch = tester.getRect(
         find.ancestor(
           of: find.text('Tonhöhe'),

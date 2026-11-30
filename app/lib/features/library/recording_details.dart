@@ -10,11 +10,12 @@ import 'recording_summary.dart';
 import 'stems_badge.dart';
 
 /// What the library knows about one recording, and what can be done with it:
-/// open it in the player (the main action) or play it at once. On a narrow screen it is a view of its own, with a way [onBack].
+/// open it in the player (the main action) or on the stems page, or play it at once. On a narrow screen it is a view of its own, with a way [onBack].
 class RecordingDetails extends StatelessWidget {
   const RecordingDetails({
     required this.recording,
     required this.onOpenInPlayer,
+    required this.onOpenInStems,
     required this.onPlay,
     this.preview,
     this.onRename,
@@ -29,6 +30,9 @@ class RecordingDetails extends StatelessWidget {
   /// does not know how it is made.
   final Widget? preview;
   final VoidCallback onOpenInPlayer;
+
+  /// Offered with and without stems, as that is where a recording is split.
+  final VoidCallback onOpenInStems;
   final VoidCallback onPlay;
 
   /// Only for those who may manage recordings; without them the actions are not shown.
@@ -75,6 +79,16 @@ class RecordingDetails extends StatelessWidget {
               label: LibraryTexts.openInPlayer,
               icon: Icons.open_in_new,
               onPressed: onOpenInPlayer,
+            ),
+          ),
+          const SizedBox(height: AppSpace.s3),
+          SizedBox(
+            width: double.infinity,
+            child: ActionButton(
+              label: LibraryTexts.openInStems,
+              icon: Icons.call_split,
+              kind: ActionKind.secondary,
+              onPressed: onOpenInStems,
             ),
           ),
           const SizedBox(height: AppSpace.s3),

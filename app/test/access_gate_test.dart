@@ -20,6 +20,7 @@ Future<_Setup> _pump(
   WidgetTester tester, {
   FakeAccessSource? source,
   String? savedToken,
+  bool localOwner = false,
 }) async {
   tester.view.physicalSize = const Size(800, 1000);
   tester.view.devicePixelRatio = 1;
@@ -31,6 +32,7 @@ Future<_Setup> _pump(
       overrides: [
         accessSourceProvider.overrideWithValue(fake),
         tokenStoreProvider.overrideWithValue(tokens),
+        localOwnerProvider.overrideWithValue(localOwner),
       ],
       child: MaterialApp(
         theme: buildAppTheme(),
@@ -233,6 +235,17 @@ void main() {
       expect(find.text('Benutzername'), findsOneWidget);
       expect(setup.tokens.token, isNull);
       expect(setup.source.calls, contains('signOut'));
+    });
+
+    testWidgets('the owner of the application is named and cannot sign out', (
+      tester,
+    ) async {
+      await _pump(tester, savedToken: 'saved', localOwner: true);
+      await tester.tap(find.byTooltip('Konto'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('An diesem Rechner (alle Rechte)'), findsOneWidget);
+      expect(find.text('Abmelden'), findsNothing);
     });
 
     testWidgets('only the admin sees the user administration', (tester) async {

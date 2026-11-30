@@ -22,7 +22,7 @@ final stemSetBusyProvider = NotifierProvider<StemSetBusy, bool>(
 );
 
 /// Splitting, choosing and deleting stem sets, regions, import and export of a recording's stems, with the questions before
-/// and the notices after. Used by the mixer page.
+/// and the notices after. Used by the stems page.
 class StemSetActions {
   const StemSetActions(this.context, this.ref, this.recordingId);
 

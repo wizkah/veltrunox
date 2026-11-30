@@ -12,6 +12,7 @@ import '../features/player/player_screen.dart';
 import '../features/waveform/waveform_view_controller.dart';
 import 'bookmark_exchange.dart';
 import 'loaded_recording.dart';
+import 'player_mix.dart';
 import 'player_waveform.dart';
 
 /// The player with the markers of its recording wired to it: playing a marker
@@ -24,9 +25,8 @@ class PlayerPage extends ConsumerWidget {
     final recordingId = ref.watch(
       playerStateProvider.select((state) => state.value?.recordingId),
     );
-    final recording = ref.watch(loadedRecordingProvider);
+    final lengthMs = ref.watch(loadedRecordingProvider)?.lengthMs;
     final analysis = ref.watch(loadedAnalysisProvider);
-    final lengthMs = recording?.lengthMs;
     final connected =
         ref.watch(connectionStatusProvider).value == ConnectionStatus.connected;
     final player = ref.read(playerControllerProvider);
@@ -55,13 +55,13 @@ class PlayerPage extends ConsumerWidget {
       onChooseRecording: () => ref
           .read(shellDestinationProvider.notifier)
           .select(ShellDestination.library),
-      title: recording?.title,
       waveform: recordingId == null
           ? null
           : PlayerWaveform(recordingId: recordingId, scanned: lengthMs != null),
       analysis: analysis,
-      lengthMs: lengthMs,
       connected: connected,
+      mix: recordingId == null ? null : PlayerMix(recordingId: recordingId),
+      mixChanged: ref.watch(mixChangedProvider),
       markers: recordingId == null ? null : panel(),
       markerOpener: recordingId == null
           ? null

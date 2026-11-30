@@ -7,8 +7,9 @@ import '../features/player/player_controller.dart';
 import 'bookmark_exchange.dart';
 import 'recording_preview.dart';
 
-/// The library with its recordings wired to the shared player: opening or
-/// playing one loads it and leads to the player.
+/// The library with its recordings wired to the shared player: opening one
+/// loads it and leads to the player or the stems page; playing one loads and
+/// plays it while the library stays.
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
 
@@ -19,6 +20,12 @@ class LibraryPage extends ConsumerWidget {
     );
     final player = ref.read(playerControllerProvider);
     final shell = ref.read(shellDestinationProvider.notifier);
+    // Opening loads the recording for everybody and shows its page.
+    void open(int id, ShellDestination destination) {
+      if (id != loadedId) player.select(id);
+      shell.select(destination);
+    }
+
     return LibraryScreen(
       loadedId: loadedId,
       exchange: const BookmarkExchangeMenu(),
@@ -28,17 +35,14 @@ class LibraryPage extends ConsumerWidget {
               recordingId: recording.id,
               lengthMs: recording.lengthMs!,
             ),
-      onOpenInPlayer: (id) {
-        if (id != loadedId) player.select(id);
-        shell.select(ShellDestination.player);
-      },
+      onOpenInPlayer: (id) => open(id, ShellDestination.player),
+      onOpenInStems: (id) => open(id, ShellDestination.stems),
       onPlay: (id) {
         if (id == loadedId) {
           player.play();
         } else {
           player.selectAndPlay(id);
         }
-        shell.select(ShellDestination.player);
       },
     );
   }

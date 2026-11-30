@@ -33,4 +33,5 @@ abstract final class WaveformTexts {
       tr('Abspielen: $name', 'Play: $name');
   static String moreRegions(int count) =>
       tr('$count weitere Regionen', '$count more regions');
+  static String get position => tr('Position', 'Position');
 }

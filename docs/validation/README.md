@@ -357,6 +357,60 @@ Environment: macOS, Apple M3, 8 GB; release build of the application on an exter
 
 Limits: nothing was reported about how the stems sound, switching between sets, creating regions or the package file dialogs; time and memory of the run were not measured.
 
+## Transport bar (2026-11-28)
+
+Environment: macOS; Flutter widget tests; Playwright with Chromium; web build checked by hand in an embedded browser.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed. Two browser tests had to be adapted: the semantics layer of the volume slider, now on every page, covers the page, so the account menu is no longer operated by a real mouse click there; a real click on it without the accessibility layer worked.
+- By hand: one row at 1400 and 1200 px, two rows at 1000 px, phone width with the bar above the navigation and its sheet; a tap in the overview moved the position.
+
+Limits: nothing was heard; no touch device; dragging in the overview, “Original | Mix” with real stems and the macOS application were not checked by hand.
+
+## Mix in the player (2026-11-29)
+
+Environment: macOS; Flutter widget tests; Playwright with Chromium; web build checked by hand in an embedded browser with a test package of four stems (four copies of one recording).
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: switching between “Playback” and “Mix”, dragging and clicking faders, muting, the mark on the hidden side, the hint while the original plays; 1400 × 850, 1200 × 750 and phone width.
+
+Limits: nothing was heard (the stems were copies); no touch device; more than four stems only in widget tests.
+
+## Stems page (2026-11-29)
+
+Environment: as above, with the same test package of four stems.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: the page with its four lanes at 1400 × 850 and phone width (solo and mute above each waveform there), solo and mute, “Original” / “Mix” from the transport bar.
+
+Limits: nothing was heard; splitting, creating regions, import and export were not run again by hand.
+
+## Library actions (2026-11-29)
+
+Environment: as above.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: “Play” starts the recording and the library stays; “Open in stems” loads another recording and shows its stems page.
+
+Limits: nothing was heard; no touch device.
+
+## Hint, navigation and volume panel (2026-11-29)
+
+Environment: as above.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed; the account menu is operated by a real mouse click again.
+- By hand: without a loaded recording Player and Stems cannot be chosen; the volume panel at the right edge opens, follows a drag and closes with Escape.
+
+Limits: tablet and phone widths were not looked at again; no touch device.
+
+## Stem volume on the stems page (2026-11-29)
+
+Environment: as above, with the test package of four stems.
+
+- Flutter analysis and tests, and the browser tests (16, plus the reconnect test) passed.
+- By hand: sliders in the lanes at 1400 × 850 and phone width; a click changed the volume of one stem.
+
+Limits: nothing was heard; no touch device.
+
 ## Windows: server, analysis and parts of the application (2026-11-28)
 
 Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; Rust 1.100.0 (MSVC), libclang 23.1.6, Flutter 3.50.1, Visual Studio Build Tools 2022; analysis on the CPU, installed with `install.py` into an empty directory. Test audio was synthesised (180 s: drums, bass, chords, melody) and silence.

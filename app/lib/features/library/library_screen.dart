@@ -25,6 +25,7 @@ class LibraryScreen extends ConsumerWidget {
   const LibraryScreen({
     required this.loadedId,
     required this.onOpenInPlayer,
+    required this.onOpenInStems,
     required this.onPlay,
     this.previewBuilder,
     this.exchange,
@@ -34,6 +35,7 @@ class LibraryScreen extends ConsumerWidget {
   /// The recording the player has loaded.
   final int? loadedId;
   final ValueChanged<int> onOpenInPlayer;
+  final ValueChanged<int> onOpenInStems;
   final ValueChanged<int> onPlay;
 
   /// Builds the picture of a recording shown above its details.
@@ -182,6 +184,7 @@ class LibraryScreen extends ConsumerWidget {
     recording: recording,
     preview: previewBuilder?.call(recording),
     onOpenInPlayer: () => onOpenInPlayer(recording.id),
+    onOpenInStems: () => onOpenInStems(recording.id),
     onPlay: () => onPlay(recording.id),
     onRename: _manages(ref)
         ? () => renameRecordingFlow(context, ref, recording)
