@@ -107,7 +107,7 @@ veltrunox-server models list
 veltrunox-server models download demucs4
 ```
 
-Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. macOS is not delivered with the program yet.
+Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. The macOS application is delivered with the program; to split with it, `target/onnxruntime/macos/` must hold `libonnxruntime.dylib` (arm64, 1.32.0) and a folder `licenses/` when the application is built, and the Mac needs macOS 14. No script fetches the library yet, and a release of the server for macOS does not exist.
 
 ## Windows application
 

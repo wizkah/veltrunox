@@ -505,3 +505,16 @@ Environment: Windows 11 Pro x64; release builds of server and analyzer with the 
 From the original source, over HTTPS: a download of Demucs 6 was cancelled in the interface and left no file; Demucs 4 was downloaded there with progress, and “Split” became available without reloading after the dialog was closed; Demucs 6 was downloaded on the command line while the server ran, with progress, and the server offered it. Both files had the sums of the catalogue and split the recording into four and six stems.
 
 Limits: the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.
+
+## Analyzer on macOS (2026-11-30)
+
+Environment: macOS, Apple M3, 8 GB; release builds; ONNX Runtime 1.32.0 (library of Microsoft's Python package) with CoreML restricted to the CPU; a real recording of 268 s (44.1 kHz WAV).
+
+- Analyzer tests and Clippy for the analyzer passed.
+- Four and six stems: 66 to 75 s with the models on the internal disk (about 110 to 120 s on an external one), at most 2.0 GB resident; stems as long as the recording.
+- Distance of the decoded Ogg stems from PyTorch with the original weights: audible stems 21 to 31 dB, as on Windows; the two nearly silent stems of the six-stem model 2 and 5 dB.
+- A split that was killed left about 600 MB of compiled CoreML files in the temporary directory of the system. Fixed: they are kept beside the model; after killing a split nothing was left in the temporary directory, and the next run removed the folder.
+- A headless server with the analyzer beside it split 30 s into four stems over its HTTP API (97 s, data on an external disk).
+- The built application holds analyzer, graphs and ONNX Runtime, its signature verifies, and the analyzer ran from the bundle with an empty environment. The application, started with a data directory of the test, split 30 s into four stems from the stems page (under a minute) and showed the lanes.
+
+Limits: nothing was heard; the model weights were put into the data directory, not downloaded in the application; the web interface was not used; no script fetches ONNX Runtime; the application was not tried on another Mac or on macOS before 14 (the library needs 14, the application allows 12).
