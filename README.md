@@ -89,7 +89,7 @@ Without the `embedded-web` feature (the default for `cargo run`), the server ser
 
 ## macOS application
 
-The interface and the server in one program (ADR-014). It needs Xcode and, for the web app it offers to browsers, a prior web build.
+The interface and the server in one program (ADR-014). It runs on macOS 14 or newer on Apple silicon. To build it needs Xcode and, for the web app it offers to browsers, a prior web build.
 
 ```sh
 ./scripts/build-web.sh
@@ -107,7 +107,7 @@ veltrunox-server models list
 veltrunox-server models download demucs4
 ```
 
-Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. The macOS application is delivered with the program; to split with it, run `scripts/fetch-onnxruntime.sh` before building the application (it fetches ONNX Runtime from Microsoft’s package on PyPI); the Mac needs macOS 14. A release of the server for macOS does not exist.
+Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. The macOS application is delivered with the program; to split with it, run `scripts/fetch-onnxruntime.sh` before building the application (it fetches ONNX Runtime from Microsoft’s package on PyPI). A release of the server for macOS does not exist.
 
 ## Windows application
 
