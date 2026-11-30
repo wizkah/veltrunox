@@ -67,6 +67,7 @@ A Cargo workspace with the following boundaries (all crates exist; some are stil
 | `veltrunox-client-adapters` | HTTP and WebSocket client, platform integration |
 | `veltrunox-server` | Server wiring as a library, used by the headless program and by the desktop application, and the headless entry point |
 | `veltrunox-client-bridge` | Entry point of the client core; exposes a narrow API to Flutter (`flutter_rust_bridge`); on native targets it also runs the server of the desktop application (depends on `veltrunox-server`) |
+| `veltrunox-analyzer` | The analysis program (ADR-018): splits a recording into a stem package; depends on `veltrunox-protocol` for the package format and on `veltrunox-server-adapters` for the decoder of the playback |
 | `veltrunox-mcp` | Program for the Model Context Protocol over standard input and output; offers bookmark tools to an LLM through the HTTP API; depends on `veltrunox-protocol`, not on server crates |
 
 Core and application crates import neither adapters nor UI, network, database or runtime types. Protocol types are translated into application commands at the entry point. Crates that must compile to WebAssembly avoid dependencies that do not support that target. Further crates are added only at an actual module or build boundary.

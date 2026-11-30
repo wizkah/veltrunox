@@ -10,6 +10,7 @@ members = [
     "crates/server",
     "crates/client-bridge",
     "crates/mcp",
+    "crates/analyzer",
 ]
 
 [workspace.package]

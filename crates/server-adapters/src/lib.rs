@@ -42,7 +42,7 @@ pub use import::{ImportError, import_directory};
 pub use security::{Argon2Hasher, RandomTokens, SystemWallClock};
 pub use sqlite::SqliteStore;
 pub use state::AppState;
-pub use stem_analysis::ProgramSeparator;
+pub use stem_analysis::{ChosenSeparator, ProgramSeparator};
 pub use stem_package::StemStore;
 pub use unpacked::{UnpackQueue, UnpackedCache};
 pub use upload::UploadStore;

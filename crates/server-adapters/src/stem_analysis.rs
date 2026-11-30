@@ -26,6 +26,8 @@ pub struct ProgramSeparator {
     program: PathBuf,
     /// Goes before all other arguments: the script the program is to run.
     script: Option<PathBuf>,
+    /// Where the program is to look for its models, if it has to be told.
+    models: Option<PathBuf>,
 }
 
 impl ProgramSeparator {
@@ -33,7 +35,14 @@ impl ProgramSeparator {
         Self {
             program: program.to_owned(),
             script: None,
+            models: None,
         }
+    }
+
+    /// For a program that takes the directory of its models.
+    pub fn with_models(mut self, directory: &Path) -> Self {
+        self.models = Some(directory.to_owned());
+        self
     }
 
     /// For a program that is an interpreter.
@@ -74,6 +83,9 @@ impl StemSeparator for ProgramSeparator {
         // The default is what a program does without being told.
         if model != SplitModel::default() {
             command.arg("--model").arg(model.id());
+        }
+        if let Some(models) = &self.models {
+            command.arg("--models").arg(models);
         }
         self.run(command, report)
     }
@@ -119,6 +131,75 @@ impl ProgramSeparator {
             .success()
             .then_some(())
             .ok_or_else(|| format!("the program ended with {status}"))
+    }
+}
+
+/// Chooses the program for each job (ADR-018): the delivered one splits with the Demucs
+/// models that are installed for it; everything else goes to a separately installed program.
+pub struct ChosenSeparator {
+    delivered: Option<DeliveredProgram>,
+    installed: Option<ProgramSeparator>,
+}
+
+struct DeliveredProgram {
+    program: ProgramSeparator,
+    models: PathBuf,
+}
+
+impl ChosenSeparator {
+    /// `delivered` is the program and the directory of its models.
+    pub fn new(delivered: Option<(&Path, &Path)>, installed: Option<ProgramSeparator>) -> Self {
+        Self {
+            delivered: delivered.map(|(program, models)| DeliveredProgram {
+                program: ProgramSeparator::new(program).with_models(models),
+                models: models.to_owned(),
+            }),
+            installed,
+        }
+    }
+
+    /// Whether the model is installed for the delivered program.
+    pub fn delivers(models: &Path, model: SplitModel) -> bool {
+        let directory = models.join(model.id());
+        matches!(model, SplitModel::DemucsFour | SplitModel::DemucsSix)
+            && ["graph.onnx", "original.th"]
+                .iter()
+                .all(|file| directory.join(file).is_file())
+    }
+
+    fn for_model(&self, model: SplitModel) -> Result<&ProgramSeparator, String> {
+        self.delivered
+            .as_ref()
+            .filter(|delivered| Self::delivers(&delivered.models, model))
+            .map(|delivered| &delivered.program)
+            .or(self.installed.as_ref())
+            .ok_or_else(|| format!("no program splits with {}", model.id()))
+    }
+}
+
+impl StemSeparator for ChosenSeparator {
+    fn separate(
+        &self,
+        audio: &Path,
+        title: &str,
+        model: SplitModel,
+        package: &Path,
+        report: &dyn Fn(u8),
+    ) -> Result<(), String> {
+        self.for_model(model)?
+            .separate(audio, title, model, package, report)
+    }
+
+    fn find_structure(
+        &self,
+        stems: &[(&str, &Path)],
+        output: &Path,
+        report: &dyn Fn(u8),
+    ) -> Result<(), String> {
+        self.installed
+            .as_ref()
+            .ok_or("no program finds the song structure")?
+            .find_structure(stems, output, report)
     }
 }
 
@@ -431,6 +512,28 @@ mod tests {
         let outcome = run(&program);
         std::fs::remove_file(program).unwrap();
         assert!(outcome.is_err());
+    }
+
+    #[test]
+    fn only_installed_demucs_models_go_to_the_delivered_program() {
+        let directory = tempfile::tempdir().unwrap();
+        let models = directory.path();
+        for id in ["demucs4", "sw6"] {
+            std::fs::create_dir_all(models.join(id)).unwrap();
+            for file in ["graph.onnx", "original.th"] {
+                std::fs::write(models.join(id).join(file), b"x").unwrap();
+            }
+        }
+        let delivered = Path::new("delivered");
+        let installed = ProgramSeparator::new(Path::new("installed"));
+        let chosen = ChosenSeparator::new(Some((delivered, models)), Some(installed));
+        let program = |model| chosen.for_model(model).unwrap().program.clone();
+
+        assert_eq!(program(SplitModel::DemucsFour), delivered);
+        assert_eq!(program(SplitModel::DemucsSix), Path::new("installed"));
+        assert_eq!(program(SplitModel::RoformerSix), Path::new("installed"));
+        let alone = ChosenSeparator::new(Some((delivered, models)), None);
+        assert!(alone.for_model(SplitModel::Vocals).is_err());
     }
 
     #[test]

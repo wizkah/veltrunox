@@ -448,3 +448,15 @@ Limits: what reaches the screen was not measured, and the measurement used no re
 ## Windows application, reported by the user (2026-11-29)
 
 The user listened to the Windows version and accessed it over plain HTTP, and reported both as tested. Environment: the same machine as above. Which device accessed it, what was played, and the firewall question were not recorded. HTTPS was not part of it.
+
+## Analyzer without Python, Demucs (2026-11-30)
+
+Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; release build, OpenVINO 2026.4.1 on the CPU; a real recording of 268 s (MP3, 48 kHz) and the same as 44.1 kHz WAV.
+
+- Rust tests of the workspace passed.
+- Split into four and six stems: same manifest as from the Python program, stems as long as the recording at its rate; 48 to 50 s and 2.2 to 2.4 GB (Python program: 56 s and 3.9 to 4.6 GB).
+- Distance of the decoded Ogg stems from PyTorch with the original weights, 44.1 kHz input: audible stems 22 to 31 dB (Python program 21 to 31 dB). The two nearly silent stems of the six-stem model (below -80 dBFS) are further off than with Python (3 and 6 dB against 11 and 9 dB); without resampling the same, so it comes from the Vorbis encoder.
+- Decoded and resampled input against ffmpeg, same length and no offset: MP3, WAV and Ogg at 48 kHz and FLAC at 96 kHz 60.3 to 64.2 dB, only just above the limit of 60 dB; below 18 kHz about 100 dB. AAC in M4A differs: ffmpeg cuts the priming samples of the encoder, the decoder of the playback does not (offset 941 frames).
+- Memory limit, missing model, unknown model and ending the watching process behave as intended.
+
+Limits: nothing was heard; macOS (CoreML) was neither built nor run, Linux not run; no run through the server or the interface; graphs and recipes come from an export outside the repository.
