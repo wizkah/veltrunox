@@ -502,4 +502,6 @@ Environment: Windows 11 Pro x64; release builds of server and analyzer with the 
 - On the command line: the list, a download that was not agreed to (nothing was fetched) and deleting.
 - In the web interface: without a model “Split” was disabled with the reason; the dialog showed both models with size, source and terms and asked before downloading; a weights file put into the data directory showed as installed, only that model was offered and splitting into four stems succeeded; deleting it in the dialog disabled “Split” again. “Create regions” was not offered.
 
-Limits: nothing was downloaded from the original source, so HTTPS from it is untested; progress and cancellation were not seen in the interface with a real download; the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.
+From the original source, over HTTPS: a download of Demucs 6 was cancelled in the interface and left no file; Demucs 4 was downloaded there with progress, and “Split” became available without reloading after the dialog was closed; Demucs 6 was downloaded on the command line while the server ran, with progress, and the server offered it. Both files had the sums of the catalogue and split the recording into four and six stems.
+
+Limits: the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.
