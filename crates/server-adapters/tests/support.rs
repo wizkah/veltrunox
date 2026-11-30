@@ -12,7 +12,7 @@ use veltrunox_server_adapters::{
     AppState, Argon2Hasher, RandomTokens, SqliteStore, SystemClock, SystemWallClock, router,
     watch_end,
 };
-use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository};
+use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository, WallClock};
 
 pub const WAIT: Duration = Duration::from_secs(5);
 
@@ -26,23 +26,35 @@ pub async fn start_server(store: Arc<SqliteStore>) -> String {
     format!("http://{address}")
 }
 
-/// Like `start_server`, but with sign-in and rights checks switched on.
+/// A wall clock that stands still, so that a wait the server imposes cannot run out
+/// between two requests of a test.
+struct StoppedClock(u64);
+
+impl WallClock for StoppedClock {
+    fn unix_seconds(&self) -> u64 {
+        self.0
+    }
+}
+
+/// Like `start_server`, but with sign-in and rights checks switched on, at a time that
+/// does not pass.
 pub async fn secured_server() -> String {
     let store = store_with_recording();
+    let wall_clock = Arc::new(StoppedClock(SystemWallClock.unix_seconds()));
     let accounts = Arc::new(
         AccountService::new(
             store.clone(),
             store.clone(),
             Arc::new(Argon2Hasher::new()),
             Arc::new(RandomTokens),
-            Arc::new(SystemWallClock),
+            wall_clock.clone(),
         )
         .unwrap(),
     );
     let api_tokens = Arc::new(ApiTokenService::new(
         store.clone(),
         Arc::new(RandomTokens),
-        Arc::new(SystemWallClock),
+        wall_clock,
     ));
     let app = AppState::new(store, Arc::new(SystemClock::new()))
         .with_accounts(accounts)
