@@ -1,0 +1,61 @@
+//! Where the runtime delivered with the program lies, for the process that loads it.
+
+use std::{
+    env,
+    ffi::OsString,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// The folder of `OpenVINO`'s libraries beside the program.
+const OPENVINO: &str = "openvino";
+/// Names the folders the system and the loader of `OpenVINO` search for libraries.
+const SEARCH_PATH: &str = if cfg!(windows) {
+    "PATH"
+} else {
+    "LD_LIBRARY_PATH"
+};
+/// On macOS the library of ONNX Runtime is named, not searched for.
+const ONNX_RUNTIME: &str = "ORT_DYLIB_PATH";
+const ONNX_RUNTIME_LIBRARY: &str = "libonnxruntime.dylib";
+
+/// `delivered` before what is searched already.
+fn searched_first(delivered: &Path, before: Option<OsString>) -> Option<OsString> {
+    let before = before.unwrap_or_default();
+    let folders = std::iter::once(delivered.to_owned())
+        .chain(env::split_paths(&before).filter(|folder| !folder.as_os_str().is_empty()));
+    env::join_paths(folders).ok()
+}
+
+/// Lets the process of `command` find what lies beside `program`. Without such a delivery
+/// the system finds the runtime as it does otherwise.
+pub fn add_delivered(command: &mut Command, program: &Path) {
+    let beside = |name: &str| -> PathBuf { program.with_file_name(name) };
+    if cfg!(target_os = "macos") {
+        let library = beside(ONNX_RUNTIME_LIBRARY);
+        if library.is_file() && env::var_os(ONNX_RUNTIME).is_none() {
+            command.env(ONNX_RUNTIME, library);
+        }
+        return;
+    }
+    let folder = beside(OPENVINO);
+    if folder.is_dir()
+        && let Some(path) = searched_first(&folder, env::var_os(SEARCH_PATH))
+    {
+        command.env(SEARCH_PATH, path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_delivered_libraries_are_searched_first() {
+        let before = env::join_paths(["one", "two"]).unwrap();
+        let found = searched_first(Path::new("mine"), Some(before)).unwrap();
+        let folders: Vec<PathBuf> = env::split_paths(&found).collect();
+        assert_eq!(folders, ["mine", "one", "two"].map(PathBuf::from));
+        assert_eq!(searched_first(Path::new("mine"), None).unwrap(), "mine");
+    }
+}

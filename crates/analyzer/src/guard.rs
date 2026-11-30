@@ -2,7 +2,7 @@
 //! models can need more memory than there is, and the system then swaps until it stops
 //! responding.
 
-use crate::AnalyzerError;
+use crate::{AnalyzerError, runtime_path};
 use std::{
     env,
     process::{Child, Command, ExitCode, Stdio},
@@ -126,11 +126,15 @@ fn watch(child: &mut Child) -> Result<ExitCode, AnalyzerError> {
 /// Runs this program again, with the same arguments, as a process that is watched. The
 /// work reads its end of the input: it ends if this process does.
 pub fn run() -> Result<ExitCode, AnalyzerError> {
-    let mut child = Command::new(env::current_exe()?)
+    let program = env::current_exe()?;
+    let mut command = Command::new(&program);
+    command
         .args(env::args_os().skip(1))
         .env(GUARDED, "1")
-        .stdin(Stdio::piped())
-        .spawn()?;
+        .stdin(Stdio::piped());
+    // The system reads where to look for libraries when a process starts.
+    runtime_path::add_delivered(&mut command, &program);
+    let mut child = command.spawn()?;
     watch(&mut child)
 }
 
