@@ -459,4 +459,6 @@ Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; release build, Op
 - Decoded and resampled input against ffmpeg, same length and no offset: MP3, WAV and Ogg at 48 kHz and FLAC at 96 kHz 60.3 to 64.2 dB, only just above the limit of 60 dB; below 18 kHz about 100 dB. AAC in M4A differs by what the decoders cut only: the decoder of the playback keeps 1024 priming samples before and 640 samples after what ffmpeg gives; between them both agree (127 dB, compared without resampling). The playback's decoder is the measure (ADR-018).
 - Memory limit, missing model, unknown model and ending the watching process behave as intended.
 
-Limits: nothing was heard; macOS (CoreML) was neither built nor run, Linux not run; no run through the server or the interface; graphs and recipes come from an export outside the repository.
+Through a running headless server (release build, analyzer beside it, no Python installation, a test account, over its HTTP API): a recording as MP3 and as M4A was uploaded and split into four stems, the MP3 also into six; progress arrived, the sets were stored as long as the recording and exported; a model without a program (`sw6`) ended as failed; no analyzer process was left.
+
+Limits: nothing was heard; macOS (CoreML) was neither built nor run, Linux not run; no run through the interface or the desktop application; graphs and recipes come from an export outside the repository.
