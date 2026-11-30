@@ -14,7 +14,7 @@ Trials compared ONNX Runtime, OpenVINO, tract and Burn with PyTorch on Windows (
 
 **Program.** The analysis program is written in Rust and keeps the call interface and the package format of ADR-015, so the server's handling of jobs does not change. It is delivered with the application and keeps stopping itself before it exhausts memory or the system disk.
 
-**Decoding.** The program decodes with the decoder of the playback and resamples to 44.1 kHz itself. This counts as correct if its input differs from the input made with ffmpeg by at least 60 dB below the signal, with the same length and no offset; otherwise ffmpeg is delivered with the program.
+**Decoding.** The program decodes with the decoder of the playback, which says what the frames of a recording are, so that the stems lie exactly on what is played; this holds also where ffmpeg would cut frames, such as the priming samples of AAC. The program resamples to 44.1 kHz itself, which counts as correct if its result differs from ffmpeg's resampling of the same frames by at least 60 dB below the signal, with the same length and no offset. ffmpeg is not delivered.
 
 **Runtimes.**
 
