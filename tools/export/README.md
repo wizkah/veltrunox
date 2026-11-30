@@ -6,9 +6,12 @@ Use a Python 3.11 environment with `tools/analysis/requirements.txt`, `onnx==1.2
 `onnxscript==0.7.2` and `onnxruntime==1.32.0`. The weights file is a Python pickle and can
 run code when loaded: take it from its original source only and check its sum.
 
+Run the scripts in a working directory of your own that holds the weights file; they read and
+write below it only.
+
 ```sh
-python export_demucs.py WEIGHTS.th WORK
-python package.py WEIGHTS.th WORK/htdemucs.onnx OUTPUT
+python CHECKOUT/tools/export/export_demucs.py WEIGHTS.th WORK
+python CHECKOUT/tools/export/package.py WEIGHTS.th WORK/htdemucs.onnx OUTPUT
 ```
 
 `OUTPUT` then holds `graph.onnx`, `constants.bin` and `recipe.json`. `package.py` removes

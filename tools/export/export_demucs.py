@@ -3,18 +3,20 @@ the analyzer computes itself, with the inputs and outputs of Intel's OpenVINO co
 
     export_demucs.py WEIGHTS.th OUTPUT_DIRECTORY
 
+Both lie below the working directory.
+
 The weights file is a Python pickle and can run code when loaded; take it from Meta only and
 check it against its sum.
 """
 import sys
 import time
-from pathlib import Path
 
 import numpy
 import onnxruntime
 import torch
 from demucs_infer.states import load_model
 from einops import rearrange
+from work_paths import in_working_directory
 
 
 class Core(torch.nn.Module):
@@ -81,10 +83,10 @@ def normalised(values, dimensions):
 
 
 def main(weights, output):
-    output = Path(output)
+    weights, output = in_working_directory(weights), in_working_directory(output)
     output.mkdir(parents=True, exist_ok=True)
     torch.backends.mha.set_fastpath_enabled(False)
-    model = load_model(Path(weights)).eval()
+    model = load_model(weights).eval()
     core = Core(model).eval()
 
     # A segment of the model, as the program feeds it.
