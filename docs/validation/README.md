@@ -519,3 +519,12 @@ Environment: macOS, Apple M3, 8 GB; release builds; ONNX Runtime 1.32.0 (library
 - `scripts/fetch-onnxruntime.sh` fetched the package from PyPI, checked its sum and gave the same library as used above; the application built with it holds it, and its analyzer ran from the bundle.
 
 Limits: nothing was heard; the model weights were put into the data directory, not downloaded in the application; the web interface was not used; the application was not tried on another Mac. It now requires macOS 14, as the library does; before 14 nothing was tried.
+
+## Model management in the macOS application (2026-11-30)
+
+Environment: macOS, Apple M3, 8 GB; release build of the application, started with a data directory of the test without any model.
+
+- Operated by hand in the “Models” dialog: downloading Demucs 4 from the original source, cancelling a download and deleting a model behaved as expected, and “Split” was disabled without a model.
+- Seen in the data directory afterwards: the downloaded weights have the sum of the catalogue, one recording was split into four stems, and no compiled CoreML files were left beside the model.
+
+Limits: nothing was heard; the dialog was not looked at on a phone or tablet.
