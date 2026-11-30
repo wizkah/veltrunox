@@ -12,6 +12,7 @@ import '../features/mixer/mixer_source.dart';
 import '../features/mixer/mixer_texts.dart';
 import '../features/mixer/stem_actions_bar.dart';
 import '../features/mixer/stem_set_picker.dart';
+import '../features/models/models_controller.dart';
 import '../features/player/player_controller.dart';
 import '../features/player/no_recording_notice.dart';
 import '../features/player/player_texts.dart';
@@ -114,10 +115,16 @@ class _StemsArea extends ConsumerWidget {
       view.zoomByButton(factor, playheadMs: position ?? 0);
     }
 
-    final canAnalyse =
-        canManage && connected && overview.analysisAvailable && percent == null;
+    final idle = canManage && connected && percent == null;
+    final canSplit = idle && overview.analysisAvailable;
+    final lacksModel = canSplit && overview.splitModels.isEmpty;
+    final mayManageModels = ref.watch(rightsProvider)?.canManageModels ?? false;
+    final downloadable =
+        ref.watch(modelsOfferedProvider(lacksModel && mayManageModels)).value ??
+        false;
     final bar = StemActionsBar(
-      onSplit: canAnalyse ? actions.split : null,
+      onSplit: canSplit ? actions.split : null,
+      splitModels: overview.splitModels,
       existingSets: overview.sets.toSet(),
       setPicker: switch (overview.selectedSet) {
         final selected? => StemSetPicker(
@@ -130,7 +137,9 @@ class _StemsArea extends ConsumerWidget {
         ),
         null => null,
       },
-      onCreateRegions: canAnalyse && hasStems ? actions.createRegions : null,
+      onCreateRegions: idle && hasStems && overview.regionsAvailable
+          ? actions.createRegions
+          : null,
       onImport: canManage && connected
           ? () => actions.import(replacing: hasStems)
           : null,
@@ -172,6 +181,8 @@ class _StemsArea extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             bar,
+            if (lacksModel)
+              Text(MixerTexts.noSplitModel(downloadable: downloadable)),
             if (preparing != null)
               Semantics(
                 liveRegion: true,

@@ -206,6 +206,46 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Dieses Trennmodell gibt es nicht.',
     'There is no such separation model.',
   ),
+  'stems_model_not_installed' => tr(
+    'Das Trennmodell ist nicht installiert.',
+    'The separation model is not installed.',
+  ),
+  'stems_structure_unavailable' => tr(
+    'Nichts Installiertes erkennt die Songstruktur.',
+    'Nothing installed finds the song structure.',
+  ),
+  'models_unavailable' => tr(
+    'Dieser Server kann keine Modelle laden.',
+    'This server cannot download models.',
+  ),
+  'model_unknown' => tr(
+    'Dieses Modell gibt es nicht zum Herunterladen.',
+    'There is no such model to download.',
+  ),
+  'model_installed' => tr(
+    'Das Modell ist schon installiert.',
+    'The model is installed already.',
+  ),
+  'model_downloading' => tr(
+    'Das Modell wird gerade geladen.',
+    'The model is being downloaded.',
+  ),
+  'model_not_downloading' => tr(
+    'Das Modell wird nicht geladen.',
+    'The model is not being downloaded.',
+  ),
+  'model_in_use' => tr(
+    'Ein Aufteilen braucht das Modell gerade.',
+    'A splitting job needs the model.',
+  ),
+  'model_download_failed' => tr(
+    'Die Quelle war nicht erreichbar oder die Übertragung brach ab.',
+    'The source could not be reached or the transfer broke off.',
+  ),
+  'model_checksum_wrong' => tr(
+    'Die Quelle lieferte nicht die erwartete Datei.',
+    'The source did not deliver the expected file.',
+  ),
   'bookmark_not_found' => tr(
     'Die Markierung oder Aufnahme wurde nicht gefunden.',
     'The marker or recording was not found.',

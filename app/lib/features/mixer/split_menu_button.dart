@@ -4,15 +4,20 @@ import '../../shared_ui/action_button.dart';
 import 'mixer_texts.dart';
 import 'stem_models.dart';
 
-/// "Split" with the choice of the model. Without a callback it is disabled.
+/// "Split" with the choice of the model. Without a callback or without a model
+/// to choose it is disabled.
 class SplitMenuButton extends StatelessWidget {
   const SplitMenuButton({
     required this.onSplit,
+    required this.available,
     this.existing = const {},
     super.key,
   });
 
   final ValueChanged<SplitModel>? onSplit;
+
+  /// The names of the models that can be split with; only these are offered.
+  final Set<String> available;
 
   /// Models whose stems are there already; they are not offered until deleted.
   final Set<String> existing;
@@ -20,7 +25,9 @@ class SplitMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     menuChildren: [
-      for (final model in SplitModel.values)
+      for (final model in SplitModel.values.where(
+        (model) => available.contains(model.name),
+      ))
         MenuItemButton(
           onPressed: onSplit == null || existing.contains(model.name)
               ? null
@@ -32,7 +39,7 @@ class SplitMenuButton extends StatelessWidget {
       label: MixerTexts.split,
       icon: Icons.call_split,
       kind: ActionKind.secondary,
-      onPressed: onSplit == null
+      onPressed: onSplit == null || available.isEmpty
           ? null
           : () => menu.isOpen ? menu.close() : menu.open(),
     ),

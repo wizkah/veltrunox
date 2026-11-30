@@ -1,8 +1,8 @@
 //! Wires the adapters to one running core: library, playback, analysis, accounts.
 
 use crate::config::Config;
-use std::{error::Error, sync::Arc};
-use veltrunox_core::{RecordingTitle, SplitModel};
+use std::{error::Error, path::PathBuf, sync::Arc};
+use veltrunox_core::{ModelEntry, RecordingTitle, model_catalogue};
 use veltrunox_server_adapters::{
     AppState, Argon2Hasher, AudioFiles, AudioPlayback, ChosenSeparator, ProgramSeparator,
     RandomTokens, SqliteStore, StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore,
@@ -102,25 +102,48 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
         Some(separator) => app.with_stem_analysis(Arc::new(separator)),
         None => app,
     };
+    let downloadable = downloadable_models(config);
+    let app = if downloadable.is_empty() {
+        app
+    } else {
+        app.with_models(downloadable, &config.model_directory())
+    };
     watch_end(&app);
     queue_pending_analyses(&app);
     Ok(app)
 }
 
-/// The programs that split recordings into stems, if any of them can.
+/// The analysis program that comes with the running one, if it is there.
+fn delivered_analyzer(config: &Config) -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    config.delivered_analyzer(program.parent()?)
+}
+
+/// The models of the catalogue that the delivered analysis program can use; only these are
+/// offered for download.
+pub fn downloadable_models(config: &Config) -> Vec<ModelEntry> {
+    let Some(program) = delivered_analyzer(config) else {
+        return Vec::new();
+    };
+    model_catalogue()
+        .into_iter()
+        .filter(|entry| ChosenSeparator::has_graph(&program, entry.model))
+        .collect()
+}
+
+/// The programs that split recordings into stems, if there is any.
 fn stem_separator(config: &Config) -> Option<ChosenSeparator> {
-    let installed = config
-        .stem_analysis_program()
-        .map(|found| ProgramSeparator::new(&found.program).with_script(found.script.as_deref()));
+    let installed = config.stem_analysis_program().map(|found| {
+        let program = ProgramSeparator::new(&found.program).with_script(found.script.as_deref());
+        // A configured program may keep its models anywhere.
+        if config.analysis_program.is_some() {
+            program
+        } else {
+            program.with_installation(&config.analysis_directory())
+        }
+    });
     let models = config.model_directory();
-    let delivered = std::env::current_exe()
-        .ok()
-        .and_then(|program| config.delivered_analyzer(program.parent()?))
-        .filter(|program| {
-            SplitModel::ALL
-                .into_iter()
-                .any(|model| ChosenSeparator::delivers(program, &models, model))
-        });
+    let delivered = delivered_analyzer(config);
     (installed.is_some() || delivered.is_some()).then(|| {
         let delivered = delivered
             .as_deref()

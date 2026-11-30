@@ -149,7 +149,12 @@ impl Config {
                 program,
                 script: None,
             })
-            .or_else(|| installed_analysis(&self.data_dir.join("analysis")))
+            .or_else(|| installed_analysis(&self.analysis_directory()))
+    }
+
+    /// Where `tools/analysis` installs its program and models.
+    pub fn analysis_directory(&self) -> PathBuf {
+        self.data_dir.join("analysis")
     }
 
     /// Where the models of the delivered analysis program are kept.

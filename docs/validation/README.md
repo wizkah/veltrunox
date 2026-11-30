@@ -492,3 +492,14 @@ Environment: WSL2 as above, Flutter 3.50.1; the web interface in an embedded bro
 - Seen there: the split menu still offers models that are not installed, and “Create regions” is offered although nothing installed finds the song structure.
 
 Limits: nothing was heard (no sound card); the installer and its service were not run; Linux without a virtual machine was not tried.
+
+## Model management (2026-11-30)
+
+Environment: Windows 11 Pro x64; release builds of server and analyzer with the shipped graphs and OpenVINO; the web interface in an embedded browser; a test account and an artificial recording of 20 s.
+
+- Rust tests and Clippy of the workspace, `cargo deny check`, Flutter analysis and tests passed.
+- Downloading, refusal of a wrong checksum and of a refusing source, cancelling, deleting and the rights (administrator only) were tested over HTTP through the client adapter, with a source of the test's own over plain HTTP.
+- On the command line: the list, a download that was not agreed to (nothing was fetched) and deleting.
+- In the web interface: without a model “Split” was disabled with the reason; the dialog showed both models with size, source and terms and asked before downloading; a weights file put into the data directory showed as installed, only that model was offered and splitting into four stems succeeded; deleting it in the dialog disabled “Split” again. “Create regions” was not offered.
+
+Limits: nothing was downloaded from the original source, so HTTPS from it is untested; progress and cancellation were not seen in the interface with a real download; the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.

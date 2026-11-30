@@ -215,15 +215,18 @@ pub enum Capability {
     ManageRecordings,
     /// Users and the guest switch.
     ManageUsers,
+    /// Download and delete the models of the analysis.
+    ManageModels,
 }
 
 impl Capability {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::PlayControl,
         Self::EditBookmarks,
         Self::Upload,
         Self::ManageRecordings,
         Self::ManageUsers,
+        Self::ManageModels,
     ];
 }
 
@@ -276,7 +279,11 @@ mod tests {
 
     #[test]
     fn only_the_admin_manages() {
-        for capability in [Capability::ManageUsers, Capability::ManageRecordings] {
+        for capability in [
+            Capability::ManageUsers,
+            Capability::ManageRecordings,
+            Capability::ManageModels,
+        ] {
             assert!(Role::Admin.allows(capability));
             assert!(!Role::User.allows(capability));
             assert!(!Role::Guest.allows(capability));

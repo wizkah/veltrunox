@@ -105,9 +105,22 @@ pub trait StemRepository: Send + Sync {
     fn stem_paths(&self) -> Result<Vec<PathBuf>, StorageError>;
 }
 
+/// Port: the installed models of the analysis.
+pub trait ModelStore: Send + Sync {
+    fn is_installed(&self, model: SplitModel) -> bool;
+    /// Removes the model with everything made from it; fine if it is not there.
+    fn delete(&self, model: SplitModel) -> Result<(), StorageError>;
+}
+
 /// Port: separates an audio file into stems and finds the structure of a recording from its
 /// stems (ADR-015). Both run for minutes and block.
 pub trait StemSeparator: Send + Sync {
+    /// The models it can split with now.
+    fn splittable(&self) -> Vec<SplitModel>;
+
+    /// Whether it can find the structure of a recording.
+    fn finds_structure(&self) -> bool;
+
     /// `report` is told how far it has come in percent. `Err` describes what went wrong,
     /// for the log.
     fn separate(

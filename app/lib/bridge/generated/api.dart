@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'api.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
+// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `model_item`, `model_of`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Access`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
@@ -32,6 +32,31 @@ Future<UploadedRecordingItem> uploadRecording({
   uploadId: uploadId,
   content: content,
 );
+
+Future<ModelListItem> analysisModels({required String serverUrl}) =>
+    RustLib.instance.api.crateApiAnalysisModels(serverUrl: serverUrl);
+
+Future<void> downloadModel({
+  required String serverUrl,
+  required String model,
+}) => RustLib.instance.api.crateApiDownloadModel(
+  serverUrl: serverUrl,
+  model: model,
+);
+
+Future<void> cancelModelDownload({
+  required String serverUrl,
+  required String model,
+}) => RustLib.instance.api.crateApiCancelModelDownload(
+  serverUrl: serverUrl,
+  model: model,
+);
+
+Future<void> deleteModel({required String serverUrl, required String model}) =>
+    RustLib.instance.api.crateApiDeleteModel(
+      serverUrl: serverUrl,
+      model: model,
+    );
 
 Future<StemOverviewItem> recordingStems({
   required String serverUrl,
@@ -802,6 +827,82 @@ class LabelItem {
           positionMs == other.positionMs;
 }
 
+/// One model of the analysis the server can download.
+class ModelItem {
+  /// The name of the model, as for splitting.
+  final String id;
+
+  /// The size of the download.
+  final BigInt bytes;
+  final String source;
+
+  /// The code of the terms its source states.
+  final String terms;
+  final bool installed;
+
+  /// Whether it is being downloaded, and how much has arrived.
+  final bool downloading;
+  final BigInt received;
+
+  /// The code of why the last download failed.
+  final String? failureCode;
+
+  const ModelItem({
+    required this.id,
+    required this.bytes,
+    required this.source,
+    required this.terms,
+    required this.installed,
+    required this.downloading,
+    required this.received,
+    this.failureCode,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      bytes.hashCode ^
+      source.hashCode ^
+      terms.hashCode ^
+      installed.hashCode ^
+      downloading.hashCode ^
+      received.hashCode ^
+      failureCode.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ModelItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          bytes == other.bytes &&
+          source == other.source &&
+          terms == other.terms &&
+          installed == other.installed &&
+          downloading == other.downloading &&
+          received == other.received &&
+          failureCode == other.failureCode;
+}
+
+class ModelListItem {
+  /// Whether the server can download models at all.
+  final bool available;
+  final List<ModelItem> models;
+
+  const ModelListItem({required this.available, required this.models});
+
+  @override
+  int get hashCode => available.hashCode ^ models.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ModelListItem &&
+          runtimeType == other.runtimeType &&
+          available == other.available &&
+          models == other.models;
+}
+
 /// How demanding the rules for new passwords are.
 enum PasswordPolicyChoice {
   /// At least 6 characters.
@@ -1133,6 +1234,7 @@ class RightsInfo {
   final bool canUpload;
   final bool canManageRecordings;
   final bool canManageUsers;
+  final bool canManageModels;
 
   const RightsInfo({
     this.userId,
@@ -1143,6 +1245,7 @@ class RightsInfo {
     required this.canUpload,
     required this.canManageRecordings,
     required this.canManageUsers,
+    required this.canManageModels,
   });
 
   @override
@@ -1154,7 +1257,8 @@ class RightsInfo {
       canEditBookmarks.hashCode ^
       canUpload.hashCode ^
       canManageRecordings.hashCode ^
-      canManageUsers.hashCode;
+      canManageUsers.hashCode ^
+      canManageModels.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1168,7 +1272,8 @@ class RightsInfo {
           canEditBookmarks == other.canEditBookmarks &&
           canUpload == other.canUpload &&
           canManageRecordings == other.canManageRecordings &&
-          canManageUsers == other.canManageUsers;
+          canManageUsers == other.canManageUsers &&
+          canManageModels == other.canManageModels;
 }
 
 /// The role of a person.
@@ -1313,6 +1418,12 @@ class StemOverviewItem {
   final List<String> sets;
   final String? selected;
 
+  /// The models the recording can be split with now.
+  final List<String> splitModels;
+
+  /// Whether regions can be created from the listed stems.
+  final bool regionsAvailable;
+
   const StemOverviewItem({
     required this.stems,
     required this.analysisAvailable,
@@ -1322,6 +1433,8 @@ class StemOverviewItem {
     this.failureCode,
     required this.sets,
     this.selected,
+    required this.splitModels,
+    required this.regionsAvailable,
   });
 
   @override
@@ -1333,7 +1446,9 @@ class StemOverviewItem {
       percent.hashCode ^
       failureCode.hashCode ^
       sets.hashCode ^
-      selected.hashCode;
+      selected.hashCode ^
+      splitModels.hashCode ^
+      regionsAvailable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1347,7 +1462,9 @@ class StemOverviewItem {
           percent == other.percent &&
           failureCode == other.failureCode &&
           sets == other.sets &&
-          selected == other.selected;
+          selected == other.selected &&
+          splitModels == other.splitModels &&
+          regionsAvailable == other.regionsAvailable;
 }
 
 /// The speed that plays a recording of `recording_bpm` at `target_bpm`.

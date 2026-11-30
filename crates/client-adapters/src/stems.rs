@@ -33,6 +33,8 @@ impl StemLink for HttpServerLink {
             creating_regions: list.creating_regions,
             sets: list.sets,
             selected: list.selected,
+            split_models: list.split_models,
+            regions_available: list.regions_available,
             stems: list
                 .stems
                 .into_iter()
