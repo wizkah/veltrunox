@@ -1,13 +1,16 @@
 use crate::analysis_worker::{AnalysisQueue, FileAnalyzer};
 use crate::hooks::{AudioHooks, LengthCache};
 use crate::hub::Hub;
+use crate::model_downloads::Models;
+use crate::model_files::ModelFiles;
 use crate::paced::CardUse;
 use crate::stem_analysis::{JobContext, StemJobs};
 use crate::stem_package::StemStore;
 use crate::unpacked::{UnpackQueue, UnpackedCache};
 use crate::upload::UploadStore;
+use std::path::Path;
 use std::sync::Arc;
-use veltrunox_core::{PlaybackState, Volume};
+use veltrunox_core::{ModelEntry, PlaybackState, Volume};
 use veltrunox_server_app::{
     AccountService, AnalysisRepository, AnalysisService, ApiTokenService, BookmarkRepository,
     BookmarkService, Clock, MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository,
@@ -30,6 +33,8 @@ pub struct AppState {
     pub stem_store: Option<Arc<StemStore>>,
     /// `None` cannot analyse: no program is configured.
     pub stem_jobs: Option<Arc<StemJobs>>,
+    /// `None` downloads no models of the analysis.
+    pub models: Option<Arc<Models>>,
     pub analysis: Arc<AnalysisService>,
     pub analysis_queue: Arc<AnalysisQueue>,
     /// `None` keeps no unpacked cache.
@@ -154,6 +159,7 @@ impl AppState {
             stem_repository: store.clone(),
             stem_store: None,
             stem_jobs: None,
+            models: None,
             unpacker: None,
             stems,
             waveforms: store,
@@ -218,6 +224,16 @@ impl AppState {
                 },
             ))
         });
+        self
+    }
+
+    /// Downloads the models of `entries` into `directory` and deletes them there.
+    pub fn with_models(mut self, entries: Vec<ModelEntry>, directory: &Path) -> Self {
+        self.models = Some(Arc::new(Models::new(
+            entries,
+            ModelFiles::new(directory),
+            self.hub.clone(),
+        )));
         self
     }
 

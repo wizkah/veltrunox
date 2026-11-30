@@ -95,6 +95,12 @@ pub struct StemListDto {
     /// The set whose stems are listed.
     #[serde(default)]
     pub selected: Option<String>,
+    /// The models the recording can be split with now.
+    #[serde(default)]
+    pub split_models: Vec<String>,
+    /// Whether regions can be created from the listed stems.
+    #[serde(default)]
+    pub regions_available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

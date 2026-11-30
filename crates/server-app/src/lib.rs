@@ -4,6 +4,7 @@ mod accounts;
 mod analysis;
 mod api_tokens;
 mod bookmarks;
+mod models;
 mod playback;
 mod ports;
 mod stems;
@@ -14,13 +15,14 @@ pub use accounts::{AccessStatus, AccountError, AccountService, Identity, Session
 pub use analysis::AnalysisService;
 pub use api_tokens::{API_TOKEN_PREFIX, ApiTokenService, CreatedToken, TokenError};
 pub use bookmarks::{BookmarkService, ImportMode, ImportOutcome};
+pub use models::{Download, DownloadFailure, ModelError, ModelService, ModelState, ModelStatus};
 pub use playback::{IntentError, PlaybackService};
 pub use ports::{
     AnalysisFailure, AnalysisRepository, ApiTokenRecord, ApiTokenRepository, BookmarkError,
-    BookmarkRepository, Clock, HashFailure, MediaCatalog, Owned, PasswordHasher, PlaybackBroadcast,
-    RecordingAnalyzer, RecordingLengths, RecordingRepository, RecordingScan, SessionRepository,
-    SessionTokens, Stem, StemRepository, StemSeparator, StemSet, StemSources, StorageError,
-    UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
+    BookmarkRepository, Clock, HashFailure, MediaCatalog, ModelStore, Owned, PasswordHasher,
+    PlaybackBroadcast, RecordingAnalyzer, RecordingLengths, RecordingRepository, RecordingScan,
+    SessionRepository, SessionTokens, Stem, StemRepository, StemSeparator, StemSet, StemSources,
+    StorageError, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
 };
 pub use stems::{ImportedStems, StemError, StemService, Structure};
 

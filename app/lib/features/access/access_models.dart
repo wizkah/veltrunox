@@ -15,6 +15,7 @@ class Rights {
     this.canUpload = true,
     this.canManageRecordings = false,
     this.canManageUsers = false,
+    this.canManageModels = false,
   });
 
   final UserRole role;
@@ -27,6 +28,7 @@ class Rights {
   final bool canUpload;
   final bool canManageRecordings;
   final bool canManageUsers;
+  final bool canManageModels;
 
   bool get isGuest => role == UserRole.guest;
 }

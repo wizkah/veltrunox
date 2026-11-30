@@ -100,7 +100,14 @@ The application lands in `app/build/macos/Build/Products/Release/Veltrunox.app` 
 
 ## Splitting with Demucs
 
-The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh`, which fetches OpenVINO from Intel's release and checks it (the server release runs it itself). It needs no Python. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox, and the product cannot download them yet: put the original file of a model as `original.th` into `<data_dir>/models/demucs4` or `demucs6` (file names, sums and terms in `crates/analyzer/graphs/README.md`) and restart the server. macOS is not delivered with the program yet.
+The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh`, which fetches OpenVINO from Intel's release and checks it (the server release runs it itself). It needs no Python. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the account menu, or on the server's machine:
+
+```sh
+veltrunox-server models list
+veltrunox-server models download demucs4
+```
+
+Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. macOS is not delivered with the program yet.
 
 ## Windows application
 

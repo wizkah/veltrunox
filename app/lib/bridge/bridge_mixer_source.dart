@@ -31,6 +31,8 @@ class BridgeMixerSource implements MixerSource {
         failureCode: found.failureCode,
         sets: found.sets,
         selectedSet: found.selected,
+        splitModels: found.splitModels.toSet(),
+        regionsAvailable: found.regionsAvailable,
       );
     } on Object {
       return const StemOverview();

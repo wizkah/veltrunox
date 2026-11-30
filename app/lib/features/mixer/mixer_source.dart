@@ -60,8 +60,9 @@ final stemPackageFilesProvider = Provider<StemPackageFiles>(
       throw UnimplementedError('stemPackageFilesProvider must be overridden'),
 );
 
-/// The stems of a recording; invalidated when they may have changed.
-final stemsProvider = FutureProvider.family<StemOverview, int>(
+/// The stems of a recording; invalidated when they may have changed. Read again
+/// after nobody looked at it, since models may have come or gone meanwhile.
+final stemsProvider = FutureProvider.autoDispose.family<StemOverview, int>(
   (ref, recordingId) => ref.watch(mixerSourceProvider).stems(recordingId),
 );
 

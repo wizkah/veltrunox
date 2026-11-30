@@ -16,7 +16,7 @@ use zip::ZipArchive;
 /// The shipped graph.
 pub const GRAPH_FILE: &str = "graph.onnx";
 /// The weights file as it is downloaded from its source.
-pub const ORIGINAL_FILE: &str = "original.th";
+pub const ORIGINAL_FILE: &str = veltrunox_server_adapters::MODEL_FILE;
 const RECIPE_FILE: &str = "recipe.json";
 const CONSTANTS_FILE: &str = "constants.bin";
 const WEIGHTS_FILE: &str = "weights.bin";
@@ -235,6 +235,16 @@ mod tests {
 
         assert!(install(directory.path(), directory.path()).is_err());
         assert!(!directory.path().join(WEIGHTS_FILE).exists());
+    }
+
+    #[test]
+    fn the_catalogue_offers_the_files_the_recipes_were_made_from() {
+        let graphs = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphs");
+        for entry in veltrunox_core::model_catalogue() {
+            let recipe = std::fs::read(graphs.join(entry.model.id()).join(RECIPE_FILE)).unwrap();
+            let recipe: Recipe = serde_json::from_slice(&recipe).unwrap();
+            assert_eq!(entry.sha256, recipe.original_sha256);
+        }
     }
 
     #[test]

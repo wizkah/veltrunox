@@ -139,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LabelItem> dco_decode_list_label_item(dynamic raw);
 
   @protected
+  List<ModelItem> dco_decode_list_model_item(dynamic raw);
+
+  @protected
   Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
@@ -173,6 +176,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalHost dco_decode_local_host(dynamic raw);
+
+  @protected
+  ModelItem dco_decode_model_item(dynamic raw);
+
+  @protected
+  ModelListItem dco_decode_model_list_item(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -431,6 +440,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LabelItem> sse_decode_list_label_item(SseDeserializer deserializer);
 
   @protected
+  List<ModelItem> sse_decode_list_model_item(SseDeserializer deserializer);
+
+  @protected
   Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -475,6 +487,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalHost sse_decode_local_host(SseDeserializer deserializer);
+
+  @protected
+  ModelItem sse_decode_model_item(SseDeserializer deserializer);
+
+  @protected
+  ModelListItem sse_decode_model_list_item(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -799,6 +817,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_model_item(
+    List<ModelItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_64_strict(
     Uint64List self,
     SseSerializer serializer,
@@ -857,6 +881,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_local_host(LocalHost self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_model_item(ModelItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_model_list_item(ModelListItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

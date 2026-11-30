@@ -61,6 +61,14 @@ struct Prepared {
 }
 
 impl StemSeparator for Prepared {
+    fn splittable(&self) -> Vec<SplitModel> {
+        SplitModel::ALL.to_vec()
+    }
+
+    fn finds_structure(&self) -> bool {
+        true
+    }
+
     fn separate(
         &self,
         _audio: &Path,

@@ -14,10 +14,10 @@ use veltrunox_client_app::{
 };
 use veltrunox_client_app::{
     ChannelAccess, ChannelEvent, ConnectionMonitor, ConnectionStatus, LinkError, LinkEvent,
-    RecordingWaveform, ScrubThrottle, ServerEvent, SessionView, StemJob, StemLink, ViewChange,
-    WaveformCache, add_label, add_recording, add_region, convert_label_to_region,
-    convert_region_to_label, delete_label, delete_recording, delete_region, edit_label,
-    edit_region, load_bookmarks, load_library, load_waveform,
+    ModelLink, ModelState, ModelSummary, RecordingWaveform, ScrubThrottle, ServerEvent,
+    SessionView, StemJob, StemLink, ViewChange, WaveformCache, add_label, add_recording,
+    add_region, convert_label_to_region, convert_region_to_label, delete_label, delete_recording,
+    delete_region, edit_label, edit_region, load_bookmarks, load_library, load_waveform,
     merge_regions as merge_regions_use_case, rename_recording,
     split_region as split_region_use_case,
 };
@@ -188,6 +188,93 @@ pub struct StemOverviewItem {
     /// The sets the recording has, by model name, and the one in use.
     pub sets: Vec<String>,
     pub selected: Option<String>,
+    /// The models the recording can be split with now.
+    pub split_models: Vec<String>,
+    /// Whether regions can be created from the listed stems.
+    pub regions_available: bool,
+}
+
+/// One model of the analysis the server can download.
+pub struct ModelItem {
+    /// The name of the model, as for splitting.
+    pub id: String,
+    /// The size of the download.
+    pub bytes: u64,
+    pub source: String,
+    /// The code of the terms its source states.
+    pub terms: String,
+    pub installed: bool,
+    /// Whether it is being downloaded, and how much has arrived.
+    pub downloading: bool,
+    pub received: u64,
+    /// The code of why the last download failed.
+    pub failure_code: Option<String>,
+}
+
+pub struct ModelListItem {
+    /// Whether the server can download models at all.
+    pub available: bool,
+    pub models: Vec<ModelItem>,
+}
+
+pub async fn analysis_models(server_url: String) -> Result<ModelListItem, RecordingActionError> {
+    let list = link(&server_url)
+        .fetch_models()
+        .await
+        .map_err(action_failure)?;
+    Ok(ModelListItem {
+        available: list.available,
+        models: list.models.into_iter().map(model_item).collect(),
+    })
+}
+
+fn model_item(model: ModelSummary) -> ModelItem {
+    let (installed, downloading, received, failure_code) = match model.state {
+        ModelState::NotInstalled => (false, false, 0, None),
+        ModelState::Downloading { received } => (false, true, received, None),
+        ModelState::Installed => (true, false, 0, None),
+        ModelState::Failed(code) => (false, false, 0, Some(code)),
+    };
+    ModelItem {
+        id: model.id,
+        bytes: model.bytes,
+        source: model.source,
+        terms: model.terms,
+        installed,
+        downloading,
+        received,
+        failure_code,
+    }
+}
+
+fn model_of(name: &str) -> Result<SplitModel, RecordingActionError> {
+    SplitModel::from_id(name).ok_or_else(|| RecordingActionError::Failed {
+        detail: format!("there is no separation model {name}"),
+    })
+}
+
+pub async fn download_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
+    link(&server_url)
+        .request_model_download(model_of(&model)?)
+        .await
+        .map_err(action_failure)
+}
+
+pub async fn cancel_model_download(
+    server_url: String,
+    model: String,
+) -> Result<(), RecordingActionError> {
+    link(&server_url)
+        .cancel_model_download(model_of(&model)?)
+        .await
+        .map_err(action_failure)
+}
+
+pub async fn delete_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
+    link(&server_url)
+        .remove_model(model_of(&model)?)
+        .await
+        .map_err(action_failure)
 }
 
 /// What an imported stem package gave.
@@ -228,6 +315,8 @@ pub async fn recording_stems(
         failure_code,
         sets: overview.sets,
         selected: overview.selected,
+        split_models: overview.split_models,
+        regions_available: overview.regions_available,
     })
 }
 
@@ -236,9 +325,7 @@ pub async fn analyse_stems(
     recording_id: u64,
     model: String,
 ) -> Result<(), RecordingActionError> {
-    let model = SplitModel::from_id(&model).ok_or_else(|| RecordingActionError::Failed {
-        detail: format!("there is no separation model {model}"),
-    })?;
+    let model = model_of(&model)?;
     link(&server_url)
         .request_stem_analysis(RecordingId::new(recording_id), model)
         .await
@@ -1336,6 +1423,7 @@ pub struct RightsInfo {
     pub can_upload: bool,
     pub can_manage_recordings: bool,
     pub can_manage_users: bool,
+    pub can_manage_models: bool,
 }
 
 /// A completed sign-in. Keep `token` (for example in browser storage) to resume it with
@@ -1384,6 +1472,7 @@ impl From<&Rights> for RightsInfo {
             can_upload: rights.allows(Capability::Upload),
             can_manage_recordings: rights.allows(Capability::ManageRecordings),
             can_manage_users: rights.allows(Capability::ManageUsers),
+            can_manage_models: rights.allows(Capability::ManageModels),
         }
     }
 }

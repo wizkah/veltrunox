@@ -1,6 +1,7 @@
 //! Stem analysis jobs (ADR-015): the external program and the queue that runs one job at a
 //! time and imports what it wrote.
 
+use crate::model_files::MODEL_FILE;
 use crate::stem_package::{StemStore, read_structure};
 use crate::unpacked::UnpackQueue;
 use std::{
@@ -28,6 +29,8 @@ pub struct ProgramSeparator {
     script: Option<PathBuf>,
     /// Where the program is to look for its models, if it has to be told.
     models: Option<PathBuf>,
+    /// The folder of an installation of `tools/analysis`, whose models can be seen.
+    installation: Option<PathBuf>,
 }
 
 impl ProgramSeparator {
@@ -36,7 +39,29 @@ impl ProgramSeparator {
             program: program.to_owned(),
             script: None,
             models: None,
+            installation: None,
         }
+    }
+
+    /// For the program installed by `tools/analysis` in `directory`: it splits only with
+    /// the models whose files lie there. Any other program is taken to have all of them.
+    pub fn with_installation(mut self, directory: &Path) -> Self {
+        self.installation = Some(directory.to_owned());
+        self
+    }
+
+    fn has_model(&self, model: SplitModel) -> bool {
+        let Some(installation) = &self.installation else {
+            return true;
+        };
+        let files: Vec<PathBuf> = match model {
+            SplitModel::DemucsFour => vec!["models/htdemucs_v4/htdemucs_fwd.xml".into()],
+            SplitModel::DemucsSix => vec!["models/htdemucs_v4_6s/htdemucs_fwd.xml".into()],
+            _ => ["model.ckpt", "config.yaml"]
+                .map(|file| Path::new("roformer").join(model.id()).join(file))
+                .into(),
+        };
+        files.iter().all(|file| installation.join(file).is_file())
     }
 
     /// For a program that takes the directory of its models.
@@ -70,6 +95,17 @@ fn without_console_window(command: &mut Command) {
 fn without_console_window(_command: &mut Command) {}
 
 impl StemSeparator for ProgramSeparator {
+    fn splittable(&self) -> Vec<SplitModel> {
+        SplitModel::ALL
+            .into_iter()
+            .filter(|model| self.has_model(*model))
+            .collect()
+    }
+
+    fn finds_structure(&self) -> bool {
+        true
+    }
+
     fn separate(
         &self,
         audio: &Path,
@@ -160,15 +196,20 @@ impl ChosenSeparator {
         }
     }
 
-    /// Whether the delivered program can split with the model: its graph lies in the folder
-    /// `graphs` beside the program and its original weights file in `models`.
-    pub fn delivers(program: &Path, models: &Path, model: SplitModel) -> bool {
-        Self::installed_in(&program.with_file_name("graphs"), models, model)
+    /// Whether the delivered program comes with the graph of the model: it lies in the
+    /// folder `graphs` beside the program.
+    pub fn has_graph(program: &Path, model: SplitModel) -> bool {
+        Self::graph_in(&program.with_file_name("graphs"), model)
     }
 
-    fn installed_in(graphs: &Path, models: &Path, model: SplitModel) -> bool {
+    fn graph_in(graphs: &Path, model: SplitModel) -> bool {
         graphs.join(model.id()).join("graph.onnx").is_file()
-            && models.join(model.id()).join("original.th").is_file()
+    }
+
+    /// The delivered program splits with a model whose graph it comes with and whose
+    /// original weights file is installed.
+    fn installed_in(graphs: &Path, models: &Path, model: SplitModel) -> bool {
+        Self::graph_in(graphs, model) && models.join(model.id()).join(MODEL_FILE).is_file()
     }
 
     fn for_model(&self, model: SplitModel) -> Result<&ProgramSeparator, String> {
@@ -176,12 +217,27 @@ impl ChosenSeparator {
             .as_ref()
             .filter(|delivered| Self::installed_in(&delivered.graphs, &delivered.models, model))
             .map(|delivered| &delivered.program)
-            .or(self.installed.as_ref())
+            .or_else(|| {
+                self.installed
+                    .as_ref()
+                    .filter(|installed| installed.has_model(model))
+            })
             .ok_or_else(|| format!("no program splits with {}", model.id()))
     }
 }
 
 impl StemSeparator for ChosenSeparator {
+    fn splittable(&self) -> Vec<SplitModel> {
+        SplitModel::ALL
+            .into_iter()
+            .filter(|model| self.for_model(*model).is_ok())
+            .collect()
+    }
+
+    fn finds_structure(&self) -> bool {
+        self.installed.is_some()
+    }
+
     fn separate(
         &self,
         audio: &Path,
@@ -262,6 +318,7 @@ pub(crate) struct JobContext {
 type States = Arc<Mutex<HashMap<RecordingId, Job>>>;
 
 pub struct StemJobs {
+    separator: Arc<dyn StemSeparator>,
     queue: mpsc::Sender<(RecordingId, StemTask)>,
     states: States,
     broadcast: Arc<dyn PlaybackBroadcast>,
@@ -273,6 +330,7 @@ impl StemJobs {
         let states = States::default();
         let broadcast = context.broadcast.clone();
         let shared = states.clone();
+        let worker = separator.clone();
         thread::spawn(move || {
             for (id, task) in waiting {
                 let running = |percent| Job {
@@ -282,8 +340,8 @@ impl StemJobs {
                 set(&shared, &context, id, Some(running(0)));
                 let report = |percent| set(&shared, &context, id, Some(running(percent)));
                 let outcome = match task {
-                    StemTask::Split(model) => split(&*separator, &context, id, model, &report),
-                    StemTask::Regions => create_regions(&*separator, &context, id, &report),
+                    StemTask::Split(model) => split(&*worker, &context, id, model, &report),
+                    StemTask::Regions => create_regions(&*worker, &context, id, &report),
                 };
                 let failed = outcome.err().map(|code| Job {
                     task,
@@ -293,10 +351,23 @@ impl StemJobs {
             }
         });
         Self {
+            separator,
             queue,
             states,
             broadcast,
         }
+    }
+
+    /// What the program can do now.
+    pub fn separator(&self) -> &dyn StemSeparator {
+        &*self.separator
+    }
+
+    /// Whether a job that splits with the model waits or runs.
+    pub fn splits_with(&self, model: SplitModel) -> bool {
+        lock(&self.states).values().any(|job| {
+            job.task == StemTask::Split(model) && !matches!(job.state, JobState::Failed(_))
+        })
     }
 
     /// Queues the job unless one for the recording waits or runs already.
@@ -545,6 +616,33 @@ mod tests {
         assert_eq!(program(SplitModel::RoformerSix), Path::new("installed"));
         let alone = ChosenSeparator::new(Some((delivered.as_path(), models.as_path())), None);
         assert!(alone.for_model(SplitModel::Vocals).is_err());
+        assert_eq!(alone.splittable(), [SplitModel::DemucsFour]);
+        assert!(!alone.finds_structure());
+    }
+
+    #[test]
+    fn an_installation_splits_with_the_models_that_lie_in_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let program =
+            ProgramSeparator::new(Path::new("installed")).with_installation(directory.path());
+        assert!(program.splittable().is_empty());
+
+        for file in [
+            "models/htdemucs_v4_6s/htdemucs_fwd.xml",
+            "roformer/vocals/model.ckpt",
+            "roformer/vocals/config.yaml",
+            // Without its configuration a model cannot be loaded.
+            "roformer/bs4/model.ckpt",
+        ] {
+            let path = directory.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+
+        assert_eq!(
+            program.splittable(),
+            [SplitModel::DemucsSix, SplitModel::Vocals]
+        );
     }
 
     #[test]

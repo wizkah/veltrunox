@@ -17,7 +17,7 @@ const AT_END_MS: u64 = 500;
 const SAME_RANGE_MS: u64 = 1_000;
 
 /// The models the analysis can split a recording with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SplitModel {
     /// Demucs: drums, bass, vocals and the rest.
     #[default]

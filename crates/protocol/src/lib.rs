@@ -2,7 +2,12 @@
 
 mod accounts;
 mod convert;
+mod models;
 mod stems;
+
+pub use models::{
+    MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto, ModelListDto, ModelStateDto,
+};
 
 pub use stems::{
     ImportedStemsDto, MANIFEST_FILE, PACKAGE_FORMAT, PackageAnalysisDto, PackageManifestDto,

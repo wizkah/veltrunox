@@ -95,6 +95,7 @@ pub enum CapabilityDto {
     Upload,
     ManageRecordings,
     ManageUsers,
+    ManageModels,
 }
 
 pub fn role_to_dto(role: Role) -> RoleDto {
@@ -120,6 +121,7 @@ pub fn capability_to_dto(capability: Capability) -> CapabilityDto {
         Capability::Upload => CapabilityDto::Upload,
         Capability::ManageRecordings => CapabilityDto::ManageRecordings,
         Capability::ManageUsers => CapabilityDto::ManageUsers,
+        Capability::ManageModels => CapabilityDto::ManageModels,
     }
 }
 
@@ -130,6 +132,7 @@ pub fn capability_from_dto(capability: CapabilityDto) -> Capability {
         CapabilityDto::Upload => Capability::Upload,
         CapabilityDto::ManageRecordings => Capability::ManageRecordings,
         CapabilityDto::ManageUsers => Capability::ManageUsers,
+        CapabilityDto::ManageModels => Capability::ManageModels,
     }
 }
 

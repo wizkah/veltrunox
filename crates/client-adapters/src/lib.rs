@@ -5,6 +5,7 @@ mod channel;
 mod diagnostics;
 mod events;
 mod exchange;
+mod models;
 mod stems;
 mod timer;
 

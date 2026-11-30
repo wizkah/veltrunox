@@ -13,6 +13,19 @@ abstract final class MixerTexts {
   );
   static String get loading => tr('Spuren werden geladen …', 'Loading stems …');
   static String get split => tr('Aufteilen', 'Split');
+
+  /// Why "Split" is disabled; [downloadable] points to where a model is got.
+  static String noSplitModel({required bool downloadable}) => downloadable
+      ? tr(
+          'Aufteilen braucht ein Modell. Lade eines im Kontomenü unter '
+              '„Modelle“.',
+          'Splitting needs a model. Download one under “Models” in the account '
+              'menu.',
+        )
+      : tr(
+          'Auf dem Server ist kein Trennmodell installiert.',
+          'No separation model is installed on the server.',
+        );
   static String splitModel(SplitModel model) {
     final four = tr('4 Spuren', '4 stems');
     final six = tr(

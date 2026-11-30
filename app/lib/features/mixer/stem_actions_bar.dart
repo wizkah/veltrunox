@@ -11,6 +11,7 @@ import 'stem_models.dart';
 class StemActionsBar extends StatelessWidget {
   const StemActionsBar({
     this.onSplit,
+    this.splitModels = const {},
     this.existingSets = const {},
     this.setPicker,
     this.onCreateRegions,
@@ -23,6 +24,9 @@ class StemActionsBar extends StatelessWidget {
 
   /// Told which model to split with.
   final ValueChanged<SplitModel>? onSplit;
+
+  /// Models that can be split with; none disables "Split".
+  final Set<String> splitModels;
 
   /// Models the recording has stems of.
   final Set<String> existingSets;
@@ -48,7 +52,11 @@ class StemActionsBar extends StatelessWidget {
       if (setPicker != null)
         SizedBox(width: AppSpace.s2 * 47, child: setPicker),
       if (onSplit != null)
-        SplitMenuButton(onSplit: busy ? null : onSplit, existing: existingSets),
+        SplitMenuButton(
+          onSplit: busy ? null : onSplit,
+          available: splitModels,
+          existing: existingSets,
+        ),
       if (onCreateRegions != null)
         ActionButton(
           label: MixerTexts.createRegions,

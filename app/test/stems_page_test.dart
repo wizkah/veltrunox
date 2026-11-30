@@ -153,7 +153,11 @@ void main() {
     }) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: StemActionsBar(onSplit: split, onCreateRegions: regions),
+          body: StemActionsBar(
+            onSplit: split,
+            splitModels: const {'demucs4', 'sw6'},
+            onCreateRegions: regions,
+          ),
         ),
       ),
     );
@@ -188,7 +192,11 @@ void main() {
                 onSelect: chosen.add,
                 onDelete: () => deleted++,
               ),
-              SplitMenuButton(onSplit: (_) {}, existing: const {'bs4'}),
+              SplitMenuButton(
+                onSplit: (_) {},
+                available: const {'demucs4', 'bs4'},
+                existing: const {'bs4'},
+              ),
             ],
           ),
         ),
@@ -208,6 +216,27 @@ void main() {
       find.widgetWithText(MenuItemButton, 'BS-RoFormer: 4 Spuren'),
     );
     expect(entry.onPressed, isNull);
+  });
+
+  testWidgets('only models that can be split with are offered', (tester) async {
+    Future<void> button(Set<String> available) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SplitMenuButton(onSplit: (_) {}, available: available),
+        ),
+      ),
+    );
+    await button(const {'demucs6'});
+    await tester.tap(find.text('Aufteilen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuItemButton), findsOneWidget);
+    expect(find.textContaining('Demucs: 6 Spuren'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await button(const {});
+    await tester.tap(find.text('Aufteilen'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuItemButton), findsNothing);
   });
 
   testWidgets('fits a phone', (tester) async {
