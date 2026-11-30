@@ -42,6 +42,16 @@ abstract final class ModelsTexts {
       'Bedingungen: laut Autor nur für wissenschaftliche Zwecke.',
       'Terms: for scientific purposes only, as the author states.',
     ),
+    'not_stated' => tr(
+      'Bedingungen: Die Quelle nennt keine.',
+      'Terms: the source states none.',
+    ),
+    'unknown' => tr(
+      'Bedingungen: unbekannt; die Quelle ist eine Kopie eines nicht mehr '
+          'vorhandenen Originals.',
+      'Terms: unknown; the source is a copy of an original that is gone.',
+    ),
+    'mit' => tr('Bedingungen: MIT-Lizenz.', 'Terms: MIT License.'),
     _ => tr('Bedingungen: $code', 'Terms: $code'),
   };
 

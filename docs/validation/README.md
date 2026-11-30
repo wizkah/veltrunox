@@ -528,3 +528,14 @@ Environment: macOS, Apple M3, 8 GB; release build of the application, started wi
 - Seen in the data directory afterwards: the downloaded weights have the sum of the catalogue, one recording was split into four stems, and no compiled CoreML files were left beside the model.
 
 Limits: nothing was heard; the dialog was not looked at on a phone or tablet.
+
+## Analyzer without Python, RoFormer (2026-12-01)
+
+Environment: Windows 11, i9-14900HX, 30 GB; release build of the analyzer with ONNX Runtime 1.32.0 on the processor; published weights of `vocals`, `sw6` and `bs4`; a real recording (44.1 kHz stereo).
+
+- Analyzer and workspace tests, Clippy and the test of the model dialog passed.
+- The stems before encoding, compared with the Python analysis on the same samples: `vocals` over the whole recording of 268 s at least 122 dB below it; `sw6` over 40 s at least 116 dB for audible stems and 78 dB for nearly silent ones; `bs4` over 40 s at least 95 dB. The stems have the same length.
+- Time and largest committed memory of the whole process tree: `vocals`, 268 s: 297 s, 6.2 GiB (Python 255 s, 4.9 GiB); `sw6`, 40 s: 68 s, 5.2 GiB (Python 60 s); `bs4`, 40 s: 62 s, 5.8 GiB (Python 61 s).
+- The exported mask networks differ from PyTorch by at least 103 dB; all learned values of the graphs come from the original files.
+
+Limits: ONNX Runtime was taken from a Python package installed before, not by `scripts/fetch-onnxruntime.sh`, whose new Windows and Linux parts were not run; neither the Windows application nor a server release was built; no download of these models by the product and no split through the server; Linux and macOS were not run; `mel4` has no graph; recordings longer than 268 s were not measured; nothing was heard.

@@ -22,6 +22,11 @@ const BLOCK: usize = 4096;
 /// The order in which a package lists the stems.
 const ORDER: [&str; 6] = ["drums", "bass", "vocals", "other", "guitar", "piano"];
 
+/// The name of a stem a package can hold.
+pub fn stem_name(name: &str) -> Option<&'static str> {
+    ORDER.into_iter().find(|&known| known == name)
+}
+
 pub struct Stem {
     pub name: &'static str,
     pub signal: Stereo,

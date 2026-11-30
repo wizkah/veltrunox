@@ -2,8 +2,8 @@
 # Builds the web app and a release server with the web app baked in.
 # Usage: scripts/build-release.sh [host|pi]   (default: host)
 # Output: dist/veltrunox-server-<target>/ with the binary, veltrunox.toml and, on Linux,
-# install.sh. On Linux x64 also the analysis program with the network graphs and OpenVINO
-# (ADR-018); there is no analysis on the Pi, and macOS is not delivered with it yet.
+# install.sh. On Linux x64 also the analysis program with the network graphs, OpenVINO and
+# ONNX Runtime (ADR-018); there is no analysis on the Pi, and macOS is not delivered with it yet.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 target=${1:-host}
@@ -29,9 +29,11 @@ mkdir -p "$out"
 cp "$binary" "$root/dist/veltrunox.toml" "$out/"
 if [ "$target" = host ] && [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
     "$root/scripts/fetch-openvino.sh" linux
+    "$root/scripts/fetch-onnxruntime.sh" linux
     cargo build --release --locked -p veltrunox-analyzer
     cp "$root/target/release/veltrunox-analyzer" "$out/"
-    cp -R "$root/crates/analyzer/graphs" "$root/target/openvino/linux/openvino" "$out/"
+    cp -R "$root/crates/analyzer/graphs" "$root/target/openvino/linux/openvino" \
+        "$root/target/onnxruntime/linux/onnxruntime" "$out/"
 fi
 if [ "$target" = pi ] || [ "$(uname -s)" = Linux ]; then cp "$root/dist/install.sh" "$out/"; fi
 echo "Release: $out"

@@ -16,3 +16,12 @@ python CHECKOUT/tools/export/package.py WEIGHTS.th WORK/htdemucs.onnx OUTPUT
 
 `OUTPUT` then holds `graph.onnx`, `constants.bin` and `recipe.json`. `package.py` removes
 everything the exporter notes about the machine it ran on.
+
+A RoFormer model lies in a folder of its own as `model.ckpt` and `config.yaml`:
+
+```sh
+python CHECKOUT/tools/export/export_roformer.py MODEL_FOLDER WORK
+python CHECKOUT/tools/export/package.py MODEL_FOLDER/model.ckpt WORK/graph.onnx OUTPUT
+```
+
+Copy `WORK/model.json` into `OUTPUT` as well.

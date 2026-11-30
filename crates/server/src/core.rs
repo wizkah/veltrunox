@@ -6,7 +6,7 @@ use veltrunox_core::{ModelEntry, RecordingTitle, model_catalogue};
 use veltrunox_server_adapters::{
     AppState, Argon2Hasher, AudioFiles, AudioPlayback, ChosenSeparator, ProgramSeparator,
     RandomTokens, SqliteStore, StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore,
-    import_directory, system_volume, watch_end,
+    import_directory, physical_memory, system_volume, watch_end,
 };
 use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository};
 
@@ -125,9 +125,11 @@ pub fn downloadable_models(config: &Config) -> Vec<ModelEntry> {
     let Some(program) = delivered_analyzer(config) else {
         return Vec::new();
     };
+    let memory = physical_memory();
     model_catalogue()
         .into_iter()
         .filter(|entry| ChosenSeparator::has_graph(&program, entry.model))
+        .filter(|entry| entry.model.fits_in(memory))
         .collect()
 }
 
@@ -148,7 +150,7 @@ fn stem_separator(config: &Config) -> Option<ChosenSeparator> {
         let delivered = delivered
             .as_deref()
             .map(|program| (program, models.as_path()));
-        ChosenSeparator::new(delivered, installed)
+        ChosenSeparator::new(delivered, installed).with_memory(physical_memory())
     })
 }
 

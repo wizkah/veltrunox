@@ -170,6 +170,9 @@ fn terms(terms: ModelTerms) -> &'static str {
         ModelTerms::ResearchOnly => {
             "the author states the weights to be for scientific purposes only"
         }
+        ModelTerms::NotStated => "the source states none",
+        ModelTerms::Unknown => "unknown; the source is a copy of an original that is gone",
+        ModelTerms::Mit => "MIT License",
     }
 }
 

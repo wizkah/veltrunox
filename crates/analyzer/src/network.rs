@@ -1,9 +1,12 @@
 //! One segment through the network of Demucs v4: transforms and normalisation around the
 //! exported graph, which the runtime of the system computes (ADR-018).
 
+mod masks;
 #[cfg_attr(target_os = "macos", path = "network/runtime_coreml.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "network/runtime_openvino.rs")]
 mod runtime;
+
+pub use masks::MaskNetwork;
 
 use crate::AnalyzerError;
 use crate::audio::{CHANNELS, Stereo};

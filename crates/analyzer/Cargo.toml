@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+veltrunox-core.workspace = true
 veltrunox-protocol.workspace = true
 veltrunox-server-adapters.workspace = true
 half = "2.7.1"
@@ -22,13 +23,14 @@ thiserror.workspace = true
 vorbis_rs = "0.5.6"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
-# The runtimes are loaded when the program runs (ADR-018).
+# The runtimes are loaded when the program runs (ADR-018): ONNX Runtime everywhere, with
+# CoreML on macOS and beside OpenVINO elsewhere.
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22", "coreml"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 openvino = { version = "0.11.2", features = ["runtime-linking"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
 
 [dev-dependencies]
-veltrunox-core.workspace = true
 tempfile = "3"

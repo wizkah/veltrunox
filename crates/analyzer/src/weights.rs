@@ -33,6 +33,9 @@ struct Piece {
     bytes: usize,
     /// Taken from this entry of the original, in half precision …
     entry: Option<String>,
+    /// … or, with this, in single precision …
+    #[serde(default)]
+    single: bool,
     /// … transposed if it is a matrix of these `[rows, columns]` …
     transpose: Option<[usize; 2]>,
     /// … or else from this offset of the shipped constants.
@@ -61,14 +64,22 @@ fn checksum(path: &Path) -> Result<String, AnalyzerError> {
         .collect())
 }
 
-/// Half precision, as the original stores it, to single precision, row by row or transposed.
-fn widened(stored: &[u8], transpose: Option<[usize; 2]>) -> Result<Vec<u8>, AnalyzerError> {
-    let values: Vec<f32> = stored
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&bytes| f16::from_le_bytes(bytes).to_f32())
-        .collect();
+/// The numbers as the original stores them, in half or single precision, to single
+/// precision, row by row or transposed.
+fn converted(
+    stored: &[u8],
+    single: bool,
+    transpose: Option<[usize; 2]>,
+) -> Result<Vec<u8>, AnalyzerError> {
+    let values: Vec<f32> = if single {
+        let numbers = stored.as_chunks::<4>().0.iter();
+        numbers.map(|&bytes| f32::from_le_bytes(bytes)).collect()
+    } else {
+        let numbers = stored.as_chunks::<2>().0.iter();
+        numbers
+            .map(|&bytes| f16::from_le_bytes(bytes).to_f32())
+            .collect()
+    };
     let ordered = match transpose {
         None => values,
         Some([rows, columns]) if rows.checked_mul(columns) == Some(values.len()) => (0..columns)
@@ -132,7 +143,7 @@ fn assemble(shipped: &Path, original: &Path, target: &Path) -> Result<(), Analyz
                     .by_name(entry)
                     .map_err(broken)?
                     .read_to_end(&mut stored)?;
-                widened(&stored, piece.transpose)?
+                converted(&stored, piece.single, piece.transpose)?
             }
             (None, Some(at)) => at
                 .checked_add(piece.bytes)
@@ -226,6 +237,25 @@ mod tests {
             std::fs::read(installed.path().join(WEIGHTS_FILE)).unwrap(),
             b"old"
         );
+    }
+
+    #[test]
+    fn single_precision_is_taken_as_it_is_or_transposed() {
+        let stored: Vec<u8> = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+
+        assert_eq!(converted(&stored, true, None).unwrap(), stored);
+        let turned: Vec<f32> = converted(&stored, true, Some([2, 3]))
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&bytes| f32::from_le_bytes(bytes))
+            .collect();
+        assert_eq!(turned, [1.0, 4.0, 2.0, 5.0, 3.0, 6.0]);
+        assert!(converted(&stored, true, Some([2, 2])).is_err());
     }
 
     #[test]

@@ -1,6 +1,5 @@
 //! The analysis program (ADR-015, ADR-018): splits a recording into stems and writes a stem
 //! package. Prints `progress N` lines. The work runs in a second process that is watched.
-//! For now it splits with Demucs only.
 
 mod audio;
 mod cli;
@@ -8,13 +7,20 @@ mod demucs;
 mod guard;
 mod network;
 mod package;
+mod roformer;
 mod runtime_path;
 mod spectrum;
+mod stft;
 mod weights;
 
-use audio::MODEL_RATE;
+use audio::{MODEL_RATE, Stereo};
 use cli::Request;
-use std::{env, io::Write, path::PathBuf, process::ExitCode};
+use std::{
+    env,
+    io::Write,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalyzerError {
@@ -52,13 +58,46 @@ fn beside_the_program(folder: &str) -> Result<PathBuf, AnalyzerError> {
     Ok(env::current_exe()?.with_file_name(folder))
 }
 
+/// The stems at the rate of the models.
+type Separated = Vec<(&'static str, Stereo)>;
+
+fn with_demucs(
+    model: demucs::Model,
+    graph: &Path,
+    mix: Stereo,
+    report: &dyn Fn(f32),
+) -> Result<Separated, AnalyzerError> {
+    let mut network = network::Network::load(graph, model)?;
+    let separated = demucs::separate(&mut network, &mix, model, report)?;
+    Ok(model.sources().iter().copied().zip(separated).collect())
+}
+
+fn with_roformer(
+    shipped: &Path,
+    graph: &Path,
+    mix: Stereo,
+    report: &dyn Fn(f32),
+) -> Result<Separated, AnalyzerError> {
+    let settings = roformer::Settings::read(shipped)?;
+    let mut network = network::MaskNetwork::load(graph)?;
+    roformer::separate(&mut network, &mix, &settings, report)?
+        .into_iter()
+        .map(|(name, signal)| {
+            let known = package::stem_name(&name)
+                .ok_or_else(|| AnalyzerError::Model(format!("unknown stem: {name}")))?;
+            Ok((known, signal))
+        })
+        .collect()
+}
+
 fn split(request: &Request) -> Result<(), AnalyzerError> {
+    let id = request.model.id();
     let directory = match &request.models {
         Some(models) => models.clone(),
         None => beside_the_program("models")?,
     }
-    .join(request.model.id());
-    let shipped = beside_the_program("graphs")?.join(request.model.id());
+    .join(id);
+    let shipped = beside_the_program("graphs")?.join(id);
     weights::install(&shipped, &directory)?;
 
     let recording = audio::decoded(&request.input)?;
@@ -73,21 +112,16 @@ fn split(request: &Request) -> Result<(), AnalyzerError> {
     drop(recording);
     progress(DECODED);
 
-    let mut network = network::Network::load(&directory.join(weights::GRAPH_FILE), request.model)?;
-    let separated = demucs::separate(
-        &mut network,
-        &mix,
-        request.model,
-        &between(DECODED, SEPARATED),
-    )?;
-    drop((network, mix));
+    let graph = directory.join(weights::GRAPH_FILE);
+    let report = between(DECODED, SEPARATED);
+    let separated = match demucs::Model::of(request.model) {
+        Some(model) => with_demucs(model, &graph, mix, &report)?,
+        None => with_roformer(&shipped, &graph, mix, &report)?,
+    };
 
-    let stems = request
-        .model
-        .sources()
-        .iter()
-        .zip(separated)
-        .map(|(&name, signal)| {
+    let stems = separated
+        .into_iter()
+        .map(|(name, signal)| {
             Ok(package::Stem {
                 name,
                 // Frame by frame beside the recording.
@@ -99,7 +133,7 @@ fn split(request: &Request) -> Result<(), AnalyzerError> {
         &request.output,
         &request.input,
         &request.title,
-        request.model.id(),
+        id,
         stems,
         rate,
         &between(SEPARATED, WRITTEN),

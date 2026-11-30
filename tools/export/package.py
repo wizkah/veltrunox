@@ -7,9 +7,10 @@
 The original file is a zip archive; the recipe names its entries, so the program that
 assembles needs to read no pickle and runs nothing from the file.
 
-    package.py WEIGHTS.th GRAPH.onnx OUTPUT_DIRECTORY
+    package.py WEIGHTS GRAPH.onnx OUTPUT_DIRECTORY
 
-All three lie below the working directory.
+All three lie below the working directory. WEIGHTS is a Demucs file (`.th`) or a RoFormer
+checkpoint (`.ckpt`).
 """
 import hashlib
 import json
@@ -17,11 +18,9 @@ import sys
 import zipfile
 from fractions import Fraction
 
-import demucs_infer  # noqa: F401 -- resolves the module names the pickle refers to
 import numpy
 import onnx
 import torch
-from demucs_infer.htdemucs import HTDemucs
 from onnx import numpy_helper
 from work_paths import in_working_directory
 
@@ -51,6 +50,13 @@ def without_traces(model):
 def state_of(weights):
     """The tensors of the weights file. Only what Meta's files need besides them is built;
     anything else in the file is refused rather than run."""
+    if weights.suffix == ".ckpt":
+        loaded = torch.load(weights, "cpu", weights_only=True)
+        return loaded.get("state_dict", loaded)
+
+    # Also resolves the module names the pickle refers to.
+    from demucs_infer.htdemucs import HTDemucs
+
     needed = [
         (HTDemucs, "demucs.htdemucs.HTDemucs"),
         Fraction,
@@ -60,6 +66,34 @@ def state_of(weights):
     ]
     with torch.serialization.safe_globals(needed):
         return torch.load(weights, "cpu", weights_only=True)["state"]
+
+
+def learned(name, array, originals):
+    """The piece of the recipe that takes `array` from the original file, if it is there."""
+    # Single numbers say nothing about the weights and equal them by chance.
+    if array.dtype != numpy.float32 or array.size < 2:
+        return None
+    name = name.removeprefix("model.").removeprefix("network.")
+    for other in [name] if name in originals else originals:
+        source, value = originals[other]
+        if value.size != array.size:
+            continue
+        if numpy.array_equal(value.ravel(), array.ravel()):
+            return dict(source)
+        if value.ndim == 2 and numpy.array_equal(value.T.ravel(), array.ravel()):
+            return {**source, "transpose": list(value.shape)}
+    return None
+
+
+def refuse_learned_values(model, originals):
+    """Nothing of the weights may be left inside the graph."""
+    inside = [t for t in model.graph.initializer if not t.external_data]
+    for node in model.graph.node:
+        if node.op_type == "Constant":
+            inside += [a.t for a in node.attribute if a.HasField("t")]
+    for tensor in inside:
+        found = learned(tensor.name, numpy_helper.to_array(tensor), originals)
+        assert found is None, f"the graph still holds learned values: {tensor.name}"
 
 
 def main(weights, graph, output):
@@ -73,36 +107,34 @@ def main(weights, graph, output):
         }
     originals = {}
     for name, tensor in state.items():
-        assert tensor.dtype == torch.float16, (name, tensor.dtype)
+        assert tensor.dtype in (torch.float16, torch.float32), (name, tensor.dtype)
         stored = tensor.contiguous().numpy().tobytes()
-        originals[name] = (entries[stored], tensor.float().numpy())
+        source = {"entry": entries[stored]}
+        # In single precision the analyzer takes the entry as it is.
+        if tensor.dtype == torch.float32:
+            source["single"] = True
+        originals[name] = (source, tensor.float().numpy())
 
     model = onnx.load(graph)
     pieces, constants, offset = [], bytearray(), 0
+    # Equal values are shipped once.
+    shipped_at = {}
     for initializer in model.graph.initializer:
         array = numpy_helper.to_array(initializer)
-        if array.nbytes <= SMALL:
+        piece = learned(initializer.name, array, originals)
+        # Learned values come from the original file whatever their size. Of the others the
+        # small ones stay in the graph.
+        if piece is None and array.nbytes <= SMALL:
             embedded = numpy_helper.from_array(array, initializer.name)
             initializer.CopyFrom(embedded)
             continue
-        name = initializer.name.removeprefix("model.")
-        candidates = [name] if name in originals else originals
-        piece = None
-        for other in candidates:
-            entry, value = originals[other]
-            if value.size != array.size:
-                continue
-            if numpy.array_equal(value.ravel(), array.ravel()):
-                piece = {"entry": entry}
-            elif value.ndim == 2 and numpy.array_equal(value.T, array):
-                piece = {"entry": entry, "transpose": list(value.shape)}
-            if piece:
-                break
         if piece is None:
-            assert array.dtype == numpy.float32, (initializer.name, array.dtype)
-            piece = {"constant": len(constants)}
-            constants += array.tobytes()
-        assert array.dtype == numpy.float32, (initializer.name, array.dtype)
+            values = array.tobytes()
+            if values not in shipped_at:
+                shipped_at[values] = len(constants)
+                constants += values
+                print(f"constant {initializer.name} {array.dtype} {list(array.shape)}")
+            piece = {"constant": shipped_at[values]}
         piece["bytes"] = array.nbytes
         pieces.append(piece)
 
@@ -115,9 +147,10 @@ def main(weights, graph, output):
             item.key, item.value = key, str(value)
         offset += array.nbytes
 
+    refuse_learned_values(model, originals)
     without_traces(model)
     shipped = model.SerializeToString()
-    for trace in (b"site-packages", b"export_demucs", str(graph.parent).encode()):
+    for trace in (b"site-packages", b"export_demucs", b"export_roformer", str(graph.parent).encode()):
         assert trace not in shipped, f"the graph still names {trace}"
     (output / "graph.onnx").write_bytes(shipped)
     (output / "constants.bin").write_bytes(bytes(constants))

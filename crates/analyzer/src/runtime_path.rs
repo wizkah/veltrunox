@@ -15,9 +15,16 @@ const SEARCH_PATH: &str = if cfg!(windows) {
 } else {
     "LD_LIBRARY_PATH"
 };
-/// On macOS the library of ONNX Runtime is named, not searched for.
+/// The library of ONNX Runtime is named, not searched for.
 const ONNX_RUNTIME: &str = "ORT_DYLIB_PATH";
-const ONNX_RUNTIME_LIBRARY: &str = "libonnxruntime.dylib";
+/// Where it lies beside the program.
+const ONNX_RUNTIME_LIBRARY: &str = if cfg!(target_os = "macos") {
+    "libonnxruntime.dylib"
+} else if cfg!(windows) {
+    "onnxruntime/onnxruntime.dll"
+} else {
+    "onnxruntime/libonnxruntime.so"
+};
 
 /// `delivered` before what is searched already.
 fn searched_first(delivered: &Path, before: Option<OsString>) -> Option<OsString> {
@@ -30,17 +37,21 @@ fn searched_first(delivered: &Path, before: Option<OsString>) -> Option<OsString
 /// Lets the process of `command` find what lies beside `program`. Without such a delivery
 /// the system finds the runtime as it does otherwise.
 pub fn add_delivered(command: &mut Command, program: &Path) {
-    let beside = |name: &str| -> PathBuf { program.with_file_name(name) };
+    let folder = program.parent().unwrap_or_else(|| Path::new(""));
+    let beside = |name: &str| -> PathBuf {
+        name.split('/')
+            .fold(folder.to_owned(), |path, part| path.join(part))
+    };
+    let library = beside(ONNX_RUNTIME_LIBRARY);
+    if library.is_file() && env::var_os(ONNX_RUNTIME).is_none() {
+        command.env(ONNX_RUNTIME, library);
+    }
     if cfg!(target_os = "macos") {
-        let library = beside(ONNX_RUNTIME_LIBRARY);
-        if library.is_file() && env::var_os(ONNX_RUNTIME).is_none() {
-            command.env(ONNX_RUNTIME, library);
-        }
         return;
     }
-    let folder = beside(OPENVINO);
-    if folder.is_dir()
-        && let Some(path) = searched_first(&folder, env::var_os(SEARCH_PATH))
+    let libraries = beside(OPENVINO);
+    if libraries.is_dir()
+        && let Some(path) = searched_first(&libraries, env::var_os(SEARCH_PATH))
     {
         command.env(SEARCH_PATH, path);
     }

@@ -46,7 +46,7 @@ pub use model_files::{MODEL_FILE, ModelFiles};
 pub use security::{Argon2Hasher, RandomTokens, SystemWallClock};
 pub use sqlite::SqliteStore;
 pub use state::AppState;
-pub use stem_analysis::{ChosenSeparator, ProgramSeparator};
+pub use stem_analysis::{ChosenSeparator, ProgramSeparator, physical_memory};
 pub use stem_package::StemStore;
 pub use unpacked::{UnpackQueue, UnpackedCache};
 pub use upload::UploadStore;

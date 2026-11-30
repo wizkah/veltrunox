@@ -1,0 +1,1 @@
+{"stems": ["drums", "bass", "other", "vocals"], "chunk": 352800, "n_fft": 2048, "hop": 441, "window": 2048, "zero_dc": false}

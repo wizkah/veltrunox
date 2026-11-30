@@ -175,6 +175,15 @@ impl ProgramSeparator {
 pub struct ChosenSeparator {
     delivered: Option<DeliveredProgram>,
     installed: Option<ProgramSeparator>,
+    /// Physical memory of the machine in bytes.
+    memory: u64,
+}
+
+/// Physical memory of this machine in bytes.
+pub fn physical_memory() -> u64 {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    system.total_memory()
 }
 
 struct DeliveredProgram {
@@ -193,7 +202,14 @@ impl ChosenSeparator {
                 models: models.to_owned(),
             }),
             installed,
+            memory: u64::MAX,
         }
+    }
+
+    /// Offers only the models a machine with that much memory is offered.
+    pub fn with_memory(mut self, memory_bytes: u64) -> Self {
+        self.memory = memory_bytes;
+        self
     }
 
     /// Whether the delivered program comes with the graph of the model: it lies in the
@@ -213,6 +229,12 @@ impl ChosenSeparator {
     }
 
     fn for_model(&self, model: SplitModel) -> Result<&ProgramSeparator, String> {
+        if !model.fits_in(self.memory) {
+            return Err(format!(
+                "this machine has too little memory for {}",
+                model.id()
+            ));
+        }
         self.delivered
             .as_ref()
             .filter(|delivered| Self::installed_in(&delivered.graphs, &delivered.models, model))
@@ -618,6 +640,14 @@ mod tests {
         assert!(alone.for_model(SplitModel::Vocals).is_err());
         assert_eq!(alone.splittable(), [SplitModel::DemucsFour]);
         assert!(!alone.finds_structure());
+
+        // A machine with 8 GiB is not offered RoFormer, by whichever program.
+        let small = ChosenSeparator::new(None, Some(ProgramSeparator::new(Path::new("i"))))
+            .with_memory(8 << 30);
+        assert_eq!(
+            small.splittable(),
+            [SplitModel::DemucsFour, SplitModel::DemucsSix]
+        );
     }
 
     #[test]

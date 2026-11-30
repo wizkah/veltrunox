@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the Veltrunox server as a systemd service on a Raspberry Pi (or any Debian system).
 # Run as root from the folder that holds this script, veltrunox-server and veltrunox.toml, and
-# on x64 the analysis program with its folders graphs/ and openvino/.
+# on x64 the analysis program with its folders graphs/, openvino/ and onnxruntime/.
 # Existing configuration and data are kept, so running it again updates the binary only.
 set -eu
 [ "$(id -u)" -eq 0 ] || { echo "Run as root (sudo ./install.sh)." >&2; exit 1; }
@@ -21,8 +21,8 @@ if [ -f "$here/veltrunox-analyzer" ]; then
     home=/usr/local/lib/veltrunox
     install -d "$home"
     install -m 0755 "$here/veltrunox-server" "$here/veltrunox-analyzer" "$home/"
-    rm -rf "$home/graphs" "$home/openvino"
-    cp -R "$here/graphs" "$here/openvino" "$home/"
+    rm -rf "$home/graphs" "$home/openvino" "$home/onnxruntime"
+    cp -R "$here/graphs" "$here/openvino" "$here/onnxruntime" "$home/"
     chmod -R a+rX "$home"
     ln -sf "$home/veltrunox-server" /usr/local/bin/veltrunox-server
 else

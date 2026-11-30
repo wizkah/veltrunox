@@ -3,15 +3,15 @@
 //!     veltrunox-analyzer INPUT OUTPUT.zip TITLE [--model NAME] [--models DIRECTORY]
 
 use crate::AnalyzerError;
-use crate::demucs::Model;
 use std::{ffi::OsString, path::PathBuf};
+use veltrunox_core::SplitModel;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Request {
     pub input: PathBuf,
     pub output: PathBuf,
     pub title: String,
-    pub model: Model,
+    pub model: SplitModel,
     /// Directory with a directory per model; `None` for the one beside the program.
     pub models: Option<PathBuf>,
 }
@@ -25,7 +25,7 @@ fn usage(detail: &str) -> AnalyzerError {
 pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, AnalyzerError> {
     let mut arguments = arguments;
     let mut positional = Vec::new();
-    let mut model = Model::FourStems;
+    let mut model = SplitModel::default();
     let mut models = None;
     while let Some(argument) = arguments.next() {
         // The three come first, so that a title may look like an option.
@@ -36,7 +36,7 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, Analy
                     .ok_or_else(|| usage("--model needs a name"))?;
                 model = name
                     .to_str()
-                    .and_then(Model::from_id)
+                    .and_then(SplitModel::from_id)
                     .ok_or_else(|| usage("this program does not split with that model"))?;
             }
             Some("--models") if positional.len() == 3 => {
@@ -71,7 +71,7 @@ mod tests {
     #[test]
     fn four_stems_are_the_default() {
         let request = parsed(&["in.mp3", "out.zip", "Song"]).unwrap();
-        assert_eq!(request.model, Model::FourStems);
+        assert_eq!(request.model, SplitModel::DemucsFour);
         assert_eq!(request.models, None);
     }
 
@@ -82,13 +82,13 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(request.title, "--model");
-        assert_eq!(request.model, Model::SixStems);
+        assert_eq!(request.model, SplitModel::DemucsSix);
         assert_eq!(request.models, Some(PathBuf::from("here")));
     }
 
     #[test]
     fn other_models_and_missing_arguments_are_refused() {
-        assert!(parsed(&["a", "b", "c", "--model", "sw6"]).is_err());
+        assert!(parsed(&["a", "b", "c", "--model", "unheard-of"]).is_err());
         assert!(parsed(&["a", "b"]).is_err());
         assert!(parsed(&["--structure", "out.json"]).is_err());
     }

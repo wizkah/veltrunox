@@ -296,11 +296,11 @@ mod tests {
     fn a_model_outside_the_catalogue_is_unknown() {
         let (service, _) = service();
         assert!(matches!(
-            service.start(SplitModel::Vocals),
+            service.start(SplitModel::MelBandFour),
             Err(ModelError::Unknown)
         ));
         assert!(matches!(
-            service.delete(SplitModel::Vocals, false),
+            service.delete(SplitModel::MelBandFour, false),
             Err(ModelError::Unknown)
         ));
     }
