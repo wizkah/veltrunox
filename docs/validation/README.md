@@ -539,3 +539,4 @@ Environment: Windows 11, i9-14900HX, 30 GB; release build of the analyzer with O
 - The exported mask networks differ from PyTorch by at least 103 dB; all learned values of the graphs come from the original files.
 
 Limits: ONNX Runtime was taken from a Python package installed before, not by `scripts/fetch-onnxruntime.sh`, whose new Windows and Linux parts were not run; neither the Windows application nor a server release was built; no download of these models by the product and no split through the server; Linux and macOS were not run; `mel4` has no graph; recordings longer than 268 s were not measured; nothing was heard.
+- All graphs were remade so that no learned value of the weights files is left in them or in the constants. Demucs 4 and 6 give the same stems bit by bit as before; the RoFormer figures above are unchanged.

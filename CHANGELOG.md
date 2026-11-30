@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Analysis without Python, RoFormer (ADR-018): the analyzer splits with `bs4`, `sw6` and `vocals`, and these three can be downloaded in the “Models” dialog and on the command line. They run on ONNX Runtime, which the Windows application and the server release for Linux x64 are now delivered with (`scripts/fetch-onnxruntime.sh`). RoFormer is offered only on machines with more than 8 GB of memory.
+- Fixed: the shipped Demucs graphs still held a small part of the learned weights (small values inside the graph, reshaped ones among the constants). All learned values now come from the original file; the stems are unchanged bit by bit. Installed models are rebuilt on their next use.
 - The macOS application needs macOS 14 or newer (before: 12), as the ONNX Runtime it is delivered with does.
 - Fixed (macOS): a split that was cancelled or stopped left hundreds of megabytes that CoreML had compiled in the temporary directory of the system. The analyzer now keeps them in the folder of the model, removes them when it ends and, after a stopped run, with the next one.
 - The scripts that export the network graphs read and write below their working directory only and load the weights file without running anything in it; `scripts/fetch-openvino.sh` downloads over HTTPS only.
