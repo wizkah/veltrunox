@@ -169,6 +169,7 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 | Manage recordings (rename, metadata, delete) | no | yes | no |
 | Mix stems; choose the stem set; export a stem package | yes | yes | yes |
 | Split, create regions, import and delete stems | no | yes | no |
+| Download and delete the models of the analysis | no | yes | no |
 | Manage users, switch guest access | no | yes | no |
 
 A guest has the rights of a user without signing in and exists only while the admin has enabled guest access. The rows "manage recordings", "export bookmarks", "import bookmarks", "API tokens" and "change own password" are [V] (the product rules do not name them); importing needs the same right as editing labels and regions, and a guest has no account to hold tokens or a password. The UI receives **effective capabilities**; disallowed actions do not appear. Real authorization is outside this document.
@@ -323,7 +324,8 @@ The Stems page (German "Spuren") manages and checks the stems of the loaded reco
 - [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", volume, Solo and Mute stay visible but inactive, without a further hint.
 - [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
 - [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
-- [B] "Split" offers the models, each named with its stems; a model whose set exists is shown disabled. "Create regions" turns the song structure of the selected set into regions. Both appear only where an analysis program is set up.
+- [B] "Split" offers only the models the server can split with now, each named with its stems; a model whose set exists is shown disabled. Where an analysis program is set up but no model can be used, "Split" is disabled and says why; for the admin the reason points to the models dialog (section 9.8). Without an analysis program "Split" does not appear.
+- [B] "Create regions" turns the song structure of the selected set into regions. It appears only where the set already holds a song structure or something installed can find one.
 - [B] Without stems the page shows an empty state with the allowed actions "Split" and "Import".
 - [V] Splitting and creating regions show their progress; failure is reported in words. Deleting a set, and importing while sets exist, ask for confirmation first; the text says what is replaced or removed and what stays.
 - [V] A set from a package that names no model is called "Imported".
@@ -593,6 +595,16 @@ Every signed-in account, admin or not, can change its own password. The dialog o
 - **Before confirming** the dialog states that the person is signed out everywhere, on this device too, and signs in again with the new password.
 - **After success** the person is signed out [V] (D-27) and lands on the sign-in screen, which says that the password was changed. API tokens keep working.
 - Passwords are never shown permanently, written to logs, the address bar or local storage.
+
+### 9.8 Models of the analysis [B for the behaviour, V for the arrangement]
+
+Splitting needs a model, which is not part of the application. The admin downloads and deletes models in the **models dialog**, opened from the account menu next to "Users"; it is not part of the navigation. In the desktop application the local owner has this entry. Others have no such entry, and a server on which no model can be downloaded offers none.
+
+- One row per model with its name and stems, its size, the source it is downloaded from, its terms of use and its state: **not installed**, **downloading**, **installed** or **failed**.
+- **Download:** a confirmation first, which names the model, the size, the source and the terms in words and says that observing the terms is the operator's matter. Nothing is downloaded before the confirmation.
+- A running download shows its progress and offers **Cancel**. It goes on when the dialog is closed. A cancelled or failed download leaves nothing behind; a failure is reported in words and can be tried again.
+- **Delete:** with a confirmation that names the model. Stems split with it stay. While a splitting job needs the model, deleting is refused with the reason.
+- Installing or deleting a model changes what "Split" offers (section 5.7) without a restart.
 
 ## 10. System states and errors
 

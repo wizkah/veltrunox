@@ -1,3 +1,6 @@
 # The same line endings everywhere: shell scripts do not run with those of Windows.
 * text=auto eol=lf
 CHANGELOG.md merge=union
+# Binary data.
+*.onnx binary
+*.bin binary

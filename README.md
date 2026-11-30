@@ -98,6 +98,17 @@ cd app && flutter build macos
 
 The application lands in `app/build/macos/Build/Products/Release/Veltrunox.app` and keeps its data in `~/Library/Application Support/Veltrunox`. The server for the network is off until switched on in the settings (gear icon).
 
+## Splitting with Demucs
+
+The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh`, which fetches OpenVINO from Intel's release and checks it (the server release runs it itself). It needs no Python. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the account menu, or on the server's machine:
+
+```sh
+veltrunox-server models list
+veltrunox-server models download demucs4
+```
+
+Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. macOS is not delivered with the program yet.
+
 ## Windows application
 
 The same program for x64 (ADR-017). Building needs Rust, Flutter, Visual Studio or its Build Tools with “Desktop development with C++”, LLVM for `libclang` (set `LIBCLANG_PATH` to its `bin` folder if it is not installed in its usual place) and Windows Developer Mode, which Flutter needs for plugins. For the web app it offers to browsers, run `scripts/build-web.sh` in Git Bash first.
@@ -107,7 +118,7 @@ cd app
 flutter build windows
 ```
 
-The application is the whole folder `app\build\windows\x64\runner\Release` (start `Veltrunox.exe`) and keeps its data in `%LOCALAPPDATA%\Veltrunox`. Splitting into stems needs the analysis program, see `tools/analysis/README.md`.
+The application is the whole folder `app\build\windows\x64\runner\Release` (start `Veltrunox.exe`) and keeps its data in `%LOCALAPPDATA%\Veltrunox`. To let the application split with Demucs by itself, run `scripts/fetch-openvino.sh` in Git Bash before the build (see “Splitting with Demucs”); the other models and the song sections need the analysis program of `tools/analysis/README.md`.
 
 ## HTTPS
 

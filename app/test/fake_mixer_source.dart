@@ -15,6 +15,7 @@ class FakeStemSource implements MixerSource {
     stems: [for (final name in names) Stem(name: name, key: name)],
     sets: const ['demucs4'],
     selectedSet: 'demucs4',
+    splitModels: const {'demucs4', 'demucs6'},
   );
 
   @override

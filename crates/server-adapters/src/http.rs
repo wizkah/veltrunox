@@ -4,7 +4,7 @@ use crate::{
     access::{AccessError, Caller},
     accounts_http,
     events::events,
-    exchange_http,
+    exchange_http, models_http,
     state::AppState,
     stems_http, tokens_http,
     upload::upload,
@@ -57,6 +57,7 @@ pub fn router(app: AppState) -> Router {
         .merge(exchange_http::routes())
         .merge(tokens_http::routes())
         .merge(stems_http::routes())
+        .merge(models_http::routes())
         .with_state(app)
 }
 

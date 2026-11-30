@@ -1,12 +1,12 @@
 //! Wires the adapters to one running core: library, playback, analysis, accounts.
 
 use crate::config::Config;
-use std::{error::Error, sync::Arc};
-use veltrunox_core::RecordingTitle;
+use std::{error::Error, path::PathBuf, sync::Arc};
+use veltrunox_core::{ModelEntry, RecordingTitle, model_catalogue};
 use veltrunox_server_adapters::{
-    AppState, Argon2Hasher, AudioFiles, AudioPlayback, ProgramSeparator, RandomTokens, SqliteStore,
-    StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore, import_directory,
-    system_volume, watch_end,
+    AppState, Argon2Hasher, AudioFiles, AudioPlayback, ChosenSeparator, ProgramSeparator,
+    RandomTokens, SqliteStore, StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore,
+    import_directory, system_volume, watch_end,
 };
 use veltrunox_server_app::{AccountService, ApiTokenService, RecordingRepository};
 
@@ -98,15 +98,58 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
     if let Some(unpacker) = &app.unpacker {
         imported.into_iter().for_each(|id| unpacker.enqueue(id));
     }
-    let app = match config.stem_analysis_program() {
-        Some(found) => app.with_stem_analysis(Arc::new(
-            ProgramSeparator::new(&found.program).with_script(found.script.as_deref()),
-        )),
+    let app = match stem_separator(config) {
+        Some(separator) => app.with_stem_analysis(Arc::new(separator)),
         None => app,
+    };
+    let downloadable = downloadable_models(config);
+    let app = if downloadable.is_empty() {
+        app
+    } else {
+        app.with_models(downloadable, &config.model_directory())
     };
     watch_end(&app);
     queue_pending_analyses(&app);
     Ok(app)
+}
+
+/// The analysis program that comes with the running one, if it is there.
+fn delivered_analyzer(config: &Config) -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    config.delivered_analyzer(program.parent()?)
+}
+
+/// The models of the catalogue that the delivered analysis program can use; only these are
+/// offered for download.
+pub fn downloadable_models(config: &Config) -> Vec<ModelEntry> {
+    let Some(program) = delivered_analyzer(config) else {
+        return Vec::new();
+    };
+    model_catalogue()
+        .into_iter()
+        .filter(|entry| ChosenSeparator::has_graph(&program, entry.model))
+        .collect()
+}
+
+/// The programs that split recordings into stems, if there is any.
+fn stem_separator(config: &Config) -> Option<ChosenSeparator> {
+    let installed = config.stem_analysis_program().map(|found| {
+        let program = ProgramSeparator::new(&found.program).with_script(found.script.as_deref());
+        // A configured program may keep its models anywhere.
+        if config.analysis_program.is_some() {
+            program
+        } else {
+            program.with_installation(&config.analysis_directory())
+        }
+    });
+    let models = config.model_directory();
+    let delivered = delivered_analyzer(config);
+    (installed.is_some() || delivered.is_some()).then(|| {
+        let delivered = delivered
+            .as_deref()
+            .map(|program| (program, models.as_path()));
+        ChosenSeparator::new(delivered, installed)
+    })
 }
 
 /// Analyses what has no result yet; they run one after the other in the background.

@@ -65,6 +65,11 @@ impl Pcm {
         self.samples.len() / CHANNELS
     }
 
+    /// Interleaved stereo.
+    pub fn samples(&self) -> &[f32] {
+        &self.samples
+    }
+
     /// Both channels averaged into one.
     pub fn mono(&self) -> Vec<f32> {
         self.samples

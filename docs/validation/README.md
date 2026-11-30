@@ -448,3 +448,60 @@ Limits: what reaches the screen was not measured, and the measurement used no re
 ## Windows application, reported by the user (2026-11-29)
 
 The user listened to the Windows version and accessed it over plain HTTP, and reported both as tested. Environment: the same machine as above. Which device accessed it, what was played, and the firewall question were not recorded. HTTPS was not part of it.
+
+## Analyzer without Python, Demucs (2026-11-30)
+
+Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; release build, OpenVINO 2026.4.1 on the CPU; a real recording of 268 s (MP3, 48 kHz) and the same as 44.1 kHz WAV.
+
+- Rust tests of the workspace passed.
+- Split into four and six stems: same manifest as from the Python program, stems as long as the recording at its rate; 48 to 50 s and 2.2 to 2.4 GB (Python program: 56 s and 3.9 to 4.6 GB).
+- Distance of the decoded Ogg stems from PyTorch with the original weights, 44.1 kHz input: audible stems 22 to 31 dB (Python program 21 to 31 dB). The two nearly silent stems of the six-stem model (below -80 dBFS) are further off than with Python (3 and 6 dB against 11 and 9 dB); without resampling the same, so it comes from the Vorbis encoder.
+- Decoded and resampled input against ffmpeg, same length and no offset: MP3, WAV and Ogg at 48 kHz and FLAC at 96 kHz 60.3 to 64.2 dB, only just above the limit of 60 dB; below 18 kHz about 100 dB. AAC in M4A differs by what the decoders cut only: the decoder of the playback keeps 1024 priming samples before and 640 samples after what ffmpeg gives; between them both agree (127 dB, compared without resampling). The playback's decoder is the measure (ADR-018).
+- Memory limit, missing model, unknown model and ending the watching process behave as intended.
+
+Through a running headless server (release build, analyzer beside it, no Python installation, a test account, over its HTTP API): a recording as MP3 and as M4A was uploaded and split into four stems, the MP3 also into six; progress arrived, the sets were stored as long as the recording and exported; a model without a program (`sw6`) ended as failed; no analyzer process was left.
+
+Limits: nothing was heard; macOS (CoreML) was neither built nor run, Linux not run; no run through the interface or the desktop application; graphs and recipes come from an export outside the repository.
+
+## Delivery of the analyzer (2026-11-30)
+
+Environment: as above; OpenVINO 2026.4.1 from Intel's release archives, checked against their sums.
+
+- Windows: the folder of a release build of the application holds the analyzer, the graphs and six OpenVINO libraries (66 MB). Run from there with nothing but the system on the search path and models that held the original weights only, it assembled the weights and split into four and six stems (audible stems 22 to 31 dB below PyTorch after Ogg).
+- Linux (WSL2, Ubuntu 26.04): with the libraries the script keeps (83 MB) and the shipped graphs, a trial program split with 62 to 99 dB below PyTorch; no dependency was missing.
+- Rust tests and Clippy of the workspace and `cargo deny check` passed.
+
+Limits: the application itself was not operated; the analyzer was not built on Linux, and neither the server release nor its installer was run; macOS is not covered; a machine without the Visual C++ runtime was not tried.
+
+## Analyzer and server on Linux x64 (2026-11-30)
+
+Environment: WSL2 with Ubuntu 26.04 on the Windows machine above; Rust 1.100.0, release build; OpenVINO 2026.4.1 from Intel's release.
+
+- Server and analyzer built; 270 tests of the analyzer, server adapters and server passed.
+- A folder put together as `scripts/build-release.sh` does for Linux x64, without the web app (117 MB). The server started from it, with nothing about Python or OpenVINO in its environment, split an MP3 into four and six stems and an M4A into four over its HTTP API (about 43 s each for 268 s of audio); the analyzer assembled the weights from the original files, no process was left.
+- Audible stems of the MP3 21 to 31 dB below PyTorch after Ogg, as on Windows.
+
+Limits: `scripts/build-release.sh` itself (needs Flutter for the web app) and the installer with its service were not run; WSL2 has no sound card; Linux without a virtual machine was not tried; nothing was heard.
+
+## Server release on Linux and splitting in the web interface (2026-11-30)
+
+Environment: WSL2 as above, Flutter 3.50.1; the web interface in an embedded browser on the Windows host.
+
+- `scripts/build-release.sh` ran through and produced the server with the web app, the analyzer, graphs and OpenVINO (136 MB); no checked-in file changed.
+- The server from that folder, with test data and a test account: an artificial recording of three minutes was split into four stems from the stems page; progress was shown, then the four lanes.
+- Seen there: the split menu still offers models that are not installed, and “Create regions” is offered although nothing installed finds the song structure.
+
+Limits: nothing was heard (no sound card); the installer and its service were not run; Linux without a virtual machine was not tried.
+
+## Model management (2026-11-30)
+
+Environment: Windows 11 Pro x64; release builds of server and analyzer with the shipped graphs and OpenVINO; the web interface in an embedded browser; a test account and an artificial recording of 20 s.
+
+- Rust tests and Clippy of the workspace, `cargo deny check`, Flutter analysis and tests passed.
+- Downloading, refusal of a wrong checksum and of a refusing source, cancelling, deleting and the rights (administrator only) were tested over HTTP through the client adapter, with a source of the test's own over plain HTTP.
+- On the command line: the list, a download that was not agreed to (nothing was fetched) and deleting.
+- In the web interface: without a model “Split” was disabled with the reason; the dialog showed both models with size, source and terms and asked before downloading; a weights file put into the data directory showed as installed, only that model was offered and splitting into four stems succeeded; deleting it in the dialog disabled “Split” again. “Create regions” was not offered.
+
+From the original source, over HTTPS: a download of Demucs 6 was cancelled in the interface and left no file; Demucs 4 was downloaded there with progress, and “Split” became available without reloading after the dialog was closed; Demucs 6 was downloaded on the command line while the server ran, with progress, and the server offered it. Both files had the sums of the catalogue and split the recording into four and six stems.
+
+Limits: the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.

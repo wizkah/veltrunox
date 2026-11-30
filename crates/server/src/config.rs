@@ -76,6 +76,13 @@ impl Default for Config {
     }
 }
 
+/// The analysis program that comes with the server.
+const ANALYZER_PROGRAM: &str = if cfg!(windows) {
+    "veltrunox-analyzer.exe"
+} else {
+    "veltrunox-analyzer"
+};
+
 /// How the analysis program is started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnalysisProgram {
@@ -142,7 +149,24 @@ impl Config {
                 program,
                 script: None,
             })
-            .or_else(|| installed_analysis(&self.data_dir.join("analysis")))
+            .or_else(|| installed_analysis(&self.analysis_directory()))
+    }
+
+    /// Where `tools/analysis` installs its program and models.
+    pub fn analysis_directory(&self) -> PathBuf {
+        self.data_dir.join("analysis")
+    }
+
+    /// Where the models of the delivered analysis program are kept.
+    pub fn model_directory(&self) -> PathBuf {
+        self.data_dir.join("models")
+    }
+
+    /// The analysis program delivered in `program_directory`, if it is there and no other
+    /// program was configured to do all the work.
+    pub fn delivered_analyzer(&self, program_directory: &Path) -> Option<PathBuf> {
+        let program = program_directory.join(ANALYZER_PROGRAM);
+        (self.analysis_program.is_none() && program.is_file()).then_some(program)
     }
 
     pub fn upload_directory(&self) -> PathBuf {
@@ -212,6 +236,20 @@ mod tests {
         let config = Config::parse("upload_dir = \"/mnt/audio\"\nmax_upload_bytes = 1000").unwrap();
         assert_eq!(config.upload_directory(), PathBuf::from("/mnt/audio"));
         assert_eq!(config.max_upload_bytes, 1000);
+    }
+
+    #[test]
+    fn the_delivered_analyzer_is_used_unless_another_is_configured() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        assert_eq!(config.delivered_analyzer(directory.path()), None);
+
+        let program = directory.path().join(ANALYZER_PROGRAM);
+        fs::write(&program, b"").unwrap();
+        assert_eq!(config.delivered_analyzer(directory.path()), Some(program));
+
+        config.analysis_program = Some(PathBuf::from("mine"));
+        assert_eq!(config.delivered_analyzer(directory.path()), None);
     }
 
     #[test]

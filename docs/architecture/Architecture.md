@@ -4,13 +4,14 @@
 **Version:** 0.1  
 **Date:** 2026-11-21  
 **Server:** Rust  
-**Client:** Rust client core and Flutter user interface; browser (WebAssembly) and macOS application
+**Client:** Rust client core and Flutter user interface; browser (WebAssembly), macOS and Windows application
 
 ## 1. Core decisions
 
 - A server holds recordings, bookmarks (labels and regions), users and the shared playback state. Clients connect to it over HTTP and a real-time channel. No cloud service.
 - The server plays the audio (for example on the rehearsal-room speakers). Clients output no audio (in the desktop application, the server inside it does); they control and display the shared playback state in real time. The server is the single authority for that state and decides concurrent changes.
-- The macOS application is the Flutter interface and the server in one program and works without a network (ADR-014). Its interface reaches the built-in server like any client, over a loopback port; a separate endpoint for the network can be switched on and off.
+- The desktop application (macOS and Windows) is the Flutter interface and the server in one program and works without a network (ADR-014, ADR-017). Its interface reaches the built-in server like any client, over a loopback port; a separate endpoint for the network can be switched on and off.
+- The separation and structure analysis runs in a program of its own, written in Rust and delivered with the application; no Python environment is needed. Its models are not delivered: the server downloads them from their original sources on an administrator's request and offers only installed ones (ADR-015, ADR-018).
 - LLMs read and edit bookmarks through a Model Context Protocol program that uses the server's HTTP API with an API token (ADR-013).
 - Rust implements the server and the client core (application logic, protocol, state). Flutter implements only the user interface (ADR-001).
 - Clean Architecture determines the direction of dependencies. IOSP separates domain decisions and operations from their coordination. IODA structures the code where it clarifies the flow of data (see Clean-Code).
@@ -44,7 +45,7 @@ Solid arrows show source-code dependencies. Use cases define the ports they need
 | Area | Responsibility |
 |---|---|
 | Domain core | Recording, label, region, stems and their mix, playback state, tempo and pitch values, roles and permissions, validation rules, time and position arithmetic |
-| Server application | Library management, upload and analysis workflow, bookmark editing, stem sets and analysis jobs, playback transport, user management, authorisation |
+| Server application | Library management, upload and analysis workflow, bookmark editing, stem sets and analysis jobs, models of the analysis, playback transport, user management, authorisation |
 | Client application | Session and connection handling, local view state derived from the shared state, editing intents, waveform viewport logic |
 | Inbound adapters | HTTP and WebSocket endpoints (server); Flutter bridge calls (client) |
 | Outbound adapters | Persistence, file storage, audio decoding, time stretching, audio output, analysis, password hashing, HTTP/WebSocket client |
@@ -66,6 +67,7 @@ A Cargo workspace with the following boundaries (all crates exist; some are stil
 | `veltrunox-client-adapters` | HTTP and WebSocket client, platform integration |
 | `veltrunox-server` | Server wiring as a library, used by the headless program and by the desktop application, and the headless entry point |
 | `veltrunox-client-bridge` | Entry point of the client core; exposes a narrow API to Flutter (`flutter_rust_bridge`); on native targets it also runs the server of the desktop application (depends on `veltrunox-server`) |
+| `veltrunox-analyzer` | The analysis program (ADR-018): splits a recording into a stem package; depends on `veltrunox-protocol` for the package format and on `veltrunox-server-adapters` for the decoder of the playback |
 | `veltrunox-mcp` | Program for the Model Context Protocol over standard input and output; offers bookmark tools to an LLM through the HTTP API; depends on `veltrunox-protocol`, not on server crates |
 
 Core and application crates import neither adapters nor UI, network, database or runtime types. Protocol types are translated into application commands at the entry point. Crates that must compile to WebAssembly avoid dependencies that do not support that target. Further crates are added only at an actual module or build boundary.
@@ -89,7 +91,7 @@ The Flutter project holds only presentation: feature folders (for example librar
 | `PasswordHasher` | Hash and verify passwords with a suitable algorithm |
 | `SessionTokens` | Issue and verify authentication tokens |
 | `StemRepository` | Store the stem sets of a recording, which one is selected, and its mix |
-| `StemSeparator` | Run the configured external analysis program that writes a stem package (ADR-015) |
+| `StemSeparator` | Run the analysis program that writes a stem package (ADR-015, ADR-018) |
 | `PlaybackBroadcast` | Distribute the shared playback state and changes to connected clients |
 | `Clock` | Controllable time source |
 | `AudioOutput` | Server side: play processed samples on the server's audio device and set its volume |
@@ -110,6 +112,7 @@ Scrubbing sends a throttled stream of position intents that all clients follow c
 - Authentication with user name and password; the server stores only password hashes. Roles are admin, user and an optional guest. The guest role is a server setting that is off by default.
 - In the desktop application the loopback endpoint accepts an owner token, made anew at each start, with all rights and no account. The network endpoint is separate, requires sign-in or guest access like the headless server and never accepts that token (ADR-014).
 - API tokens carry at most the rights of their user, limited to reading or to reading and editing bookmarks (ADR-013).
+- Only administrators download and delete models of the analysis; their terms are shown before the download (ADR-018).
 - Every action is authorised on the server. The user interface may hide actions, but it never grants them.
 - Input is validated at system boundaries: uploads (format, size), messages, identifiers and ranges.
 - Transport security (TLS) is required except for an explicitly documented local-network setup. Secrets never appear in logs.
@@ -118,5 +121,5 @@ Scrubbing sends a throttled stream of position intents that all clients follow c
 
 - Domain logic (time and pixel arithmetic, snapping, region rules, tempo and pitch calculations, permission decisions) is testable without network, audio or GUI.
 - The server is a single process (in the desktop application, the application's own) with an embedded store; no external database service is required.
-- Audio output, time stretching and analysis must run in real time on the target hardware, including a Raspberry Pi. The separation and structure analysis of ADR-015 is exempt: it runs only where the external program is installed.
+- Audio output, time stretching and analysis must run in real time on the target hardware, including a Raspberry Pi. The separation and structure analysis is exempt: it runs only with installed models and enough memory, and not on Linux on ARM64 (ADR-018).
 - Real-time latency and audio quality are measured; results and limits go to `docs/validation/`.

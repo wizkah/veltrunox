@@ -2,6 +2,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-11-28  
+**Amended by:** ADR-018 (analysis without Python)  
 **Amends:** ADR-014 (desktop application), ADR-015 (how the analysis program is installed and started)
 
 ## Context

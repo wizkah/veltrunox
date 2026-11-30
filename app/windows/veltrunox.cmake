@@ -31,3 +31,26 @@ install(CODE "
     message(WARNING \"no web app in app/build/web; browsers will get nothing\")
   endif()
   " COMPONENT Runtime)
+
+# The analysis program beside the application (ADR-018): the program, the network graphs and
+# OpenVINO as scripts/fetch-openvino.sh keeps it. Always optimised: it is far too slow else.
+add_custom_target(veltrunox_analyzer ALL
+  COMMAND cargo build --manifest-path "${VELTRUNOX_ROOT}/Cargo.toml"
+    -p veltrunox-analyzer --release
+  VERBATIM)
+add_dependencies(${BINARY_NAME} veltrunox_analyzer)
+
+install(FILES "${VELTRUNOX_TARGET}/release/veltrunox-analyzer.exe"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+set(VELTRUNOX_OPENVINO "${VELTRUNOX_ROOT}/target/openvino/windows/openvino")
+install(CODE "
+  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_LIB_DIR}/graphs\" \"${INSTALL_BUNDLE_LIB_DIR}/openvino\")
+  file(COPY \"${VELTRUNOX_ROOT}/crates/analyzer/graphs\" DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\")
+  if(EXISTS \"${VELTRUNOX_OPENVINO}/openvino_c.dll\")
+    file(COPY \"${VELTRUNOX_OPENVINO}\" DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\")
+  else()
+    message(WARNING \"no OpenVINO (scripts/fetch-openvino.sh); the application cannot split by itself\")
+  endif()
+  " COMPONENT Runtime)

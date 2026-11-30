@@ -30,7 +30,7 @@ use veltrunox_protocol::{
     STEM_WAVEFORM_PATH, STEMS_PATH, SelectStemsDto, StemAnalysisDto, StemDto, StemListDto,
     WaveformInfoDto, peaks_to_bytes, waveform_info_to_dto,
 };
-use veltrunox_server_app::{Stem, StemError, list_recordings};
+use veltrunox_server_app::{Stem, StemError, StemSet, Structure, list_recordings};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -163,6 +163,12 @@ async fn stems(
     })
     .await?;
     let job = jobs.as_ref().and_then(|jobs| jobs.state(id));
+    let (split_models, finds_structure) = jobs.as_ref().map_or_else(Default::default, |jobs| {
+        let separator = jobs.separator();
+        (separator.splittable(), separator.finds_structure())
+    });
+    let regions_available =
+        !set.stems.is_empty() && (finds_structure || stored_structure(&set).is_some());
     let creating_regions = matches!(
         job,
         Some(Job {
@@ -188,6 +194,11 @@ async fn stems(
             .map(|source| source.as_str().to_owned())
             .collect(),
         selected: sources.selected.map(|source| source.as_str().to_owned()),
+        split_models: split_models
+            .iter()
+            .map(|model| model.id().to_owned())
+            .collect(),
+        regions_available,
         stems: set
             .stems
             .iter()
@@ -233,6 +244,15 @@ async fn analyse(
     caller.require(Capability::ManageRecordings)?;
     let model = query.model()?;
     let jobs = app.stem_jobs.clone().ok_or_else(no_program)?;
+    if !jobs.separator().splittable().contains(&model) {
+        return Err(ApiError::Refused(
+            StatusCode::CONFLICT,
+            Reason::coded(
+                "stems_model_not_installed",
+                "the separation model is not installed",
+            ),
+        ));
+    }
     let id = RecordingId::new(recording);
     let known = blocking(move || {
         Ok(list_recordings(app.recordings.as_ref())
@@ -262,24 +282,36 @@ async fn create_regions(
         if set.stems.is_empty() {
             return Err(ApiError::NotFound);
         }
-        let set_of = set.clone();
-        let Some(analysis) = set.analysis else {
+        let Some((structure, analysis)) = stored_structure(&set) else {
             return Ok(false);
         };
-        let structure = read_structure(&analysis).map_err(|_| ApiError::Internal)?;
-        if structure.sections.is_empty() {
-            return Ok(false);
-        }
-        app.stems
-            .add_structure(id, &set_of, &structure, &analysis)?;
+        app.stems.add_structure(id, &set, &structure, analysis)?;
         Ok(true)
     })
     .await?;
     if added {
         return Ok(StatusCode::NO_CONTENT);
     }
-    jobs.ok_or_else(no_program)?.enqueue(id, StemTask::Regions);
+    let jobs = jobs.ok_or_else(no_program)?;
+    if !jobs.separator().finds_structure() {
+        return Err(ApiError::Refused(
+            StatusCode::SERVICE_UNAVAILABLE,
+            Reason::coded(
+                "stems_structure_unavailable",
+                "nothing installed finds the song structure",
+            ),
+        ));
+    }
+    jobs.enqueue(id, StemTask::Regions);
     Ok(StatusCode::ACCEPTED)
+}
+
+/// The structure the set came with, with the analysis it was read from, if it has sections
+/// that regions can be made from.
+fn stored_structure(set: &StemSet) -> Option<(Structure, &str)> {
+    let analysis = set.analysis.as_deref()?;
+    let structure = read_structure(analysis).ok()?;
+    (!structure.sections.is_empty()).then_some((structure, analysis))
 }
 
 fn no_program() -> ApiError {

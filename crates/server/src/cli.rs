@@ -1,12 +1,18 @@
 //! Command line of the server: either run it, or administer users on this machine.
 
 use std::path::PathBuf;
-use veltrunox_core::{PasswordPolicy, Role};
+use veltrunox_core::{PasswordPolicy, Role, SplitModel};
 
 pub const USAGE: &str = "\
 usage:
   veltrunox-server [--config <file>]                  run the server
   veltrunox-server [--config <file>] users <command>  administer users without a running server
+  veltrunox-server [--config <file>] models <command> download and delete analysis models
+
+model commands:
+  list                           show the models, their size, source, terms and state
+  download <name> [--yes]        download a model; asks first unless --yes is given
+  delete <name>                  delete a model
 
 user commands:
   list                           show all users, the guest switch and the password rules
@@ -19,7 +25,8 @@ user commands:
   policy standard|strict         set the rules for new passwords
 
 add and passwd read the password from standard input instead of asking when given
---password-stdin. Run as the user that owns the data directory, for example
+--password-stdin. A running server notices downloaded and deleted models; do not delete one
+it is splitting with. Run as the user that owns the data directory, for example
 `sudo -u veltrunox veltrunox-server users list`.";
 
 /// What the command line asks for.
@@ -33,6 +40,20 @@ pub struct Invocation {
 pub enum Command {
     Serve,
     Users(UserCommand),
+    Models(ModelCommand),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelCommand {
+    List,
+    Download {
+        model: SplitModel,
+        /// Agreed to on the command line, so nothing is asked.
+        confirmed: bool,
+    },
+    Delete {
+        model: SplitModel,
+    },
 }
 
 /// Where a new password comes from.
@@ -78,6 +99,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Invocation, 
     let mut arguments = arguments.into_iter();
     let mut config = None;
     let mut password = PasswordSource::Prompt;
+    let mut confirmed = false;
     let mut words = Vec::new();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -88,15 +110,37 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Invocation, 
                 }
             }
             "--password-stdin" => password = PasswordSource::Stdin,
+            "--yes" => confirmed = true,
             _ => words.push(argument),
         }
     }
     let command = match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] if password == PasswordSource::Prompt => Command::Serve,
         ["users", ref rest @ ..] => Command::Users(parse_user_command(rest, password)?),
+        ["models", ref rest @ ..] if password == PasswordSource::Prompt => {
+            Command::Models(parse_model_command(rest, confirmed)?)
+        }
         _ => return Err(USAGE.to_owned()),
     };
+    if confirmed && !matches!(command, Command::Models(ModelCommand::Download { .. })) {
+        return Err(USAGE.to_owned());
+    }
     Ok(Invocation { config, command })
+}
+
+fn parse_model_command(words: &[&str], confirmed: bool) -> Result<ModelCommand, String> {
+    let model = |name: &str| SplitModel::from_id(name).ok_or_else(|| USAGE.to_owned());
+    match *words {
+        ["list"] => Ok(ModelCommand::List),
+        ["download", name] => Ok(ModelCommand::Download {
+            model: model(name)?,
+            confirmed,
+        }),
+        ["delete", name] => Ok(ModelCommand::Delete {
+            model: model(name)?,
+        }),
+        _ => Err(USAGE.to_owned()),
+    }
 }
 
 fn parse_user_command(words: &[&str], password: PasswordSource) -> Result<UserCommand, String> {
@@ -211,6 +255,30 @@ mod tests {
     fn guests_are_not_an_account_role() {
         assert!(parse_words("users add anna guest").is_err());
         assert!(parse_words("users role anna guest").is_err());
+    }
+
+    #[test]
+    fn a_download_may_be_agreed_to_in_advance() {
+        assert_eq!(
+            parse_words("models download demucs4 --yes")
+                .unwrap()
+                .command,
+            Command::Models(ModelCommand::Download {
+                model: SplitModel::DemucsFour,
+                confirmed: true,
+            })
+        );
+        for line in [
+            "models",
+            "models download",
+            "models download nothing",
+            "models delete demucs4 --yes",
+            "users list --yes",
+            "--yes",
+            "models list --password-stdin",
+        ] {
+            assert_eq!(parse_words(line), Err(USAGE.to_owned()), "{line}");
+        }
     }
 
     #[test]

@@ -1,0 +1,34 @@
+[package]
+name = "veltrunox-analyzer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+veltrunox-protocol.workspace = true
+veltrunox-server-adapters.workspace = true
+half = "2.7.1"
+rubato = "5.1.0"
+rustfft = "6.4.1"
+serde.workspace = true
+serde_json = "1"
+sha2 = "0.11.1"
+sysinfo = { version = "0.38", default-features = false, features = ["system", "disk"] }
+thiserror.workspace = true
+vorbis_rs = "0.5.6"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+
+# The runtimes are loaded when the program runs (ADR-018).
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22", "coreml"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+openvino = { version = "0.11.2", features = ["runtime-linking"] }
+
+[dev-dependencies]
+veltrunox-core.workspace = true
+tempfile = "3"

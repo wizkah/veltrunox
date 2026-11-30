@@ -33,6 +33,10 @@ pub struct StemOverview {
     /// The sets the recording has, by model name, and the one the stems are of.
     pub sets: Vec<String>,
     pub selected: Option<String>,
+    /// The models the recording can be split with now.
+    pub split_models: Vec<String>,
+    /// Whether regions can be created from the listed stems.
+    pub regions_available: bool,
 }
 
 /// What importing a stem package came to.

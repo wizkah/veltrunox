@@ -25,7 +25,15 @@ class StemOverview {
     this.failureCode,
     this.sets = const [],
     this.selectedSet,
+    this.splitModels = const {},
+    this.regionsAvailable = false,
   });
+
+  /// The names of the models the recording can be split with now.
+  final Set<String> splitModels;
+
+  /// Whether regions can be created from these stems.
+  final bool regionsAvailable;
 
   /// The stems of the selected set.
   final List<Stem> stems;
