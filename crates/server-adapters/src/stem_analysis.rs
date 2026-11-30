@@ -143,6 +143,7 @@ pub struct ChosenSeparator {
 
 struct DeliveredProgram {
     program: ProgramSeparator,
+    graphs: PathBuf,
     models: PathBuf,
 }
 
@@ -152,25 +153,28 @@ impl ChosenSeparator {
         Self {
             delivered: delivered.map(|(program, models)| DeliveredProgram {
                 program: ProgramSeparator::new(program).with_models(models),
+                graphs: program.with_file_name("graphs"),
                 models: models.to_owned(),
             }),
             installed,
         }
     }
 
-    /// Whether the model is installed for the delivered program.
-    pub fn delivers(models: &Path, model: SplitModel) -> bool {
-        let directory = models.join(model.id());
-        matches!(model, SplitModel::DemucsFour | SplitModel::DemucsSix)
-            && ["graph.onnx", "original.th"]
-                .iter()
-                .all(|file| directory.join(file).is_file())
+    /// Whether the delivered program can split with the model: its graph lies in the folder
+    /// `graphs` beside the program and its original weights file in `models`.
+    pub fn delivers(program: &Path, models: &Path, model: SplitModel) -> bool {
+        Self::installed_in(&program.with_file_name("graphs"), models, model)
+    }
+
+    fn installed_in(graphs: &Path, models: &Path, model: SplitModel) -> bool {
+        graphs.join(model.id()).join("graph.onnx").is_file()
+            && models.join(model.id()).join("original.th").is_file()
     }
 
     fn for_model(&self, model: SplitModel) -> Result<&ProgramSeparator, String> {
         self.delivered
             .as_ref()
-            .filter(|delivered| Self::delivers(&delivered.models, model))
+            .filter(|delivered| Self::installed_in(&delivered.graphs, &delivered.models, model))
             .map(|delivered| &delivered.program)
             .or(self.installed.as_ref())
             .ok_or_else(|| format!("no program splits with {}", model.id()))
@@ -517,22 +521,29 @@ mod tests {
     #[test]
     fn only_installed_demucs_models_go_to_the_delivered_program() {
         let directory = tempfile::tempdir().unwrap();
-        let models = directory.path();
+        let models = directory.path().join("models");
+        let delivered = directory.path().join("delivered");
+        // Graphs come with the program; weights only for those that were fetched.
+        for id in ["demucs4", "demucs6"] {
+            let graphs = directory.path().join("graphs").join(id);
+            std::fs::create_dir_all(&graphs).unwrap();
+            std::fs::write(graphs.join("graph.onnx"), b"x").unwrap();
+        }
         for id in ["demucs4", "sw6"] {
             std::fs::create_dir_all(models.join(id)).unwrap();
-            for file in ["graph.onnx", "original.th"] {
-                std::fs::write(models.join(id).join(file), b"x").unwrap();
-            }
+            std::fs::write(models.join(id).join("original.th"), b"x").unwrap();
         }
-        let delivered = Path::new("delivered");
         let installed = ProgramSeparator::new(Path::new("installed"));
-        let chosen = ChosenSeparator::new(Some((delivered, models)), Some(installed));
+        let chosen = ChosenSeparator::new(
+            Some((delivered.as_path(), models.as_path())),
+            Some(installed),
+        );
         let program = |model| chosen.for_model(model).unwrap().program.clone();
 
         assert_eq!(program(SplitModel::DemucsFour), delivered);
         assert_eq!(program(SplitModel::DemucsSix), Path::new("installed"));
         assert_eq!(program(SplitModel::RoformerSix), Path::new("installed"));
-        let alone = ChosenSeparator::new(Some((delivered, models)), None);
+        let alone = ChosenSeparator::new(Some((delivered.as_path(), models.as_path())), None);
         assert!(alone.for_model(SplitModel::Vocals).is_err());
     }
 

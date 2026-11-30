@@ -8,6 +8,7 @@ mod demucs;
 mod guard;
 mod network;
 mod package;
+mod runtime_path;
 mod spectrum;
 mod weights;
 
@@ -46,18 +47,19 @@ fn between(from: f32, to: f32) -> impl Fn(f32) {
     move |fraction| progress(from + (to - from) * fraction.clamp(0.0, 1.0))
 }
 
-fn models_beside_the_program() -> Result<PathBuf, AnalyzerError> {
-    let program = env::current_exe()?;
-    Ok(program.with_file_name("models"))
+/// A folder delivered or expected next to the program.
+fn beside_the_program(folder: &str) -> Result<PathBuf, AnalyzerError> {
+    Ok(env::current_exe()?.with_file_name(folder))
 }
 
 fn split(request: &Request) -> Result<(), AnalyzerError> {
     let directory = match &request.models {
         Some(models) => models.clone(),
-        None => models_beside_the_program()?,
+        None => beside_the_program("models")?,
     }
     .join(request.model.id());
-    weights::assemble(&directory)?;
+    let shipped = beside_the_program("graphs")?.join(request.model.id());
+    weights::install(&shipped, &directory)?;
 
     let recording = audio::decoded(&request.input)?;
     let rate = recording.rate;

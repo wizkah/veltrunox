@@ -1,6 +1,6 @@
-//! Builds `weights.bin` for a shipped graph from the original weights file, as the recipe
-//! beside the graph says. The original is read as a zip archive of raw numbers; nothing in
-//! it is run.
+//! Installs a model: the shipped graph and, built from the original weights file as the
+//! recipe shipped with the graph says, `weights.bin` beside it. The original is read as a zip
+//! archive of raw numbers; nothing in it is run.
 
 use crate::AnalyzerError;
 use half::f16;
@@ -83,29 +83,46 @@ fn widened(stored: &[u8], transpose: Option<[usize; 2]>) -> Result<Vec<u8>, Anal
         .collect())
 }
 
-/// Writes `weights.bin` into `directory` unless it is there already.
-pub fn assemble(directory: &Path) -> Result<(), AnalyzerError> {
-    let target = directory.join(WEIGHTS_FILE);
-    if target.is_file() {
-        return Ok(());
-    }
-    let missing = |file: &str| broken(format!("the model is not installed: {file} is missing"));
-    let original = directory.join(ORIGINAL_FILE);
+fn missing(file: &str) -> AnalyzerError {
+    broken(format!("the model is not installed: {file} is missing"))
+}
+
+/// Makes the model in `installed` ready to run: it holds the original weights file, and
+/// gets the graph of `shipped` and the weights for it. Does nothing if that graph is there
+/// with its weights already; another graph, as of a newer program, is installed anew.
+pub fn install(shipped: &Path, installed: &Path) -> Result<(), AnalyzerError> {
+    let original = installed.join(ORIGINAL_FILE);
     if !original.is_file() {
         return Err(missing(ORIGINAL_FILE));
     }
-    let recipe = File::open(directory.join(RECIPE_FILE)).map_err(|_| missing(RECIPE_FILE))?;
+    let graph = std::fs::read(shipped.join(GRAPH_FILE)).map_err(|_| missing(GRAPH_FILE))?;
+    let target = installed.join(GRAPH_FILE);
+    let weights = installed.join(WEIGHTS_FILE);
+    if weights.is_file() && std::fs::read(&target).is_ok_and(|found| found == graph) {
+        return Ok(());
+    }
+    // Until the weights fit it again, no graph is there.
+    if target.is_file() {
+        std::fs::remove_file(&target)?;
+    }
+    assemble(shipped, &original, &weights)?;
+    std::fs::write(target, graph)?;
+    Ok(())
+}
+
+fn assemble(shipped: &Path, original: &Path, target: &Path) -> Result<(), AnalyzerError> {
+    let recipe = File::open(shipped.join(RECIPE_FILE)).map_err(|_| missing(RECIPE_FILE))?;
     let recipe: Recipe = serde_json::from_reader(BufReader::new(recipe)).map_err(broken)?;
-    if checksum(&original)? != recipe.original_sha256 {
+    if checksum(original)? != recipe.original_sha256 {
         return Err(broken(
             "the weights file is not the one the graph was made from",
         ));
     }
     let constants =
-        std::fs::read(directory.join(CONSTANTS_FILE)).map_err(|_| missing(CONSTANTS_FILE))?;
-    let mut archive = ZipArchive::new(BufReader::new(File::open(&original)?)).map_err(broken)?;
+        std::fs::read(shipped.join(CONSTANTS_FILE)).map_err(|_| missing(CONSTANTS_FILE))?;
+    let mut archive = ZipArchive::new(BufReader::new(File::open(original)?)).map_err(broken)?;
     // Under another name until it is complete.
-    let partial = directory.join(format!("{WEIGHTS_FILE}.part"));
+    let partial = target.with_extension("part");
     let mut output = BufWriter::new(File::create(&partial)?);
     for piece in &recipe.pieces {
         let bytes = match (&piece.entry, piece.constant) {
@@ -145,6 +162,7 @@ mod tests {
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     fn model(directory: &Path, sum: Option<&str>) {
+        std::fs::write(directory.join(GRAPH_FILE), b"graph").unwrap();
         let mut archive = ZipWriter::new(File::create(directory.join(ORIGINAL_FILE)).unwrap());
         archive
             .start_file("m/data/0", SimpleFileOptions::default())
@@ -170,13 +188,19 @@ mod tests {
     }
 
     #[test]
-    fn weights_come_from_the_original_and_the_constants() {
-        let directory = tempfile::tempdir().unwrap();
-        model(directory.path(), None);
+    fn a_model_gets_the_graph_and_weights_from_the_original_and_the_constants() {
+        let shipped = tempfile::tempdir().unwrap();
+        let installed = tempfile::tempdir().unwrap();
+        model(shipped.path(), None);
+        std::fs::rename(
+            shipped.path().join(ORIGINAL_FILE),
+            installed.path().join(ORIGINAL_FILE),
+        )
+        .unwrap();
 
-        assemble(directory.path()).unwrap();
+        install(shipped.path(), installed.path()).unwrap();
 
-        let written = std::fs::read(directory.path().join(WEIGHTS_FILE)).unwrap();
+        let written = std::fs::read(installed.path().join(WEIGHTS_FILE)).unwrap();
         let values: Vec<f32> = written
             .as_chunks::<4>()
             .0
@@ -184,6 +208,24 @@ mod tests {
             .map(|&bytes| f32::from_le_bytes(bytes))
             .collect();
         assert_eq!(values, [1.0, 3.0, 2.0, 4.0, 9.0]);
+        assert_eq!(
+            std::fs::read(installed.path().join(GRAPH_FILE)).unwrap(),
+            b"graph"
+        );
+
+        // A newer graph brings new weights; the same graph leaves them.
+        std::fs::write(installed.path().join(WEIGHTS_FILE), b"old").unwrap();
+        install(shipped.path(), installed.path()).unwrap();
+        assert_eq!(
+            std::fs::read(installed.path().join(WEIGHTS_FILE)).unwrap(),
+            b"old"
+        );
+        std::fs::write(shipped.path().join(GRAPH_FILE), b"newer").unwrap();
+        install(shipped.path(), installed.path()).unwrap();
+        assert_ne!(
+            std::fs::read(installed.path().join(WEIGHTS_FILE)).unwrap(),
+            b"old"
+        );
     }
 
     #[test]
@@ -191,14 +233,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         model(directory.path(), Some("0000"));
 
-        assert!(assemble(directory.path()).is_err());
+        assert!(install(directory.path(), directory.path()).is_err());
         assert!(!directory.path().join(WEIGHTS_FILE).exists());
     }
 
     #[test]
     fn an_empty_directory_is_a_missing_model() {
         let directory = tempfile::tempdir().unwrap();
-        let refused = assemble(directory.path()).unwrap_err();
+        let refused = install(directory.path(), directory.path()).unwrap_err();
         assert!(refused.to_string().contains("not installed"));
     }
 }

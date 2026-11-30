@@ -462,3 +462,13 @@ Environment: Windows 11 Pro x64, Intel Core i9-14900HX, 32 GB; release build, Op
 Through a running headless server (release build, analyzer beside it, no Python installation, a test account, over its HTTP API): a recording as MP3 and as M4A was uploaded and split into four stems, the MP3 also into six; progress arrived, the sets were stored as long as the recording and exported; a model without a program (`sw6`) ended as failed; no analyzer process was left.
 
 Limits: nothing was heard; macOS (CoreML) was neither built nor run, Linux not run; no run through the interface or the desktop application; graphs and recipes come from an export outside the repository.
+
+## Delivery of the analyzer (2026-11-30)
+
+Environment: as above; OpenVINO 2026.4.1 from Intel's release archives, checked against their sums.
+
+- Windows: the folder of a release build of the application holds the analyzer, the graphs and six OpenVINO libraries (66 MB). Run from there with nothing but the system on the search path and models that held the original weights only, it assembled the weights and split into four and six stems (audible stems 22 to 31 dB below PyTorch after Ogg).
+- Linux (WSL2, Ubuntu 26.04): with the libraries the script keeps (83 MB) and the shipped graphs, a trial program split with 62 to 99 dB below PyTorch; no dependency was missing.
+- Rust tests and Clippy of the workspace and `cargo deny check` passed.
+
+Limits: the application itself was not operated; the analyzer was not built on Linux, and neither the server release nor its installer was run; macOS is not covered; a machine without the Visual C++ runtime was not tried.

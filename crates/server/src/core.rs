@@ -116,10 +116,10 @@ fn stem_separator(config: &Config) -> Option<ChosenSeparator> {
     let delivered = std::env::current_exe()
         .ok()
         .and_then(|program| config.delivered_analyzer(program.parent()?))
-        .filter(|_| {
+        .filter(|program| {
             SplitModel::ALL
                 .into_iter()
-                .any(|model| ChosenSeparator::delivers(&models, model))
+                .any(|model| ChosenSeparator::delivers(program, &models, model))
         });
     (installed.is_some() || delivered.is_some()).then(|| {
         let delivered = delivered
