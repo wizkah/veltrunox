@@ -56,11 +56,18 @@ On Windows and Linux Demucs uses the project's own ONNX export; under OpenVINO i
 | RoFormer, all three systems, ONNX Runtime | correct (about 117 to 121 dB) |
 | Structure model, all three systems, ONNX Runtime | correct (largest difference about 1.5e-06) |
 
-RoFormer and the structure model were tested with random weights. Quality was not judged by ear.
+The rows of RoFormer and the structure model above were measured with random weights. With the published weights on Windows and a real recording:
+
+| Case | Result |
+|---|---|
+| RoFormer `vocals`, `sw6`, `bs4`, ONNX Runtime, two chunks of 8 s each | correct (stems of audible level at least 116 dB; nearly silent stems of `sw6` at least 76 dB) |
+| Structure model, eight folds, ONNX Runtime, 268 s | beats, downbeats and sections the same as with PyTorch; 4.4 GB for one fold |
+
+`mel4`, the overlapping chunks over a whole song and the transforms in Rust were not tested. Quality was not judged by ear.
 
 ## Open points
 
-- RoFormer and the structure model have to be checked with their real weights, at least on Windows.
+- The memory of the structure model grows with the length of the recording (4.4 GB for one fold at 268 s); longer recordings on machines with 8 GB are untested.
 - RoFormer with its full pieces of 8 s needed about 10 GB on Windows; the smallest memory above 8 GB at which it is offered is to be measured.
 - Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested.
 
