@@ -472,3 +472,13 @@ Environment: as above; OpenVINO 2026.4.1 from Intel's release archives, checked 
 - Rust tests and Clippy of the workspace and `cargo deny check` passed.
 
 Limits: the application itself was not operated; the analyzer was not built on Linux, and neither the server release nor its installer was run; macOS is not covered; a machine without the Visual C++ runtime was not tried.
+
+## Analyzer and server on Linux x64 (2026-11-30)
+
+Environment: WSL2 with Ubuntu 26.04 on the Windows machine above; Rust 1.100.0, release build; OpenVINO 2026.4.1 from Intel's release.
+
+- Server and analyzer built; 270 tests of the analyzer, server adapters and server passed.
+- A folder put together as `scripts/build-release.sh` does for Linux x64, without the web app (117 MB). The server started from it, with nothing about Python or OpenVINO in its environment, split an MP3 into four and six stems and an M4A into four over its HTTP API (about 43 s each for 268 s of audio); the analyzer assembled the weights from the original files, no process was left.
+- Audible stems of the MP3 21 to 31 dB below PyTorch after Ogg, as on Windows.
+
+Limits: `scripts/build-release.sh` itself (needs Flutter for the web app) and the installer with its service were not run; WSL2 has no sound card; Linux without a virtual machine was not tried; nothing was heard.
