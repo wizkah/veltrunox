@@ -751,3 +751,68 @@ async fn a_sync_is_run_through_the_endpoints_with_a_conflict_decided_on_the_way(
     let _ = std::fs::remove_dir_all(&local.root);
     let _ = std::fs::remove_dir_all(&peer.root);
 }
+
+#[tokio::test]
+async fn the_client_core_sets_up_the_peer_and_runs_a_sync() {
+    use veltrunox_client_adapters::HttpServerLink;
+    use veltrunox_client_app::{LinkError, PeerSetup, PreviewKind, SyncLink};
+
+    let (local, peer, token) = unconfigured("client").await;
+    local.upload("Client", wav(380.0)).await;
+    let link = HttpServerLink::new(&local.url);
+    assert_eq!(link.fetch_peer().await.unwrap(), None);
+
+    // A refusal arrives with the code the interface words.
+    let wrong = PeerSetup {
+        name: "Pi".into(),
+        url: peer.url.clone(),
+        token: "vxt_wrong".into(),
+        ca_pem: None,
+    };
+    match link.set_peer(&wrong).await {
+        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_sign_in_refused"),
+        other => panic!("a refusal was expected, got {other:?}"),
+    }
+    let unreachable = PeerSetup {
+        url: "http://127.0.0.1:1".into(),
+        token: token.clone(),
+        ..wrong.clone()
+    };
+    match link.set_peer(&unreachable).await {
+        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_unreachable"),
+        other => panic!("a refusal was expected, got {other:?}"),
+    }
+
+    link.set_peer(&PeerSetup { token, ..wrong }).await.unwrap();
+    let peer_info = link.fetch_peer().await.unwrap().unwrap();
+    assert_eq!(peer_info.name, "Pi");
+
+    let preview = link.make_sync_preview().await.unwrap();
+    assert!(preview.first_sync);
+    assert_eq!(preview.items[0].kind, PreviewKind::ToPeer);
+    assert_eq!(preview.undecided, 0);
+    link.start_sync().await.unwrap();
+    let report = loop {
+        let status = link.fetch_sync_status().await.unwrap();
+        if !status.running
+            && let Some(last) = status.last
+        {
+            break last.report.unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    assert!(report.completed);
+    assert_eq!(peer.manifest().await.recordings.len(), 1);
+
+    let known = link.fetch_counterparts().await.unwrap();
+    assert_eq!(known.len(), 1);
+    link.forget_counterpart(&known[0].instance_id)
+        .await
+        .unwrap();
+    assert!(link.fetch_counterparts().await.unwrap().is_empty());
+    link.clear_peer().await.unwrap();
+    assert_eq!(link.fetch_peer().await.unwrap(), None);
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
