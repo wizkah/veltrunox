@@ -418,7 +418,7 @@ async fn delete(
 }
 
 /// Encodes everything but letters, digits and `-_.~` as `%XX` over the UTF-8 bytes.
-fn percent_encode(text: &str) -> String {
+pub(crate) fn percent_encode(text: &str) -> String {
     let mut encoded = String::new();
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {

@@ -407,7 +407,7 @@ fn file_name_of(headers: &HeaderMap) -> Result<(RecordingTitle, Option<String>),
     Ok((title, extension))
 }
 
-fn percent_decode(text: &str) -> Option<String> {
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
