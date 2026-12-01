@@ -309,6 +309,79 @@ pub trait BookmarkRepository: Send + Sync {
     ) -> Result<Owned<Label>, BookmarkError>;
 }
 
+/// What a tombstone says was deleted (ADR-019).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TombstoneKind {
+    Recording,
+    Label,
+    Region,
+    StemSet,
+}
+
+/// The trace of a deletion that a counterpart in a sync may still have to learn about. A
+/// recording is known by its content hash, a label or region by its `uid`, a stem set by
+/// its source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tombstone {
+    pub kind: TombstoneKind,
+    /// The hash of the recording; for a label, region or stem set that of its recording.
+    pub recording_hash: String,
+    /// Empty for a recording.
+    pub item: String,
+    /// Server time of the deletion, in milliseconds since 1970.
+    pub deleted_ms: u64,
+}
+
+/// Another server this one has synced with, either way round.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Counterpart {
+    pub instance_id: String,
+    pub name: String,
+    /// All changes up to this server time are known to both sides after the last completed
+    /// sync.
+    pub synced_until_ms: u64,
+}
+
+/// Port: what a library sync needs to remember (ADR-019): who this server is, which servers
+/// it has synced with, the state of each recording after the last sync, and the deletions
+/// that are not yet known everywhere. Labels, regions and the settings of a recording get
+/// their `uid` and change time inside the store, so that no write path can miss them.
+pub trait SyncStateRepository: Send + Sync {
+    /// The identity of this server, made on first use and kept.
+    fn instance_id(&self) -> Result<String, StorageError>;
+    /// The `uid` of a stored label or region, `None` if it does not exist.
+    fn bookmark_uid(
+        &self,
+        kind: TombstoneKind,
+        id: BookmarkId,
+    ) -> Result<Option<String>, StorageError>;
+    /// Server time of the last change of the playback settings (including the selected stem
+    /// set and the mix); `None` if the recording does not exist or has not changed them
+    /// since it began to track the time.
+    fn settings_changed_ms(&self, id: RecordingId) -> Result<Option<u64>, StorageError>;
+    fn tombstones(&self) -> Result<Vec<Tombstone>, StorageError>;
+    fn counterparts(&self) -> Result<Vec<Counterpart>, StorageError>;
+    /// Notes a completed sync with the counterpart and removes the tombstones that every
+    /// known counterpart has now covered.
+    fn record_sync(&self, counterpart: &Counterpart) -> Result<(), StorageError>;
+    /// Forgets the counterpart and the state kept for it, and removes the tombstones nobody
+    /// needs any more; `false` if it was not known.
+    fn forget_counterpart(&self, instance_id: &str) -> Result<bool, StorageError>;
+    /// The state of a recording after the last sync with the counterpart, as written.
+    fn sync_base(
+        &self,
+        instance_id: &str,
+        recording_hash: &str,
+    ) -> Result<Option<String>, StorageError>;
+    /// Keeps the state of a recording after its sync. The counterpart must be known.
+    fn save_sync_base(
+        &self,
+        instance_id: &str,
+        recording_hash: &str,
+        snapshot: &str,
+    ) -> Result<(), StorageError>;
+}
+
 /// Port: how long the recordings are, as far as the server knows yet. A length
 /// is known once the audio has been decoded.
 pub trait RecordingLengths: Send + Sync {

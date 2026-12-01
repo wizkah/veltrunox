@@ -1,9 +1,11 @@
 //! Persistence in one SQLite file (ADR-004): recordings, their playback settings
 //! and bookmarks.
 
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 use veltrunox_core::{
     BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, KeyMode, KeyShift, Label, Millis,
     MusicalKey, NewBookmarks, Peak, PitchClass, PlaybackSettings, Recording, RecordingAnalysis,
@@ -201,7 +203,147 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE stems_next RENAME TO stems;
     ALTER TABLE stem_waveform_levels_next RENAME TO stem_waveform_levels;
 ",
+    // What a library sync needs to tell items apart and changes from deletions (ADR-019).
+    // `now_ms()` and `new_uid()` are functions of the connection (see `register_functions`).
+    // Triggers do the bookkeeping, so that no write path of the store can miss it.
+    "
+    ALTER TABLE labels ADD COLUMN uid TEXT;
+    ALTER TABLE regions ADD COLUMN uid TEXT;
+    UPDATE labels SET uid = new_uid();
+    UPDATE regions SET uid = new_uid();
+    CREATE UNIQUE INDEX labels_by_uid ON labels(uid);
+    CREATE UNIQUE INDEX regions_by_uid ON regions(uid);
+    ALTER TABLE recordings ADD COLUMN settings_changed_ms INTEGER;
+    CREATE TABLE tombstones (
+        kind TEXT NOT NULL CHECK (kind IN ('recording', 'label', 'region', 'stem_set')),
+        recording_hash TEXT NOT NULL,
+        item TEXT NOT NULL,
+        deleted_ms INTEGER NOT NULL,
+        PRIMARY KEY (kind, recording_hash, item)
+    );
+    CREATE TABLE sync_counterparts (
+        instance_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        synced_until_ms INTEGER NOT NULL
+    );
+    CREATE TABLE sync_base (
+        instance_id TEXT NOT NULL REFERENCES sync_counterparts(instance_id) ON DELETE CASCADE,
+        recording_hash TEXT NOT NULL,
+        snapshot TEXT NOT NULL,
+        PRIMARY KEY (instance_id, recording_hash)
+    );
+
+    CREATE TRIGGER labels_uid AFTER INSERT ON labels WHEN NEW.uid IS NULL
+    BEGIN
+        UPDATE labels SET uid = new_uid() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_uid AFTER INSERT ON regions WHEN NEW.uid IS NULL
+    BEGIN
+        UPDATE regions SET uid = new_uid() WHERE id = NEW.id;
+    END;
+
+    CREATE TRIGGER recordings_deleted BEFORE DELETE ON recordings
+    WHEN OLD.content_hash IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('recording', OLD.content_hash, '', now_ms());
+    END;
+    CREATE TRIGGER recordings_added AFTER INSERT ON recordings
+    WHEN NEW.content_hash IS NOT NULL
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'recording' AND recording_hash = NEW.content_hash;
+    END;
+    CREATE TRIGGER recordings_settings_changed
+    AFTER UPDATE OF speed, tuning_hz, key_shift, stem_mix ON recordings
+    WHEN OLD.speed IS NOT NEW.speed OR OLD.tuning_hz IS NOT NEW.tuning_hz
+        OR OLD.key_shift IS NOT NEW.key_shift OR OLD.stem_mix IS NOT NEW.stem_mix
+    BEGIN
+        UPDATE recordings SET settings_changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+
+    -- A deletion that comes from the removal of the recording leaves no tombstone of its
+    -- own: the recording row is gone when its labels, regions and stem sets follow.
+    CREATE TRIGGER labels_deleted AFTER DELETE ON labels
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('label',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.uid, now_ms());
+    END;
+    CREATE TRIGGER labels_added AFTER INSERT ON labels
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'label' AND item = NEW.uid;
+    END;
+    CREATE TRIGGER regions_deleted AFTER DELETE ON regions
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('region',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.uid, now_ms());
+    END;
+    CREATE TRIGGER regions_added AFTER INSERT ON regions
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'region' AND item = NEW.uid;
+    END;
+    CREATE TRIGGER stem_sets_deleted AFTER DELETE ON stem_sets
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('stem_set',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.source, now_ms());
+    END;
+    CREATE TRIGGER stem_sets_added AFTER INSERT ON stem_sets
+    BEGIN
+        DELETE FROM tombstones
+        WHERE kind = 'stem_set' AND item = NEW.source
+            AND recording_hash = (SELECT content_hash FROM recordings WHERE id = NEW.recording_id);
+    END;
+    CREATE TRIGGER stem_sets_selected AFTER UPDATE OF selected ON stem_sets
+    WHEN OLD.selected IS NOT NEW.selected
+    BEGIN
+        UPDATE recordings SET settings_changed_ms = now_ms() WHERE id = NEW.recording_id;
+    END;
+",
 ];
+
+/// Server time in milliseconds since 1970; replaceable in tests.
+pub(crate) type UnixMillis = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+fn system_millis() -> UnixMillis {
+    Arc::new(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+            })
+    })
+}
+
+/// The SQL functions the triggers of the schema use: `now_ms()` reads the clock of the
+/// store, `new_uid()` makes a random 128-bit identifier as 32 hexadecimal digits.
+fn register_functions(connection: &Connection, clock: UnixMillis) -> Result<(), StorageError> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_INNOCUOUS;
+    connection
+        .create_scalar_function("now_ms", 0, flags, move |_| {
+            i64::try_from(clock()).map_err(|error| rusqlite::Error::UserFunctionError(error.into()))
+        })
+        .map_err(storage)?;
+    connection
+        .create_scalar_function("new_uid", 0, flags, |_| {
+            let mut bytes = [0u8; 16];
+            getrandom::fill(&mut bytes)
+                .map_err(|error| rusqlite::Error::UserFunctionError(error.to_string().into()))?;
+            Ok(bytes
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>())
+        })
+        .map_err(storage)?;
+    Ok(())
+}
 
 const MIX_MUTED: u8 = 1;
 const MIX_SOLO: u8 = 2;
@@ -242,14 +384,24 @@ pub struct SqliteStore {
 
 impl SqliteStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
-        Self::prepare(Connection::open(path).map_err(storage)?)
+        Self::prepare(Connection::open(path).map_err(storage)?, system_millis())
     }
 
     pub fn in_memory() -> Result<Self, StorageError> {
-        Self::prepare(Connection::open_in_memory().map_err(storage)?)
+        Self::prepare(
+            Connection::open_in_memory().map_err(storage)?,
+            system_millis(),
+        )
     }
 
-    fn prepare(mut connection: Connection) -> Result<Self, StorageError> {
+    /// An in-memory store whose change times come from `clock`.
+    #[cfg(test)]
+    pub(crate) fn in_memory_with_clock(clock: UnixMillis) -> Result<Self, StorageError> {
+        Self::prepare(Connection::open_in_memory().map_err(storage)?, clock)
+    }
+
+    fn prepare(mut connection: Connection, clock: UnixMillis) -> Result<Self, StorageError> {
+        register_functions(&connection, clock)?;
         connection
             .pragma_update(None, "foreign_keys", true)
             .map_err(storage)?;
@@ -459,6 +611,11 @@ impl RecordingRepository for SqliteStore {
         id: RecordingId,
         settings: PlaybackSettings,
     ) -> Result<(), StorageError> {
+        // Saving what is stored changes nothing, in particular not the change time that a
+        // library sync compares (a recording that never had a mix stores none).
+        if self.settings(id)? == Some(settings) {
+            return Ok(());
+        }
         self.connection()
             .execute(
                 "UPDATE recordings SET speed = ?2, tuning_hz = ?3, key_shift = ?4, stem_mix = ?5 \
@@ -1289,6 +1446,7 @@ mod tests {
     #[test]
     fn bookmarks_survive_the_change_to_ids_that_are_not_reused() {
         let mut connection = Connection::open_in_memory().unwrap();
+        register_functions(&connection, system_millis()).unwrap();
         // The schema as it was before the migration, with a label and a region in it.
         let before = 6;
         for (index, script) in MIGRATIONS.iter().take(before).enumerate() {
@@ -1312,6 +1470,17 @@ mod tests {
         assert_eq!(found.labels[0].id, BookmarkId::new(7));
         assert_eq!(found.labels[0].version, Version::new(3));
         assert_eq!(found.regions[0].id, BookmarkId::new(9));
+        // Rows that existed before get an identifier of their own.
+        let uids: Vec<String> = store
+            .connection()
+            .prepare("SELECT uid FROM labels UNION ALL SELECT uid FROM regions")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(uids.len(), 2);
+        assert_ne!(uids[0], uids[1]);
         // New ids continue after the highest one.
         let label =
             BookmarkRepository::add_label(&store, RecordingId::new(1), name("New"), Millis::new(1))

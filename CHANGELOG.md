@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Library sync between two servers (ADR-019, accepted): architecture, design specification and decision are written; the sync itself is not built yet.
+- Library sync between two servers (ADR-019, accepted): architecture, design specification and decision are written; the sync itself is not built yet. Groundwork in the database (migration 11): labels and regions get a `uid`, a recording keeps the time its playback settings last changed, deletions leave tombstones, and the store can remember other servers and the state after a sync. Nothing changes for users.
 - The analysis program also splits with `mel4` (Mel-Band RoFormer, four stems, Apache-2.0, 3.8 GB), so no model needs Python any more.
 - The models of the analysis moved from the account menu into the settings behind the gear icon, which now also appears for an admin in the browser.
 - Graphics card in the settings: on Windows and Linux with an NVIDIA driver the admin downloads the CUDA libraries (about 1.3 or 1.6 GB, NVIDIA’s terms) and switches their use for Demucs on and off. New: `PUT /api/v1/graphics-card`, and the model list names `graphics_card`.
