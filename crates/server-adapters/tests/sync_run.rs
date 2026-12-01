@@ -215,7 +215,7 @@ async fn pair(name: &str) -> (Node, Node) {
             name: "Peer".into(),
             url: peer.url.clone(),
             token: created["token"].as_str().unwrap().to_owned(),
-            ca_file: None,
+            ca_pem: None,
         })
         .unwrap();
     (local, peer)
@@ -480,7 +480,7 @@ async fn a_sync_that_is_stopped_is_not_complete_and_a_peer_that_is_not_there_is_
             name: "Gone".into(),
             url: "http://127.0.0.1:1".into(),
             token: "vxt_x".into(),
-            ca_file: None,
+            ca_pem: None,
         })
         .unwrap();
     let app = local.app.clone();
@@ -527,6 +527,226 @@ async fn the_session_keeps_one_preview_and_runs_one_sync_at_a_time() {
     assert_done(&report);
     assert_eq!(status.progress.total, 0, "nothing is running any more");
     assert_eq!(peer.manifest().await.recordings.len(), 1);
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
+
+/// A peer and an initiator that does not know it yet; returns the sync token of the peer too.
+async fn unconfigured(name: &str) -> (Node, Node, String) {
+    let local = node(&format!("{name}-local"), false).await;
+    let peer = node(&format!("{name}-peer"), true).await;
+    let (_, created) = peer
+        .call(
+            Method::POST,
+            "/api/v1/tokens",
+            json!({"name": "sync", "scope": "sync"}),
+        )
+        .await;
+    let token = created["token"].as_str().unwrap().to_owned();
+    (local, peer, token)
+}
+
+fn code(answer: &(StatusCode, Value)) -> (StatusCode, Option<&str>) {
+    (answer.0, answer.1["code"].as_str())
+}
+
+#[tokio::test]
+async fn the_peer_is_set_up_only_once_it_answers_and_its_token_is_never_shown() {
+    let (local, peer, token) = unconfigured("peer").await;
+    let (_, shown) = local
+        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
+        .await;
+    assert!(shown["peer"].is_null());
+
+    let setup = |url: &str, token: &str| json!({"name": "Pi", "url": url, "token": token});
+    let put = |body: Value| local.call(Method::PUT, "/api/v1/sync/peer", body);
+    assert_eq!(
+        code(&put(setup(&peer.url, "vxt_wrong")).await),
+        (StatusCode::BAD_REQUEST, Some("peer_sign_in_refused"))
+    );
+    assert_eq!(
+        code(&put(setup("http://127.0.0.1:1", &token)).await),
+        (StatusCode::BAD_GATEWAY, Some("peer_unreachable"))
+    );
+    assert_eq!(
+        code(&put(setup("pi.local", &token)).await),
+        (StatusCode::BAD_REQUEST, Some("peer_config_invalid"))
+    );
+    assert_eq!(
+        code(&put(json!({"name": "  ", "url": peer.url, "token": token})).await),
+        (StatusCode::BAD_REQUEST, Some("peer_config_invalid"))
+    );
+    let (_, shown) = local
+        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
+        .await;
+    assert!(shown["peer"].is_null(), "nothing was kept");
+
+    assert_eq!(
+        put(setup(&peer.url, &token)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, shown) = local
+        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
+        .await;
+    assert_eq!(shown["peer"]["name"], "Pi");
+    assert_eq!(shown["peer"]["has_certificate"], false);
+    assert!(!shown.to_string().contains(&token));
+
+    let (status, _) = local
+        .call(Method::DELETE, "/api/v1/sync/peer", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, shown) = local
+        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
+        .await;
+    assert!(shown["peer"].is_null());
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
+
+async fn wait_until_done(local: &Node) -> Value {
+    for _ in 0..600 {
+        let (_, status) = local
+            .call(Method::GET, "/api/v1/sync/status", Value::Null)
+            .await;
+        if status["running"] == false && !status["last"].is_null() {
+            return status;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the sync does not end");
+}
+
+#[tokio::test]
+async fn a_sync_is_run_through_the_endpoints_with_a_conflict_decided_on_the_way() {
+    let (local, peer) = pair("endpoints").await;
+    let id = local.upload("E", wav(360.0)).await;
+    let (_, label) = local
+        .call(
+            Method::POST,
+            &format!("/api/v1/recordings/{id}/labels"),
+            json!({"name": "Start", "position_ms": 100}),
+        )
+        .await;
+    let nothing = local
+        .call(Method::GET, "/api/v1/sync/preview", Value::Null)
+        .await;
+    assert_eq!(
+        code(&nothing),
+        (StatusCode::CONFLICT, Some("sync_no_preview"))
+    );
+    let nothing = local
+        .call(Method::POST, "/api/v1/sync/run", Value::Null)
+        .await;
+    assert_eq!(
+        code(&nothing),
+        (StatusCode::CONFLICT, Some("sync_no_preview"))
+    );
+
+    // The first sync brings the recording over.
+    let (status, first) = local
+        .call(Method::POST, "/api/v1/sync/preview", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["first_sync"], true);
+    assert_eq!(first["items"][0]["kind"], "to_peer");
+    assert_eq!(first["removals_here"], 0);
+    let run = local
+        .call(Method::POST, "/api/v1/sync/run", Value::Null)
+        .await;
+    assert_eq!(run.0, StatusCode::ACCEPTED);
+    let done = wait_until_done(&local).await;
+    assert_eq!(done["last"]["report"]["completed"], true, "{done}");
+
+    // Both rename the label; the times cannot tell which came later.
+    local
+        .call(
+            Method::PUT,
+            &format!("/api/v1/labels/{}", label["id"]),
+            json!({"expected_version": label["version"], "name": "Here", "position_ms": 100}),
+        )
+        .await;
+    let on_peer = peer.bookmarks(1).await;
+    peer.call(
+        Method::PUT,
+        &format!("/api/v1/labels/{}", on_peer["labels"][0]["id"]),
+        json!({
+            "expected_version": on_peer["labels"][0]["version"],
+            "name": "There", "position_ms": 100
+        }),
+    )
+    .await;
+
+    let (_, preview) = local
+        .call(Method::POST, "/api/v1/sync/preview", Value::Null)
+        .await;
+    assert_eq!(preview["first_sync"], false);
+    assert_eq!(preview["undecided"], 1);
+    let conflict = &preview["items"][0]["conflicts"][0];
+    assert_eq!(conflict["kind"], "label");
+    assert!(conflict["chosen"].is_null());
+    assert!(conflict["local"].as_str().unwrap().starts_with("Here"));
+    assert!(conflict["remote"].as_str().unwrap().starts_with("There"));
+
+    let unknown = local
+        .call(
+            Method::PUT,
+            "/api/v1/sync/preview/choices",
+            json!({"choices": [{"hash": "x", "kind": "title", "side": "local"}]}),
+        )
+        .await;
+    assert_eq!(
+        code(&unknown),
+        (StatusCode::NOT_FOUND, Some("sync_conflict_unknown"))
+    );
+    let (status, decided) = local
+        .call(
+            Method::PUT,
+            "/api/v1/sync/preview/choices",
+            json!({"choices": [{
+                "hash": preview["items"][0]["hash"], "kind": "label",
+                "uid": conflict["uid"], "side": "local"
+            }]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["undecided"], 0);
+    assert_eq!(decided["items"][0]["to_peer"], 1);
+
+    let run = local
+        .call(Method::POST, "/api/v1/sync/run", Value::Null)
+        .await;
+    assert_eq!(run.0, StatusCode::ACCEPTED);
+    let done = wait_until_done(&local).await;
+    assert_eq!(done["last"]["report"]["completed"], true, "{done}");
+    assert_eq!(peer.bookmarks(1).await["labels"][0]["name"], "Here");
+    // The kept preview is used up.
+    let (status, _) = local
+        .call(Method::POST, "/api/v1/sync/run", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // The peer is a known counterpart until it is forgotten.
+    let (_, listed) = local
+        .call(Method::GET, "/api/v1/sync/counterparts", Value::Null)
+        .await;
+    let known = listed["counterparts"][0]["instance_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        listed["counterparts"][0]["synced_until_ms"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let path = format!("/api/v1/sync/counterparts/{known}");
+    let (status, _) = local.call(Method::DELETE, &path, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = local.call(Method::DELETE, &path, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let _ = std::fs::remove_dir_all(&local.root);
     let _ = std::fs::remove_dir_all(&peer.root);

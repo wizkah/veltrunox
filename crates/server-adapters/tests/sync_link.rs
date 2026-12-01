@@ -66,7 +66,7 @@ fn config(url: &str, token: &str) -> PeerConfig {
         name: "Peer".into(),
         url: url.into(),
         token: token.into(),
-        ca_file: None,
+        ca_pem: None,
     }
 }
 

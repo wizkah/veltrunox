@@ -84,14 +84,13 @@ impl PeerLink {
         let mut builder = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT);
-        if let Some(file) = &config.ca_file {
-            let pem = std::fs::read(file).map_err(|error| {
-                PeerError::Config(format!("the certificate file cannot be read: {error}"))
-            })?;
-            let certificate = reqwest::Certificate::from_pem(&pem).map_err(|error| {
-                PeerError::Config(format!(
-                    "the certificate file is not a certificate: {error}"
-                ))
+        if let Some(pem) = config
+            .ca_pem
+            .as_deref()
+            .filter(|pem| !pem.trim().is_empty())
+        {
+            let certificate = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|error| {
+                PeerError::Config(format!("the certificate is not a certificate: {error}"))
             })?;
             builder = builder.add_root_certificate(certificate);
         }

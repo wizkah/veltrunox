@@ -4,8 +4,16 @@ mod accounts;
 mod convert;
 mod models;
 mod stems;
+mod sync_control;
 mod sync_state;
 
+pub use sync_control::{
+    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, ItemReportDto,
+    LastRunDto, OutcomeDto, PeerDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto,
+    PreviewKindDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH,
+    SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_PEER_PATH, SYNC_PREVIEW_PATH,
+    SYNC_RUN_PATH, SYNC_STATUS_PATH, SideDto, SyncConflictDto, SyncStatusDto,
+};
 pub use sync_state::{
     ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DELETE_PATH,
     SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH,

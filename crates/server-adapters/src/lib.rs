@@ -27,6 +27,7 @@ mod stem_analysis;
 mod stem_package;
 mod stems_http;
 mod stems_store;
+mod sync_control_http;
 mod sync_http;
 mod sync_run;
 mod sync_state;

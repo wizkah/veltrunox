@@ -50,7 +50,7 @@ impl SyncStateRepository for SqliteStore {
             name: field("name").ok_or_else(missing)?,
             url: field("url").ok_or_else(missing)?,
             token: field("token").ok_or_else(missing)?,
-            ca_file: field("ca_file"),
+            ca_pem: field("ca_pem"),
         }))
     }
 
@@ -59,7 +59,7 @@ impl SyncStateRepository for SqliteStore {
             "name": config.name,
             "url": config.url,
             "token": config.token,
-            "ca_file": config.ca_file,
+            "ca_pem": config.ca_pem,
         })
         .to_string();
         self.connection()
@@ -733,14 +733,14 @@ mod tests {
             name: "Pi".into(),
             url: "https://pinsplayer.local".into(),
             token: "vxt_secret".into(),
-            ca_file: Some("ca.pem".into()),
+            ca_pem: Some("-----BEGIN CERTIFICATE-----".into()),
         };
         store.save_peer_config(&config).unwrap();
         assert_eq!(store.peer_config().unwrap(), Some(config.clone()));
         assert!(!format!("{config:?}").contains("vxt_secret"));
 
         let other = PeerConfig {
-            ca_file: None,
+            ca_pem: None,
             name: "Other".into(),
             ..config
         };

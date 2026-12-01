@@ -374,9 +374,9 @@ pub struct PeerConfig {
     pub url: String,
     /// The sync token made on the peer; a secret.
     pub token: String,
-    /// A file with the certificate authority of the peer, if its certificate comes from one the
+    /// The certificate authority of the peer as PEM text, if its certificate comes from one the
     /// system does not know.
-    pub ca_file: Option<String>,
+    pub ca_pem: Option<String>,
 }
 
 impl std::fmt::Debug for PeerConfig {
@@ -386,7 +386,7 @@ impl std::fmt::Debug for PeerConfig {
             .field("name", &self.name)
             .field("url", &self.url)
             .field("token", &"…")
-            .field("ca_file", &self.ca_file)
+            .field("ca_pem", &self.ca_pem)
             .finish()
     }
 }
