@@ -192,11 +192,14 @@ pub const SYNC_MANIFEST_PATH: &str = "/api/v1/sync/manifest";
 /// comes back in `FILE_NAME_HEADER`). To add a recording to a server, a sync sends the file to
 /// `RECORDINGS_PATH` with `FILE_NAME_HEADER` and `CONTENT_HASH_HEADER`.
 pub const SYNC_AUDIO_PATH: &str = "/api/v1/sync/audio/{hash}";
-/// One recording of the manifest by the hash of its audio (`GET`, `SyncRecordingDto`).
+/// One recording of the manifest by the hash of its audio (`GET`, `SyncRecordingDto`); `PUT` takes
+/// a `SyncApplyDto` and sets the recording to the state it names, if it is still as expected.
 pub const SYNC_RECORDING_PATH: &str = "/api/v1/sync/recordings/{hash}";
 /// One stem set of a recording as a package (`GET`, a ZIP file); `{source}` names the set. A
 /// package is added to a server by `STEM_PACKAGES_PATH`, which finds the recording by its hash.
 pub const SYNC_STEMS_PATH: &str = "/api/v1/sync/stems/{hash}/{source}";
+/// Deletes the recording whose state is as expected (`POST`, `SyncDeleteDto`).
+pub const SYNC_DELETE_PATH: &str = "/api/v1/sync/recordings/{hash}/delete";
 pub const SYNC_DONE_PATH: &str = "/api/v1/sync/done";
 
 /// Server times (milliseconds since 1970) of the changes and deletions of one recording.
@@ -250,6 +253,21 @@ pub struct SyncDoneDto {
     pub instance_id: String,
     pub name: String,
     pub synced_until_ms: u64,
+}
+
+/// Sets a recording to `desired`, on condition that it is `expected` now: if the server changed
+/// it meanwhile, nothing is written (409). The stem sets of `desired` must be those of the
+/// recording now, less the ones to remove.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncApplyDto {
+    pub expected: RecordingStateDto,
+    pub desired: RecordingStateDto,
+}
+
+/// Deletes a recording, on condition that it is `expected` now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncDeleteDto {
+    pub expected: RecordingStateDto,
 }
 
 fn uid_times(times: &BTreeMap<Uid, u64>) -> BTreeMap<String, u64> {

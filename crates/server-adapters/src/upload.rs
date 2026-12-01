@@ -161,14 +161,12 @@ pub(crate) async fn upload(
     let mut temporary = TemporaryFile(Some(store.temporary_path(extension.as_deref())));
     let progress = upload_id.as_deref().map(|id| (app.hub.as_ref(), id));
     let hash = receive(body, &store, temporary.path(), progress, app.card_use()).await?;
-    if let Some(expected) = expected_hash_of(&headers)? {
-        if expected != hash {
-            return Err(refused(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "hash_mismatch",
-                "the file is not the one the sender meant to send",
-            ));
-        }
+    if expected_hash_of(&headers)?.is_some_and(|expected| expected != hash) {
+        return Err(refused(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hash_mismatch",
+            "the file is not the one the sender meant to send",
+        ));
     }
 
     let probed = temporary.path().to_owned();

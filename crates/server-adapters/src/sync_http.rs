@@ -2,6 +2,7 @@
 //! the library of this one. Every endpoint needs the capability to sync, which only an admin
 //! and a sync token have.
 
+use crate::http::remove_recording;
 use crate::upload::is_sha256;
 use crate::{
     access::Caller,
@@ -17,13 +18,16 @@ use axum::{
     routing::{get, post},
 };
 use tokio::io::AsyncReadExt;
-use veltrunox_core::{Capability, Reason, StemSource};
-use veltrunox_protocol::{
-    DeletedRecordingDto, FILE_NAME_HEADER, PackageRecordingDto, SYNC_AUDIO_PATH, SYNC_DONE_PATH,
-    SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH, SYNC_STEMS_PATH, SyncDoneDto,
-    SyncManifestDto, SyncRecordingDto, sync_recording_to_dto,
+use veltrunox_core::{
+    Capability, NewBookmarks, NewLabel, NewRegion, Reason, RecordingState, StemSource,
 };
-use veltrunox_server_app::Counterpart;
+use veltrunox_protocol::{
+    DeletedRecordingDto, FILE_NAME_HEADER, PackageRecordingDto, SYNC_AUDIO_PATH, SYNC_DELETE_PATH,
+    SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH, SYNC_STEMS_PATH,
+    SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncManifestDto, SyncRecordingDto,
+    recording_state_from_dto, sync_recording_to_dto,
+};
+use veltrunox_server_app::{Counterpart, PlaybackBroadcast};
 
 const MAX_PEER_NAME_CHARS: usize = 64;
 const MAX_INSTANCE_CHARS: usize = 64;
@@ -32,7 +36,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(SYNC_MANIFEST_PATH, get(manifest))
         .route(SYNC_AUDIO_PATH, get(audio))
-        .route(SYNC_RECORDING_PATH, get(recording))
+        .route(SYNC_RECORDING_PATH, get(recording).put(apply))
+        .route(SYNC_DELETE_PATH, post(delete))
         .route(SYNC_STEMS_PATH, get(stems))
         .route(SYNC_DONE_PATH, post(done))
 }
@@ -242,6 +247,174 @@ async fn stems(
         "application/zip",
         "stems.zip",
     ))
+}
+
+fn changed_meanwhile() -> ApiError {
+    ApiError::Refused(
+        StatusCode::CONFLICT,
+        Reason::coded(
+            "sync_changed_meanwhile",
+            "the recording was changed while the sync ran",
+        ),
+    )
+}
+
+fn invalid_state(text: &str) -> ApiError {
+    ApiError::Refused(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Reason::coded("sync_state_invalid", text),
+    )
+}
+
+fn read_state(dto: &veltrunox_protocol::RecordingStateDto) -> Result<RecordingState, ApiError> {
+    recording_state_from_dto(dto).map_err(|error| invalid_state(&error.to_string()))
+}
+
+/// The recording with this hash and its state now; 404 if there is none.
+fn current(
+    app: &AppState,
+    hash: &str,
+) -> Result<(veltrunox_core::RecordingId, RecordingState), ApiError> {
+    if !is_sha256(hash) {
+        return Err(ApiError::NotFound);
+    }
+    let (id, side) = app
+        .sync
+        .recording(&hash.to_ascii_lowercase())
+        .map_err(|_| ApiError::Internal)?
+        .ok_or(ApiError::NotFound)?;
+    Ok((id, side.state.ok_or(ApiError::NotFound)?))
+}
+
+/// Sets the recording to the state the sender wants, if it is as the sender saw it.
+async fn apply(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path(hash): Path<String>,
+    Json(body): Json<SyncApplyDto>,
+) -> Result<StatusCode, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    let expected = read_state(&body.expected)?;
+    let desired = read_state(&body.desired)?;
+    blocking(move || apply_state(&app, &hash, &expected, &desired)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// One write after the other, each of them a valid state of its own; one that fails leaves what
+/// the ones before it did, and the next sync starts from there.
+fn apply_state(
+    app: &AppState,
+    hash: &str,
+    expected: &RecordingState,
+    desired: &RecordingState,
+) -> Result<(), ApiError> {
+    let (id, now) = current(app, hash)?;
+    if &now != expected {
+        return Err(changed_meanwhile());
+    }
+    // Stem sets come as packages beforehand; here they can only go away, and one is selected.
+    if desired
+        .stem_sets
+        .iter()
+        .any(|(source, fingerprint)| now.stem_sets.get(source) != Some(fingerprint))
+    {
+        return Err(invalid_state("a stem set is not the one the recording has"));
+    }
+    match (
+        &desired.settings.selected_stems,
+        desired.stem_sets.is_empty(),
+    ) {
+        (Some(source), _) if !desired.stem_sets.contains_key(source) => {
+            return Err(invalid_state(
+                "the selected stem set is not one of the sets",
+            ));
+        }
+        (None, false) => return Err(invalid_state("one of the stem sets must be selected")),
+        _ => {}
+    }
+    for source in now
+        .stem_sets
+        .keys()
+        .filter(|source| !desired.stem_sets.contains_key(*source))
+    {
+        app.stems
+            .remove(id, Some(source))
+            .map_err(|_| ApiError::Internal)?;
+    }
+    // Selecting a set resets the mix, which is stored next.
+    let selected = app
+        .stem_repository
+        .stem_sources(id)
+        .map_err(|_| ApiError::Internal)?
+        .selected;
+    if let (Some(wanted), true) = (
+        &desired.settings.selected_stems,
+        selected != desired.settings.selected_stems,
+    ) {
+        app.stems
+            .select(id, wanted)
+            .map_err(|_| ApiError::Internal)?;
+    }
+    app.recordings
+        .save_settings(id, desired.settings.playback)
+        .map_err(|_| ApiError::Internal)?;
+    app.playback
+        .reload_settings(id)
+        .map_err(|_| ApiError::Internal)?;
+    if desired.title != now.title {
+        app.recordings
+            .rename(id, desired.title.clone())
+            .map_err(|_| ApiError::Internal)?;
+        app.hub.library_changed();
+    }
+    if desired.labels != now.labels || desired.regions != now.regions {
+        let bookmarks = NewBookmarks {
+            labels: desired
+                .labels
+                .iter()
+                .map(|(uid, label)| NewLabel {
+                    uid: Some(uid.clone()),
+                    name: label.name.clone(),
+                    position: label.position,
+                })
+                .collect(),
+            regions: desired
+                .regions
+                .iter()
+                .map(|(uid, region)| NewRegion {
+                    uid: Some(uid.clone()),
+                    name: region.name.clone(),
+                    range: region.range,
+                })
+                .collect(),
+        };
+        app.bookmarks
+            .replace_all(id, &bookmarks)
+            .map_err(ApiError::Bookmark)?;
+    }
+    Ok(())
+}
+
+/// Deletes the recording, if it is as the sender saw it.
+async fn delete(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path(hash): Path<String>,
+    Json(body): Json<SyncDeleteDto>,
+) -> Result<StatusCode, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    let expected = read_state(&body.expected)?;
+    let hub = app.hub.clone();
+    blocking(move || {
+        let (id, now) = current(&app, &hash)?;
+        if now != expected {
+            return Err(changed_meanwhile());
+        }
+        remove_recording(&app, id)
+    })
+    .await?;
+    hub.library_changed();
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Encodes everything but letters, digits and `-_.~` as `%XX` over the UTF-8 bytes.

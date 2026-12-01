@@ -95,6 +95,23 @@ impl PlaybackService {
         Ok(())
     }
 
+    /// Takes the stored settings again after something other than an intent changed them (a
+    /// sync), if `recording` is the selected one.
+    pub fn reload_settings(&self, recording: RecordingId) -> Result<(), IntentError> {
+        let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.recording != Some(recording) {
+            return Ok(());
+        }
+        let stored = self
+            .recordings
+            .settings(recording)?
+            .ok_or(IntentError::UnknownRecording)?;
+        let mut next = *guard;
+        next.settings = stored;
+        self.publish(&mut guard, next);
+        Ok(())
+    }
+
     /// Leaves nothing selected if `recording` is the selected one (it is going away); returns
     /// the published state, or `None` if another recording or none was selected.
     pub fn unload(&self, recording: RecordingId) -> Option<PlaybackState> {

@@ -207,6 +207,70 @@ async fn a_sync_token_reaches_the_library_but_not_the_users_or_the_models() {
 }
 
 #[tokio::test]
+async fn every_sync_endpoint_needs_the_right_to_sync() {
+    let setup = setup().await;
+    let (_, created) = call(
+        &setup.url,
+        Method::POST,
+        "/api/v1/tokens",
+        Some(&setup.admin),
+        Some(json!({"name": "edit", "scope": "edit_bookmarks"})),
+    )
+    .await;
+    let edit = created["token"].as_str().unwrap().to_owned();
+    let hash = "0".repeat(64);
+    let state = json!({
+        "format_version": 1, "title": "x",
+        "settings": {
+            "speed": 1.0, "tuning_hz": 440.0, "key_shift_semitones": 0,
+            "stems_enabled": false, "stem_channels": [], "selected_stems": null
+        },
+        "labels": {}, "regions": {}, "stem_sets": {}
+    });
+    let requests = [
+        (Method::GET, format!("/api/v1/sync/audio/{hash}"), None),
+        (
+            Method::GET,
+            format!("/api/v1/sync/stems/{hash}/imported"),
+            None,
+        ),
+        (Method::GET, format!("/api/v1/sync/recordings/{hash}"), None),
+        (
+            Method::PUT,
+            format!("/api/v1/sync/recordings/{hash}"),
+            Some(json!({"expected": state, "desired": state})),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/sync/recordings/{hash}/delete"),
+            Some(json!({"expected": state})),
+        ),
+    ];
+    for (method, path, body) in requests {
+        let (status, _) = call(&setup.url, method.clone(), &path, None, body.clone()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        let (status, _) = call(&setup.url, method.clone(), &path, Some(&edit), body.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+        // With the right to sync, the request gets as far as the recording it names.
+        let (status, _) = call(
+            &setup.url,
+            method.clone(),
+            &path,
+            Some(&setup.sync_token),
+            body,
+        )
+        .await;
+        // (This server has no stem store, so the stem endpoint says so first.)
+        let expected = if path.contains("/sync/stems/") {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            StatusCode::NOT_FOUND
+        };
+        assert_eq!(status, expected, "{method} {path}");
+    }
+}
+
+#[tokio::test]
 async fn the_manifest_lists_recordings_with_their_state_times_and_deletions() {
     let setup = setup().await;
     let found = manifest(&setup, &setup.sync_token).await;

@@ -7,12 +7,12 @@ mod stems;
 mod sync_state;
 
 pub use sync_state::{
-    ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DONE_PATH,
-    SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH, SYNC_STATE_VERSION,
-    SYNC_STEMS_PATH, SyncDoneDto, SyncLabelDto, SyncManifestDto, SyncRecordingDto, SyncRegionDto,
-    SyncSettingsDto, SyncStateError, change_times_from_dto, change_times_to_dto,
-    recording_state_from_dto, recording_state_to_dto, sync_recording_from_dto,
-    sync_recording_to_dto,
+    ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DELETE_PATH,
+    SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH,
+    SYNC_STATE_VERSION, SYNC_STEMS_PATH, SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncLabelDto,
+    SyncManifestDto, SyncRecordingDto, SyncRegionDto, SyncSettingsDto, SyncStateError,
+    change_times_from_dto, change_times_to_dto, recording_state_from_dto, recording_state_to_dto,
+    sync_recording_from_dto, sync_recording_to_dto,
 };
 
 pub use models::{

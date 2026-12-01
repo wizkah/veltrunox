@@ -196,28 +196,29 @@ async fn delete_recording(
     Path(recording): Path<u64>,
 ) -> Result<StatusCode, ApiError> {
     caller.require(Capability::ManageRecordings)?;
-    let id = RecordingId::new(recording);
     let hub = app.hub.clone();
-    blocking(move || {
-        let path = app.media.media_path(id).map_err(|_| ApiError::Internal)?;
-        // Unload first: no client may start the recording once it is going away.
-        app.playback.unload(id);
-        if !app.recordings.delete(id).map_err(|_| ApiError::Internal)? {
-            return Err(ApiError::NotFound);
-        }
-        if let (Some(path), Some(uploads)) = (path, app.uploads.as_ref())
-            && uploads.owns(&path)
-        {
-            let _ = std::fs::remove_file(path);
-        }
-        if let Some(stems) = app.stem_store.as_ref() {
-            let _ = stems.sweep(app.stem_repository.as_ref());
-        }
-        Ok(())
-    })
-    .await?;
+    blocking(move || remove_recording(&app, RecordingId::new(recording))).await?;
     hub.library_changed();
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes the recording with its data, and its audio file if the upload store keeps it. Blocking.
+pub(crate) fn remove_recording(app: &AppState, id: RecordingId) -> Result<(), ApiError> {
+    let path = app.media.media_path(id).map_err(|_| ApiError::Internal)?;
+    // Unload first: no client may start the recording once it is going away.
+    app.playback.unload(id);
+    if !app.recordings.delete(id).map_err(|_| ApiError::Internal)? {
+        return Err(ApiError::NotFound);
+    }
+    if let (Some(path), Some(uploads)) = (path, app.uploads.as_ref())
+        && uploads.owns(&path)
+    {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Some(stems) = app.stem_store.as_ref() {
+        let _ = stems.sweep(app.stem_repository.as_ref());
+    }
+    Ok(())
 }
 
 /// Starts the analysis of a recording again; the result arrives through the library.
