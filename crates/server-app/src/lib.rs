@@ -21,7 +21,7 @@ pub use playback::{IntentError, PlaybackService};
 pub use ports::{
     AnalysisFailure, AnalysisRepository, ApiTokenRecord, ApiTokenRepository, BookmarkError,
     BookmarkRepository, BookmarkTimes, Clock, Counterpart, HashFailure, MediaCatalog, ModelStore,
-    Owned, PasswordHasher, PlaybackBroadcast, RecordingAnalyzer, RecordingLengths,
+    Owned, PasswordHasher, PeerConfig, PlaybackBroadcast, RecordingAnalyzer, RecordingLengths,
     RecordingRepository, RecordingScan, SessionRepository, SessionTokens, Stem, StemRepository,
     StemSeparator, StemSet, StemSources, StorageError, SyncStateRepository, Tombstone,
     TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,

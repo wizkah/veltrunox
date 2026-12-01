@@ -693,6 +693,106 @@ pub fn plan_recording(
     }
 }
 
+/// The states of the two sides once the decided changes of `plan` are made. A stem set that is
+/// added or replaced counts with the fingerprint it will have; the packages themselves are
+/// transferred by the caller. A side whose selected stem set is gone selects another, or none.
+pub fn resulting_states(
+    local: &RecordingState,
+    remote: &RecordingState,
+    plan: &MergePlan,
+) -> (RecordingState, RecordingState) {
+    let mut local_after = local.clone();
+    let mut remote_after = remote.clone();
+    fn state_of<'a>(
+        to: Side,
+        local: &'a mut RecordingState,
+        remote: &'a mut RecordingState,
+    ) -> &'a mut RecordingState {
+        match to {
+            Side::Local => local,
+            Side::Remote => remote,
+        }
+    }
+    fn set<K: Ord, T>(map: &mut BTreeMap<K, T>, key: K, effect: Effect<T>) {
+        match effect {
+            Effect::Add { value, .. } | Effect::Update { value, .. } => {
+                map.insert(key, value);
+            }
+            Effect::Remove { .. } => {
+                map.remove(&key);
+            }
+        }
+    }
+    for change in plan.changes() {
+        match change {
+            Change::Title(effect) => {
+                if let Effect::Add { to, value } | Effect::Update { to, value } = effect {
+                    state_of(to, &mut local_after, &mut remote_after).title = value;
+                }
+            }
+            Change::Settings(effect) => {
+                if let Effect::Add { to, value } | Effect::Update { to, value } = effect {
+                    state_of(to, &mut local_after, &mut remote_after).settings = value;
+                }
+            }
+            Change::Label(uid, effect) => {
+                let side = effect_side(&effect);
+                set(
+                    &mut state_of(side, &mut local_after, &mut remote_after).labels,
+                    uid,
+                    effect,
+                );
+            }
+            Change::Region(uid, effect) => {
+                let side = effect_side(&effect);
+                set(
+                    &mut state_of(side, &mut local_after, &mut remote_after).regions,
+                    uid,
+                    effect,
+                );
+            }
+            Change::StemSet(source, effect) => {
+                let side = effect_side(&effect);
+                set(
+                    &mut state_of(side, &mut local_after, &mut remote_after).stem_sets,
+                    source,
+                    effect,
+                );
+            }
+        }
+    }
+    keep_a_selection(&mut local_after, local);
+    keep_a_selection(&mut remote_after, remote);
+    (local_after, remote_after)
+}
+
+/// The side an effect changes.
+fn effect_side<T>(effect: &Effect<T>) -> Side {
+    match effect {
+        Effect::Add { to, .. } | Effect::Update { to, .. } => *to,
+        Effect::Remove { from } => *from,
+    }
+}
+
+/// With stem sets, one of them is selected: the one the state names, else the one the side had,
+/// else the first. Without any, none is.
+fn keep_a_selection(state: &mut RecordingState, before: &RecordingState) {
+    let valid = |source: &Option<StemSource>| {
+        source
+            .as_ref()
+            .is_some_and(|source| state.stem_sets.contains_key(source))
+    };
+    if state.stem_sets.is_empty() {
+        state.settings.selected_stems = None;
+    } else if !valid(&state.settings.selected_stems) {
+        state.settings.selected_stems = if valid(&before.settings.selected_stems) {
+            before.settings.selected_stems.clone()
+        } else {
+            state.stem_sets.keys().next().cloned()
+        };
+    }
+}
+
 /// The plan for every recording either side has or had, in the order of their hashes;
 /// recordings that need nothing are left out.
 pub fn plan_library(
@@ -1385,5 +1485,143 @@ mod tests {
                 ..
             }))
         ));
+    }
+}
+
+#[cfg(test)]
+mod resulting_tests {
+    use super::*;
+    use crate::units::Speed;
+
+    fn uid(text: &str) -> Uid {
+        Uid::new(text).unwrap()
+    }
+
+    fn state() -> RecordingState {
+        RecordingState {
+            title: RecordingTitle::new("Song").unwrap(),
+            settings: SyncSettings {
+                playback: PlaybackSettings::default(),
+                selected_stems: None,
+            },
+            labels: BTreeMap::new(),
+            regions: BTreeMap::new(),
+            stem_sets: BTreeMap::new(),
+        }
+    }
+
+    fn label(name: &str, at: u64) -> SyncLabel {
+        SyncLabel {
+            name: BookmarkName::new(name).unwrap(),
+            position: Millis::new(at),
+        }
+    }
+
+    fn side(state: &RecordingState) -> SideRecording {
+        SideRecording::present(state.clone(), ChangeTimes::default())
+    }
+
+    fn plan_of(
+        base: Option<&RecordingState>,
+        local: &RecordingState,
+        remote: &RecordingState,
+    ) -> MergePlan {
+        let context = MergeContext {
+            clock: ClockOffset::SAME,
+            first_sync: false,
+        };
+        match plan_recording(base, &side(local), &side(remote), &context) {
+            Some(RecordingAction::Merge(plan)) => *plan,
+            other => panic!("a merge was expected, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn both_sides_end_up_the_same_after_a_merge() {
+        let mut base = state();
+        base.labels.insert(uid("old"), label("Old", 1));
+        base.labels.insert(uid("gone"), label("Gone", 2));
+
+        let mut local = base.clone();
+        local.labels.insert(uid("new-local"), label("Mine", 5));
+        local.labels.remove(&uid("gone"));
+        local.title = RecordingTitle::new("Renamed").unwrap();
+
+        let mut remote = base.clone();
+        remote.labels.insert(uid("new-remote"), label("Yours", 6));
+        remote.settings.playback.speed = Speed::new(0.7).unwrap();
+
+        let plan = plan_of(Some(&base), &local, &remote);
+        let (local_after, remote_after) = resulting_states(&local, &remote, &plan);
+        assert_eq!(local_after, remote_after);
+        assert_eq!(local_after.title.as_str(), "Renamed");
+        assert_eq!(
+            local_after
+                .labels
+                .keys()
+                .map(Uid::as_str)
+                .collect::<Vec<_>>(),
+            ["new-local", "new-remote", "old"]
+        );
+        assert_eq!(
+            local_after.settings.playback.speed,
+            Speed::new(0.7).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_conflict_counts_only_once_it_is_decided() {
+        let mut base = state();
+        base.labels.insert(uid("a"), label("A", 1));
+        let mut local = base.clone();
+        local.labels.insert(uid("a"), label("A", 5));
+        let mut remote = base.clone();
+        remote.labels.insert(uid("a"), label("A", 9));
+
+        let mut plan = plan_of(Some(&base), &local, &remote);
+        assert_eq!(plan.undecided_count(), 1);
+        let (local_after, remote_after) = resulting_states(&local, &remote, &plan);
+        assert_eq!((&local_after, &remote_after), (&local, &remote));
+
+        plan.for_each_conflict(|conflict| {
+            if let ConflictRef::Label(_, conflict) = conflict {
+                conflict.choose(Side::Remote);
+            }
+        });
+        let (local_after, remote_after) = resulting_states(&local, &remote, &plan);
+        assert_eq!(local_after, remote_after);
+        assert_eq!(local_after.labels[&uid("a")], label("A", 9));
+    }
+
+    #[test]
+    fn stem_sets_that_differ_stay_and_a_missing_selection_is_made_good() {
+        let demucs = StemSource::new("demucs").unwrap();
+        let bs4 = StemSource::new("bs4").unwrap();
+        let mut base = state();
+        base.stem_sets.insert(demucs.clone(), "d".into());
+        base.settings.selected_stems = Some(demucs.clone());
+
+        // Local replaced its set by another model; remote has the old one selected.
+        let mut local = base.clone();
+        local.stem_sets.remove(&demucs);
+        local.stem_sets.insert(bs4.clone(), "b".into());
+        local.settings.selected_stems = Some(bs4.clone());
+        let remote = base.clone();
+
+        let plan = plan_of(Some(&base), &local, &remote);
+        let (local_after, remote_after) = resulting_states(&local, &remote, &plan);
+        assert_eq!(local_after.stem_sets, remote_after.stem_sets);
+        assert_eq!(remote_after.stem_sets.keys().collect::<Vec<_>>(), [&bs4]);
+        // The settings follow the side that changed them; here that is the selection.
+        assert_eq!(remote_after.settings.selected_stems, Some(bs4));
+
+        // A selection that names a set no side has falls back.
+        let mut broken = state();
+        broken.settings.selected_stems = Some(demucs);
+        let mut other = state();
+        other.title = RecordingTitle::new("Other").unwrap();
+        let plan = plan_of(None, &broken, &other);
+        let (after, _) = resulting_states(&broken, &other, &plan);
+        assert_eq!(after.settings.selected_stems, None);
     }
 }

@@ -365,11 +365,46 @@ pub struct Counterpart {
     pub synced_until_ms: u64,
 }
 
+/// The other server this one syncs with, as the admin set it up.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PeerConfig {
+    /// What the admin calls it.
+    pub name: String,
+    /// The base address, such as `https://pinsplayer.local`.
+    pub url: String,
+    /// The sync token made on the peer; a secret.
+    pub token: String,
+    /// A file with the certificate authority of the peer, if its certificate comes from one the
+    /// system does not know.
+    pub ca_file: Option<String>,
+}
+
+impl std::fmt::Debug for PeerConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PeerConfig")
+            .field("name", &self.name)
+            .field("url", &self.url)
+            .field("token", &"…")
+            .field("ca_file", &self.ca_file)
+            .finish()
+    }
+}
+
 /// Port: what a library sync needs to remember (ADR-019): who this server is, which servers
 /// it has synced with, the state of each recording after the last sync, and the deletions
 /// that are not yet known everywhere. Labels, regions and the settings of a recording get
 /// their `uid` and change time inside the store, so that no write path can miss them.
 pub trait SyncStateRepository: Send + Sync {
+    /// The peer this server syncs with; `None` before one is set up.
+    fn peer_config(&self) -> Result<Option<PeerConfig>, StorageError>;
+    /// Sets the peer up or replaces it. Another peer is another counterpart, so the state
+    /// kept for the earlier one stays with its identity.
+    fn save_peer_config(&self, config: &PeerConfig) -> Result<(), StorageError>;
+    fn clear_peer_config(&self) -> Result<(), StorageError>;
+    /// Forgets the state of one recording after the sync with the counterpart.
+    fn delete_sync_base(&self, instance_id: &str, recording_hash: &str)
+    -> Result<(), StorageError>;
     /// The time of this server in milliseconds since 1970, on the clock that stamps its changes.
     fn server_time_ms(&self) -> Result<u64, StorageError>;
     /// The identity of this server, made on first use and kept.

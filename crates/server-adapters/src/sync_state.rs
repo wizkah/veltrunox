@@ -7,10 +7,12 @@ use crate::sqlite::{SqliteStore, sql_int, storage, unsigned};
 use rusqlite::{OptionalExtension, params};
 use veltrunox_core::{BookmarkId, RecordingId, Uid};
 use veltrunox_server_app::{
-    BookmarkTimes, Counterpart, StorageError, SyncStateRepository, Tombstone, TombstoneKind,
+    BookmarkTimes, Counterpart, PeerConfig, StorageError, SyncStateRepository, Tombstone,
+    TombstoneKind,
 };
 
 const INSTANCE_KEY: &str = "sync_instance_id";
+const PEER_KEY: &str = "sync_peer";
 
 fn parse_kind(name: &str) -> Result<TombstoneKind, StorageError> {
     match name {
@@ -27,6 +29,69 @@ const PURGE: &str = "DELETE FROM tombstones WHERE deleted_ms <= COALESCE(\
     (SELECT MIN(synced_until_ms) FROM sync_counterparts), 9223372036854775807)";
 
 impl SyncStateRepository for SqliteStore {
+    fn peer_config(&self) -> Result<Option<PeerConfig>, StorageError> {
+        let stored: Option<String> = self
+            .connection()
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![PEER_KEY],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        let Some(text) = stored else {
+            return Ok(None);
+        };
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|error| crate::sqlite::corrupt("sync peer", error))?;
+        let field = |name: &str| value[name].as_str().map(str::to_owned);
+        let missing = || crate::sqlite::corrupt("sync peer", "a field is missing");
+        Ok(Some(PeerConfig {
+            name: field("name").ok_or_else(missing)?,
+            url: field("url").ok_or_else(missing)?,
+            token: field("token").ok_or_else(missing)?,
+            ca_file: field("ca_file"),
+        }))
+    }
+
+    fn save_peer_config(&self, config: &PeerConfig) -> Result<(), StorageError> {
+        let text = serde_json::json!({
+            "name": config.name,
+            "url": config.url,
+            "token": config.token,
+            "ca_file": config.ca_file,
+        })
+        .to_string();
+        self.connection()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) \n                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![PEER_KEY, text],
+            )
+            .map_err(storage)?;
+        Ok(())
+    }
+
+    fn clear_peer_config(&self) -> Result<(), StorageError> {
+        self.connection()
+            .execute("DELETE FROM settings WHERE key = ?1", params![PEER_KEY])
+            .map_err(storage)?;
+        Ok(())
+    }
+
+    fn delete_sync_base(
+        &self,
+        instance_id: &str,
+        recording_hash: &str,
+    ) -> Result<(), StorageError> {
+        self.connection()
+            .execute(
+                "DELETE FROM sync_base WHERE instance_id = ?1 AND recording_hash = ?2",
+                params![instance_id, recording_hash],
+            )
+            .map_err(storage)?;
+        Ok(())
+    }
+
     fn server_time_ms(&self) -> Result<u64, StorageError> {
         let now: i64 = self
             .connection()
@@ -648,6 +713,48 @@ mod tests {
         assert!(store.forget_counterpart("pi").unwrap());
         assert!(!store.forget_counterpart("pi").unwrap());
         assert!(store.tombstones().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_peer_is_kept_replaced_and_cleared_and_never_shown_with_its_token() {
+        let (store, ..) = store();
+        assert_eq!(store.peer_config().unwrap(), None);
+        let config = PeerConfig {
+            name: "Pi".into(),
+            url: "https://pinsplayer.local".into(),
+            token: "vxt_secret".into(),
+            ca_file: Some("ca.pem".into()),
+        };
+        store.save_peer_config(&config).unwrap();
+        assert_eq!(store.peer_config().unwrap(), Some(config.clone()));
+        assert!(!format!("{config:?}").contains("vxt_secret"));
+
+        let other = PeerConfig {
+            ca_file: None,
+            name: "Other".into(),
+            ..config
+        };
+        store.save_peer_config(&other).unwrap();
+        assert_eq!(store.peer_config().unwrap(), Some(other));
+        store.clear_peer_config().unwrap();
+        assert_eq!(store.peer_config().unwrap(), None);
+    }
+
+    #[test]
+    fn the_base_of_one_recording_can_be_forgotten() {
+        let (store, ..) = store();
+        store
+            .record_sync(&Counterpart {
+                instance_id: "pi".into(),
+                name: "Pi".into(),
+                synced_until_ms: 1,
+            })
+            .unwrap();
+        store.save_sync_base("pi", "a", "{}").unwrap();
+        store.save_sync_base("pi", "b", "{}").unwrap();
+        store.delete_sync_base("pi", "a").unwrap();
+        assert_eq!(store.sync_base("pi", "a").unwrap(), None);
+        assert!(store.sync_base("pi", "b").unwrap().is_some());
     }
 
     #[test]
