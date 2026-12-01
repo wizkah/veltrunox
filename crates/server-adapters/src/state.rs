@@ -14,7 +14,8 @@ use veltrunox_core::{ModelEntry, PlaybackState, Volume};
 use veltrunox_server_app::{
     AccountService, AnalysisRepository, AnalysisService, ApiTokenService, BookmarkRepository,
     BookmarkService, Clock, MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository,
-    StemRepository, StemSeparator, StemService, WaveformRepository,
+    StemRepository, StemSeparator, StemService, SyncService, SyncStateRepository,
+    WaveformRepository,
 };
 
 /// Everything the endpoints share.
@@ -29,6 +30,8 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub stems: Arc<StemService>,
     pub stem_repository: Arc<dyn StemRepository>,
+    /// What a library sync reads of this server.
+    pub sync: Arc<SyncService>,
     /// `None` takes and gives no stem packages.
     pub stem_store: Option<Arc<StemStore>>,
     /// `None` cannot analyse: no program is configured.
@@ -62,6 +65,7 @@ impl AppState {
             + WaveformRepository
             + MediaCatalog
             + StemRepository
+            + SyncStateRepository
             + 'static,
     {
         Self::build(
@@ -88,6 +92,7 @@ impl AppState {
             + WaveformRepository
             + MediaCatalog
             + StemRepository
+            + SyncStateRepository
             + 'static,
     {
         Self::build(store, clock, volume, Some(start_audio))
@@ -106,6 +111,7 @@ impl AppState {
             + WaveformRepository
             + MediaCatalog
             + StemRepository
+            + SyncStateRepository
             + 'static,
     {
         let lengths = Arc::new(LengthCache::new(store.clone()));
@@ -157,6 +163,13 @@ impl AppState {
             recordings: store.clone(),
             media: store.clone(),
             stem_repository: store.clone(),
+            sync: Arc::new(SyncService::new(
+                store.clone(),
+                store.clone(),
+                store.clone(),
+                store.clone(),
+                store.clone(),
+            )),
             stem_store: None,
             stem_jobs: None,
             models: None,

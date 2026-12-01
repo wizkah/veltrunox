@@ -8,6 +8,7 @@ mod models;
 mod playback;
 mod ports;
 mod stems;
+mod sync;
 #[cfg(test)]
 mod testing;
 
@@ -26,6 +27,7 @@ pub use ports::{
     TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
 };
 pub use stems::{ImportedStems, StemError, StemService, Structure};
+pub use sync::{LocalLibrary, SyncService};
 
 use veltrunox_core::Recording;
 

@@ -100,6 +100,12 @@ pub trait StemRepository: Send + Sync {
         source: &StemSource,
         analysis: &str,
     ) -> Result<(), StorageError>;
+    /// A fingerprint of each set of the recording: the same on two servers if their stems (names
+    /// and audio files) and their analysis are the same.
+    fn stem_fingerprints(
+        &self,
+        id: RecordingId,
+    ) -> Result<BTreeMap<StemSource, String>, StorageError>;
     /// The recordings that have stems.
     fn recordings_with_stems(&self) -> Result<Vec<RecordingId>, StorageError>;
     /// Every stem file a recording refers to.
@@ -358,6 +364,8 @@ pub struct Counterpart {
 /// that are not yet known everywhere. Labels, regions and the settings of a recording get
 /// their `uid` and change time inside the store, so that no write path can miss them.
 pub trait SyncStateRepository: Send + Sync {
+    /// The time of this server in milliseconds since 1970, on the clock that stamps its changes.
+    fn server_time_ms(&self) -> Result<u64, StorageError>;
     /// The identity of this server, made on first use and kept.
     fn instance_id(&self) -> Result<String, StorageError>;
     /// The `uid` of a stored label or region, `None` if it does not exist.

@@ -26,6 +26,7 @@ mod stem_analysis;
 mod stem_package;
 mod stems_http;
 mod stems_store;
+mod sync_http;
 mod sync_state;
 mod tokens_http;
 mod unpacked;

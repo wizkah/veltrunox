@@ -27,6 +27,14 @@ const PURGE: &str = "DELETE FROM tombstones WHERE deleted_ms <= COALESCE(\
     (SELECT MIN(synced_until_ms) FROM sync_counterparts), 9223372036854775807)";
 
 impl SyncStateRepository for SqliteStore {
+    fn server_time_ms(&self) -> Result<u64, StorageError> {
+        let now: i64 = self
+            .connection()
+            .query_row("SELECT now_ms()", [], |row| row.get(0))
+            .map_err(storage)?;
+        unsigned(now)
+    }
+
     fn instance_id(&self) -> Result<String, StorageError> {
         let connection = self.connection();
         connection

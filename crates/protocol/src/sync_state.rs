@@ -5,9 +5,9 @@ use crate::{RangeDto, StemChannelDto, range_from_dto, range_to_dto};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use veltrunox_core::{
-    BookmarkName, InvalidRecording, InvalidValue, KeyShift, Millis, PlaybackSettings,
-    RecordingState, RecordingTitle, Speed, StemChannel, StemMix, StemSource, SyncLabel, SyncRegion,
-    SyncSettings, TuningHz, Uid, Volume,
+    BookmarkName, ChangeTimes, InvalidRecording, InvalidValue, KeyShift, Millis, PlaybackSettings,
+    RecordingState, RecordingTitle, SideRecording, Speed, StemChannel, StemMix, StemSource,
+    SyncLabel, SyncRegion, SyncSettings, TuningHz, Uid, Volume,
 };
 
 /// Version of `RecordingStateDto`; a state of another version is not read.
@@ -181,6 +181,131 @@ pub fn recording_state_from_dto(dto: &RecordingStateDto) -> Result<RecordingStat
             .map(|(source, fingerprint)| Ok((StemSource::new(source)?, fingerprint.clone())))
             .collect::<Result<_, InvalidValue>>()?,
     })
+}
+
+/// Version of the messages of a sync between two servers.
+pub const SYNC_FORMAT_VERSION: u32 = 1;
+/// The library of the server as a sync compares it (`GET`, `SyncManifestDto`).
+pub const SYNC_MANIFEST_PATH: &str = "/api/v1/sync/manifest";
+/// The initiator tells that a sync is complete (`POST`, `SyncDoneDto`).
+pub const SYNC_DONE_PATH: &str = "/api/v1/sync/done";
+
+/// Server times (milliseconds since 1970) of the changes and deletions of one recording.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangeTimesDto {
+    #[serde(default)]
+    pub settings: Option<u64>,
+    #[serde(default)]
+    pub labels: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub regions: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub deleted_labels: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub deleted_regions: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub deleted_stem_sets: BTreeMap<String, u64>,
+}
+
+/// A recording the server has, by the hash of its audio.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncRecordingDto {
+    pub hash: String,
+    pub state: RecordingStateDto,
+    pub times: ChangeTimesDto,
+}
+
+/// A recording the server deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeletedRecordingDto {
+    pub hash: String,
+    pub deleted_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncManifestDto {
+    pub format_version: u32,
+    /// The identity of the server, made once.
+    pub instance_id: String,
+    /// The time of the server when it read its library.
+    pub server_time_ms: u64,
+    pub recordings: Vec<SyncRecordingDto>,
+    pub deleted: Vec<DeletedRecordingDto>,
+}
+
+/// Tells the server that the sync with the sender is complete: the server knows now what the
+/// sender knows of its changes up to `synced_until_ms`, a time of the server itself (the
+/// `server_time_ms` of the manifest the sync was based on).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncDoneDto {
+    pub instance_id: String,
+    pub name: String,
+    pub synced_until_ms: u64,
+}
+
+fn uid_times(times: &BTreeMap<Uid, u64>) -> BTreeMap<String, u64> {
+    times
+        .iter()
+        .map(|(uid, time)| (uid.as_str().to_owned(), *time))
+        .collect()
+}
+
+fn read_uid_times(times: &BTreeMap<String, u64>) -> Result<BTreeMap<Uid, u64>, InvalidValue> {
+    times
+        .iter()
+        .map(|(uid, time)| Ok((Uid::new(uid)?, *time)))
+        .collect()
+}
+
+pub fn change_times_to_dto(times: &ChangeTimes) -> ChangeTimesDto {
+    ChangeTimesDto {
+        settings: times.settings,
+        labels: uid_times(&times.labels),
+        regions: uid_times(&times.regions),
+        deleted_labels: uid_times(&times.deleted_labels),
+        deleted_regions: uid_times(&times.deleted_regions),
+        deleted_stem_sets: times
+            .deleted_stem_sets
+            .iter()
+            .map(|(source, time)| (source.as_str().to_owned(), *time))
+            .collect(),
+    }
+}
+
+pub fn change_times_from_dto(dto: &ChangeTimesDto) -> Result<ChangeTimes, InvalidValue> {
+    Ok(ChangeTimes {
+        settings: dto.settings,
+        labels: read_uid_times(&dto.labels)?,
+        regions: read_uid_times(&dto.regions)?,
+        deleted_labels: read_uid_times(&dto.deleted_labels)?,
+        deleted_regions: read_uid_times(&dto.deleted_regions)?,
+        deleted_stem_sets: dto
+            .deleted_stem_sets
+            .iter()
+            .map(|(source, time)| Ok((StemSource::new(source)?, *time)))
+            .collect::<Result<_, InvalidValue>>()?,
+    })
+}
+
+/// A recording a server has, as the manifest lists it.
+pub fn sync_recording_to_dto(hash: &str, side: &SideRecording) -> Option<SyncRecordingDto> {
+    Some(SyncRecordingDto {
+        hash: hash.to_owned(),
+        state: recording_state_to_dto(side.state.as_ref()?),
+        times: change_times_to_dto(&side.times),
+    })
+}
+
+pub fn sync_recording_from_dto(
+    dto: &SyncRecordingDto,
+) -> Result<(String, SideRecording), SyncStateError> {
+    Ok((
+        dto.hash.clone(),
+        SideRecording::present(
+            recording_state_from_dto(&dto.state)?,
+            change_times_from_dto(&dto.times)?,
+        ),
+    ))
 }
 
 #[cfg(test)]

@@ -39,7 +39,11 @@ impl WallClock for StoppedClock {
 /// Like `start_server`, but with sign-in and rights checks switched on, at a time that
 /// does not pass.
 pub async fn secured_server() -> String {
-    let store = store_with_recording();
+    secured_server_over(store_with_recording()).await
+}
+
+/// Like `secured_server`, over a store of the test's own.
+pub async fn secured_server_over(store: Arc<SqliteStore>) -> String {
     let wall_clock = Arc::new(StoppedClock(SystemWallClock.unix_seconds()));
     let accounts = Arc::new(
         AccountService::new(

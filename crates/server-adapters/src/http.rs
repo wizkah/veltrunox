@@ -6,7 +6,7 @@ use crate::{
     events::events,
     exchange_http, models_http,
     state::AppState,
-    stems_http, tokens_http,
+    stems_http, sync_http, tokens_http,
     upload::upload,
 };
 use axum::{
@@ -58,6 +58,7 @@ pub fn router(app: AppState) -> Router {
         .merge(tokens_http::routes())
         .merge(stems_http::routes())
         .merge(models_http::routes())
+        .merge(sync_http::routes())
         .with_state(app)
 }
 
