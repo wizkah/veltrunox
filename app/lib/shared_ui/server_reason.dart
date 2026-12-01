@@ -321,9 +321,11 @@ String? _text(ServerReason reason) => switch (reason.code) {
   ),
   'peer_certificate' => tr(
     'Dem Zertifikat des anderen Servers wird nicht vertraut. Das Zertifikat '
-        'seiner Zertifizierungsstelle lässt sich hinzufügen.',
+        'seiner Zertifizierungsstelle lässt sich hinzufügen.'
+        '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
     'The certificate of the other server is not trusted. The certificate of '
-        'its certificate authority can be added.',
+        'its certificate authority can be added.'
+        '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
   ),
   'peer_sign_in_refused' => tr(
     'Der andere Server lehnt das Token ab.',
