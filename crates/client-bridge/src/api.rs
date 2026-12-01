@@ -1849,6 +1849,9 @@ impl From<TokenScope> for TokenScopeChoice {
         match scope {
             TokenScope::ReadOnly => Self::ReadOnly,
             TokenScope::EditBookmarks => Self::EditBookmarks,
+            // The interface does not offer the sync reach yet (ADR-019, step F); until it does,
+            // a token of that reach is listed with the nearest choice it has.
+            TokenScope::Sync => Self::EditBookmarks,
         }
     }
 }

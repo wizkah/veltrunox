@@ -11,6 +11,7 @@ fn scope_text(scope: TokenScope) -> &'static str {
     match scope {
         TokenScope::ReadOnly => "read_only",
         TokenScope::EditBookmarks => "edit_bookmarks",
+        TokenScope::Sync => "sync",
     }
 }
 
@@ -18,6 +19,7 @@ fn scope_from_text(text: &str) -> Result<TokenScope, StorageError> {
     match text {
         "read_only" => Ok(TokenScope::ReadOnly),
         "edit_bookmarks" => Ok(TokenScope::EditBookmarks),
+        "sync" => Ok(TokenScope::Sync),
         other => Err(corrupt("token scope", other)),
     }
 }
