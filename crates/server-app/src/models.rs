@@ -6,7 +6,7 @@ use crate::ports::{ModelStore, StorageError};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use veltrunox_core::{ModelEntry, Reason, Refusal, SplitModel};
+use veltrunox_core::{CatalogueModel, ModelEntry, Reason, Refusal};
 
 /// Why a download did not give a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +85,7 @@ enum Activity {
 pub struct ModelService {
     entries: Vec<ModelEntry>,
     store: Arc<dyn ModelStore>,
-    activities: Mutex<HashMap<SplitModel, Activity>>,
+    activities: Mutex<HashMap<CatalogueModel, Activity>>,
 }
 
 impl ModelService {
@@ -109,7 +109,7 @@ impl ModelService {
             .collect()
     }
 
-    fn state(&self, model: SplitModel, activity: Option<&Activity>) -> ModelState {
+    fn state(&self, model: CatalogueModel, activity: Option<&Activity>) -> ModelState {
         match activity {
             Some(Activity::Downloading { received, .. }) => ModelState::Downloading {
                 received: *received,
@@ -121,8 +121,22 @@ impl ModelService {
         }
     }
 
+    pub fn graphics_card_enabled(&self) -> bool {
+        self.store.graphics_card_enabled()
+    }
+
+    /// Whether the graphics card is used from the next job on.
+    pub fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), ModelError> {
+        Ok(self.store.set_graphics_card_enabled(enabled)?)
+    }
+
+    /// Whether its libraries have been downloaded.
+    pub fn graphics_card_installed(&self) -> bool {
+        self.store.is_installed(CatalogueModel::GraphicsCard)
+    }
+
     /// Accepts the download of a model that is neither installed nor on its way.
-    pub fn start(&self, model: SplitModel) -> Result<Download, ModelError> {
+    pub fn start(&self, model: CatalogueModel) -> Result<Download, ModelError> {
         let entry = self.entry(model)?.clone();
         let mut activities = self.activities();
         if matches!(activities.get(&model), Some(Activity::Downloading { .. })) {
@@ -142,13 +156,13 @@ impl ModelService {
         Ok(Download { entry, cancelled })
     }
 
-    pub fn progress(&self, model: SplitModel, bytes: u64) {
+    pub fn progress(&self, model: CatalogueModel, bytes: u64) {
         if let Some(Activity::Downloading { received, .. }) = self.activities().get_mut(&model) {
             *received = bytes;
         }
     }
 
-    pub fn finish(&self, model: SplitModel, outcome: Result<(), DownloadFailure>) {
+    pub fn finish(&self, model: CatalogueModel, outcome: Result<(), DownloadFailure>) {
         let mut activities = self.activities();
         match outcome {
             Ok(()) | Err(DownloadFailure::Cancelled) => activities.remove(&model),
@@ -157,7 +171,7 @@ impl ModelService {
     }
 
     /// Asks the download to give up; it shows as downloading until it has.
-    pub fn cancel(&self, model: SplitModel) -> Result<(), ModelError> {
+    pub fn cancel(&self, model: CatalogueModel) -> Result<(), ModelError> {
         self.entry(model)?;
         match self.activities().get(&model) {
             Some(Activity::Downloading { cancelled, .. }) => {
@@ -169,7 +183,7 @@ impl ModelService {
     }
 
     /// `needed` says whether a splitting job waits for the model or uses it.
-    pub fn delete(&self, model: SplitModel, needed: bool) -> Result<(), ModelError> {
+    pub fn delete(&self, model: CatalogueModel, needed: bool) -> Result<(), ModelError> {
         self.entry(model)?;
         let mut activities = self.activities();
         if matches!(activities.get(&model), Some(Activity::Downloading { .. })) {
@@ -183,14 +197,14 @@ impl ModelService {
         Ok(())
     }
 
-    fn entry(&self, model: SplitModel) -> Result<&ModelEntry, ModelError> {
+    fn entry(&self, model: CatalogueModel) -> Result<&ModelEntry, ModelError> {
         self.entries
             .iter()
             .find(|entry| entry.model == model)
             .ok_or(ModelError::Unknown)
     }
 
-    fn activities(&self) -> MutexGuard<'_, HashMap<SplitModel, Activity>> {
+    fn activities(&self) -> MutexGuard<'_, HashMap<CatalogueModel, Activity>> {
         self.activities
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -201,23 +215,31 @@ impl ModelService {
 mod tests {
     use super::*;
     use std::collections::HashSet;
-    use veltrunox_core::model_catalogue;
+    use veltrunox_core::{SplitModel, model_catalogue};
 
     #[derive(Default)]
-    struct FakeStore(Mutex<HashSet<SplitModel>>);
+    struct FakeStore(Mutex<HashSet<CatalogueModel>>);
 
     impl ModelStore for FakeStore {
-        fn is_installed(&self, model: SplitModel) -> bool {
+        fn is_installed(&self, model: CatalogueModel) -> bool {
             self.0.lock().unwrap().contains(&model)
         }
 
-        fn delete(&self, model: SplitModel) -> Result<(), StorageError> {
+        fn delete(&self, model: CatalogueModel) -> Result<(), StorageError> {
             self.0.lock().unwrap().remove(&model);
+            Ok(())
+        }
+
+        fn graphics_card_enabled(&self) -> bool {
+            true
+        }
+
+        fn set_graphics_card_enabled(&self, _: bool) -> Result<(), StorageError> {
             Ok(())
         }
     }
 
-    const MODEL: SplitModel = SplitModel::DemucsFour;
+    const MODEL: CatalogueModel = CatalogueModel::Split(SplitModel::DemucsFour);
 
     fn service() -> (ModelService, Arc<FakeStore>) {
         let store = Arc::new(FakeStore::default());
@@ -294,13 +316,11 @@ mod tests {
 
     #[test]
     fn a_model_outside_the_catalogue_is_unknown() {
-        let (service, _) = service();
+        // A server that offers nothing to download.
+        let service = ModelService::new(Vec::new(), Arc::new(FakeStore::default()));
+        assert!(matches!(service.start(MODEL), Err(ModelError::Unknown)));
         assert!(matches!(
-            service.start(SplitModel::Vocals),
-            Err(ModelError::Unknown)
-        ));
-        assert!(matches!(
-            service.delete(SplitModel::Vocals, false),
+            service.delete(MODEL, false),
             Err(ModelError::Unknown)
         ));
     }

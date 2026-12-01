@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1090293406;
+  int get rustContentHash => -1847408600;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -361,6 +361,11 @@ abstract class RustLibApi extends BaseApi {
     required String fileName,
     required String uploadId,
     required List<int> content,
+  });
+
+  Future<void> crateApiUseGraphicsCard({
+    required String serverUrl,
+    required bool enabled,
   });
 
   Stream<SessionUpdate> crateApiWatchSession({required String serverUrl});
@@ -2334,6 +2339,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiUseGraphicsCard({
+    required String serverUrl,
+    required bool enabled,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          sse_encode_bool(enabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 57,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateApiUseGraphicsCardConstMeta,
+        argValues: [serverUrl, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUseGraphicsCardConstMeta => const TaskConstMeta(
+    debugName: "use_graphics_card",
+    argNames: ["serverUrl", "enabled"],
+  );
+
+  @override
   Stream<SessionUpdate> crateApiWatchSession({required String serverUrl}) {
     final updates = RustStreamSink<SessionUpdate>();
     unawaited(
@@ -2346,7 +2385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 57,
+              funcId: 58,
               port: port_,
             );
           },
@@ -2788,11 +2827,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ModelListItem dco_decode_model_list_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ModelListItem(
       available: dco_decode_bool(arr[0]),
       models: dco_decode_list_model_item(arr[1]),
+      hasGraphicsCard: dco_decode_bool(arr[2]),
+      graphicsCardEnabled: dco_decode_bool(arr[3]),
+      graphicsCardReady: dco_decode_bool(arr[4]),
     );
   }
 
@@ -3837,7 +3879,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_available = sse_decode_bool(deserializer);
     var var_models = sse_decode_list_model_item(deserializer);
-    return ModelListItem(available: var_available, models: var_models);
+    var var_hasGraphicsCard = sse_decode_bool(deserializer);
+    var var_graphicsCardEnabled = sse_decode_bool(deserializer);
+    var var_graphicsCardReady = sse_decode_bool(deserializer);
+    return ModelListItem(
+      available: var_available,
+      models: var_models,
+      hasGraphicsCard: var_hasGraphicsCard,
+      graphicsCardEnabled: var_graphicsCardEnabled,
+      graphicsCardReady: var_graphicsCardReady,
+    );
   }
 
   @protected
@@ -4958,6 +5009,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.available, serializer);
     sse_encode_list_model_item(self.models, serializer);
+    sse_encode_bool(self.hasGraphicsCard, serializer);
+    sse_encode_bool(self.graphicsCardEnabled, serializer);
+    sse_encode_bool(self.graphicsCardReady, serializer);
   }
 
   @protected

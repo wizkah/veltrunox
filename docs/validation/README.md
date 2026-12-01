@@ -505,3 +505,99 @@ Environment: Windows 11 Pro x64; release builds of server and analyzer with the 
 From the original source, over HTTPS: a download of Demucs 6 was cancelled in the interface and left no file; Demucs 4 was downloaded there with progress, and “Split” became available without reloading after the dialog was closed; Demucs 6 was downloaded on the command line while the server ran, with progress, and the server offered it. Both files had the sums of the catalogue and split the recording into four and six stems.
 
 Limits: the dialog was not tried on a phone or tablet; the desktop application was neither built nor operated; Linux, the Pi and macOS were not run; nothing was heard.
+
+## Analyzer on macOS (2026-11-30)
+
+Environment: macOS, Apple M3, 8 GB; release builds; ONNX Runtime 1.32.0 (library of Microsoft's Python package) with CoreML restricted to the CPU; a real recording of 268 s (44.1 kHz WAV).
+
+- Analyzer tests and Clippy for the analyzer passed.
+- Four and six stems: 66 to 75 s with the models on the internal disk (about 110 to 120 s on an external one), at most 2.0 GB resident; stems as long as the recording.
+- Distance of the decoded Ogg stems from PyTorch with the original weights: audible stems 21 to 31 dB, as on Windows; the two nearly silent stems of the six-stem model 2 and 5 dB.
+- A split that was killed left about 600 MB of compiled CoreML files in the temporary directory of the system. Fixed: they are kept beside the model; after killing a split nothing was left in the temporary directory, and the next run removed the folder.
+- A headless server with the analyzer beside it split 30 s into four stems over its HTTP API (97 s, data on an external disk).
+- The built application holds analyzer, graphs and ONNX Runtime, its signature verifies, and the analyzer ran from the bundle with an empty environment. The application, started with a data directory of the test, split 30 s into four stems from the stems page (under a minute) and showed the lanes.
+- `scripts/fetch-onnxruntime.sh` fetched the package from PyPI, checked its sum and gave the same library as used above; the application built with it holds it, and its analyzer ran from the bundle.
+
+Limits: nothing was heard; the model weights were put into the data directory, not downloaded in the application; the web interface was not used; the application was not tried on another Mac. It now requires macOS 14, as the library does; before 14 nothing was tried.
+
+## Model management in the macOS application (2026-11-30)
+
+Environment: macOS, Apple M3, 8 GB; release build of the application, started with a data directory of the test without any model.
+
+- Operated by hand in the “Models” dialog: downloading Demucs 4 from the original source, cancelling a download and deleting a model behaved as expected, and “Split” was disabled without a model.
+- Seen in the data directory afterwards: the downloaded weights have the sum of the catalogue, one recording was split into four stems, and no compiled CoreML files were left beside the model.
+
+Limits: nothing was heard; the dialog was not looked at on a phone or tablet.
+
+## Analyzer without Python, RoFormer (2026-12-01)
+
+Environment: Windows 11, i9-14900HX, 30 GB; release build of the analyzer with ONNX Runtime 1.32.0 on the processor; published weights of `vocals`, `sw6` and `bs4`; a real recording (44.1 kHz stereo).
+
+- Analyzer and workspace tests, Clippy and the test of the model dialog passed.
+- The stems before encoding, compared with the Python analysis on the same samples: `vocals` over the whole recording of 268 s at least 122 dB below it; `sw6` over 40 s at least 116 dB for audible stems and 78 dB for nearly silent ones; `bs4` over 40 s at least 95 dB. The stems have the same length.
+- Time and largest committed memory of the whole process tree: `vocals`, 268 s: 297 s, 6.2 GiB (Python 255 s, 4.9 GiB); `sw6`, 40 s: 68 s, 5.2 GiB (Python 60 s); `bs4`, 40 s: 62 s, 5.8 GiB (Python 61 s).
+- The exported mask networks differ from PyTorch by at least 103 dB; all learned values of the graphs come from the original files.
+
+Limits: ONNX Runtime was taken from a Python package installed before, not by `scripts/fetch-onnxruntime.sh`, whose new Windows and Linux parts were not run; neither the Windows application nor a server release was built; no download of these models by the product and no split through the server; Linux and macOS were not run; `mel4` has no graph; recordings longer than 268 s were not measured; nothing was heard.
+- All graphs were remade so that no learned value of the weights files is left in them or in the constants. Demucs 4 and 6 give the same stems bit by bit as before; the RoFormer figures above are unchanged.
+
+## Analyzer without Python, song structure (2026-12-01)
+
+Environment: as for RoFormer above; the eight published folds; stems of the analyzer's own Demucs split, as Ogg files.
+
+- From the same stem files the analyzer and the Python analysis found the same tempo, beats, downbeats and sections with their times and labels: four stems of a recording of 268 s (146 bpm, 643 beats, 161 downbeats, 14 sections) and six stems of 40 s (99 beats, 24 downbeats, 4 sections).
+- Time and largest committed memory for the 268 s: analyzer 77 s and 1.9 GiB, Python 23 s and 3.3 GiB.
+- The eight folds give one graph; all learned values come from the original files.
+- Workspace tests (515), Clippy, Flutter analysis and Flutter tests (377) passed; `veltrunox-server models list` shows the model.
+
+Limits: one recording; no download of the model by the product and no “Create regions” through the server or the interface; recordings longer than 268 s, machines with little memory, Linux and macOS were not run.
+
+## Demucs on an NVIDIA card (2026-12-01)
+
+Environment: as above, RTX 4080 laptop (12 GB), ONNX Runtime 1.32.0 built for CUDA and NVIDIA's libraries from a trial installed before, laid out in a folder `cuda` beside the analyzer; the recording of 268 s.
+
+- Demucs 4: 18 s on the card, 48 s on the processor (OpenVINO); Demucs 6: 23 s and 45 s. Largest graphics memory 5.5 GB; committed memory of the process tree 7.4 to 7.5 GiB, resident 1.9 GiB at most.
+- Stems from the card against those from the processor, before encoding: audible stems 67 to 80 dB below, nearly silent ones 56 and 59 dB.
+- With no card visible, and with NVIDIA's libraries missing, the analyzer said so and split on the processor.
+
+Limits: `scripts/fetch-cuda.sh` was not run, so its download and layout are untested; one card; a card with less memory, Linux and a split through the server were not tried.
+
+## Windows build and analysis through the server (2026-12-01)
+
+Environment: Windows 11 x64, the same machine. ONNX Runtime fetched with `scripts/fetch-onnxruntime.sh windows` (checksum passed), web app and Windows application built with it.
+
+- The built application has `onnxruntime`, `openvino`, the graphs and the analyzer beside it. It started with an empty data directory and connected to its own server.
+- A release build of the headless server with the analyzer and libraries from that application folder, on localhost with an empty data directory: `models download structure` fetched the eight files from the original source (checksums passed).
+- Over HTTP: a recording of 268 s uploaded, its Demucs 4 stem package imported, regions created in 68 s. Analyzer and Python found the same tempo, beats, downbeats and sections from these stems; the 13 regions are those sections with their ends moved to the nearest downbeat.
+- Over HTTP: a short excerpt split with `vocals` into `vocals` and `other` in 50 s. Its weights were placed in the data directory by hand, not downloaded.
+
+Limits: the interface of the application was not operated, and no split or region was started from it; no download of a RoFormer or Demucs model through the product; the Linux package of ONNX Runtime and `scripts/fetch-cuda.sh` were not fetched or run; nothing listened to.
+
+## mel4, bs4 and sw6 on Windows (2026-12-01)
+
+Environment: Windows 11 x64, the same machine.
+
+- `mel4` (published weights, checksum as in the catalogue): masks of the exported network 113.6 dB below PyTorch. On an excerpt of 40 s the stems of the analyzer lay 111 to 127 dB below those of the Python analysis; 35 s and 4.9 GiB against 34 s and 9.3 GiB. The whole recording of 268 s took 201 s and 5.4 GiB.
+- `bs4` and `sw6` split a short excerpt through the server over HTTP (60 s and 66 s) and gave four and six stems. Their weights were placed in the data directory by hand.
+
+Limits: the raw signals were written by a temporary change of the program; `mel4` was not run through the server and not downloaded by the product; nothing listened to.
+
+## Linux: release, downloads and split (2026-12-01)
+
+Environment: Ubuntu 26.04 in WSL2 on the same machine, the RTX 4080 visible to it.
+
+- `scripts/build-release.sh host` ran, with `fetch-onnxruntime.sh linux` in it, and gave server, analyzer, graphs, OpenVINO and ONNX Runtime. `scripts/fetch-cuda.sh linux` ran (checksums passed); no library of the three folders was missing one it needs.
+- The analyzer of the release split the recording of 268 s with Demucs 4: 19 s on the card (largest graphics memory 5.5 GB), 40 s on the processor with the folder `cuda` taken away.
+- The server of the release downloaded the structure model from its original source.
+
+Limits: the OpenVINO archive had been downloaded before; the release was not installed with `install.sh`; nothing listened to; no real Linux machine without WSL.
+
+## Graphics card through the server, and the settings (2026-12-01)
+
+Environment: as for Linux above; release builds of server and analyzer with an empty data directory; the Demucs 4 weights placed by hand.
+
+- `models download cuda` fetched the eight packages (1562 MB, checksums passed) in 266 s and unpacked them to 2.4 GB.
+- Over HTTP the recording of 268 s was split with Demucs 4 with the switch on in 18 s (largest graphics memory 5.5 GB) and with it off in 44 s (no graphics memory). Deleting the download left the card not ready.
+- On Windows the web interface of a test server was looked at in a browser: the gear appears for the admin, the settings show “Graphics card” with the switch disabled while the libraries are missing, and “Models” with `mel4`.
+
+Limits: the libraries were not downloaded by the product on Windows; the switch and the downloads were not operated in the interface; the desktop application was not operated.

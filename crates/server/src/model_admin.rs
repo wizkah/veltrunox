@@ -10,7 +10,7 @@ use std::{
     sync::atomic::AtomicBool,
     thread,
 };
-use veltrunox_core::{ModelEntry, ModelTerms, SplitModel};
+use veltrunox_core::{CatalogueModel, ModelEntry, ModelTerms};
 use veltrunox_server_adapters::ModelFiles;
 use veltrunox_server_app::{Download, DownloadFailure, ModelError, ModelService, ModelState};
 
@@ -72,7 +72,7 @@ fn list(service: &ModelService, output: &mut dyn Write) -> Result<(), AdminError
             output,
             "{:<10}{:>10}  {state}\n          source: {}\n          terms:  {}",
             status.entry.model.id(),
-            megabytes(status.entry.bytes),
+            megabytes(status.entry.bytes()),
             status.entry.url,
             terms(status.entry.terms),
         )?;
@@ -83,7 +83,7 @@ fn list(service: &ModelService, output: &mut dyn Write) -> Result<(), AdminError
 fn download(
     service: &ModelService,
     context: Context<'_>,
-    model: SplitModel,
+    model: CatalogueModel,
     confirmed: bool,
 ) -> Result<(), AdminError> {
     let Context {
@@ -99,7 +99,7 @@ fn download(
         output,
         "{}: {} from {}\nterms: {}\nObserving them is your matter.",
         model.id(),
-        megabytes(entry.bytes),
+        megabytes(entry.bytes()),
         entry.url,
         terms(entry.terms),
     )?;
@@ -131,7 +131,7 @@ fn fetch(
     output: &mut dyn Write,
 ) -> Result<(), AdminError> {
     let (sender, progress) = std::sync::mpsc::channel();
-    let total = download.entry.bytes.max(1);
+    let total = download.entry.bytes().max(1);
     let outcome = thread::scope(|scope| {
         let fetching = scope.spawn(move || {
             files.fetch(download, &|received| {
@@ -170,6 +170,12 @@ fn terms(terms: ModelTerms) -> &'static str {
         ModelTerms::ResearchOnly => {
             "the author states the weights to be for scientific purposes only"
         }
+        ModelTerms::NotStated => "the source states none",
+        ModelTerms::Unknown => "unknown; the source is a copy of an original that is gone",
+        ModelTerms::Mit => "MIT License",
+        ModelTerms::Apache => "Apache License 2.0",
+        ModelTerms::Nvidia => "NVIDIA's own terms for its libraries; ONNX Runtime: MIT",
+        ModelTerms::CcByNcSa => "CC BY-NC-SA 4.0, no commercial use",
     }
 }
 
@@ -180,7 +186,7 @@ fn megabytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use veltrunox_core::model_catalogue;
+    use veltrunox_core::{SplitModel, model_catalogue};
 
     fn run_in(
         directory: &std::path::Path,
@@ -225,7 +231,7 @@ mod tests {
     fn nothing_is_downloaded_without_agreement() {
         let directory = tempfile::tempdir().unwrap();
         let command = ModelCommand::Download {
-            model: SplitModel::DemucsFour,
+            model: CatalogueModel::Split(SplitModel::DemucsFour),
             confirmed: false,
         };
 
@@ -242,7 +248,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         install(directory.path());
         let command = ModelCommand::Delete {
-            model: SplitModel::DemucsFour,
+            model: CatalogueModel::Split(SplitModel::DemucsFour),
         };
 
         let (result, _) = run_in(directory.path(), model_catalogue(), &command, "");
@@ -260,14 +266,15 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
         let mut entry = model_catalogue().remove(0);
         entry.url = format!("http://{address}/{file}");
-        entry.bytes = CONTENT.len() as u64;
-        entry.sha256 =
+        entry.files[0].url = entry.url.clone();
+        entry.files[0].bytes = CONTENT.len() as u64;
+        entry.files[0].sha256 =
             "e9316ef7f253a7858736a2a2f2b1d77820f89fae2edaac12f9e9323b039d73a3".to_owned();
         vec![entry]
     }
 
     const DOWNLOAD: ModelCommand = ModelCommand::Download {
-        model: SplitModel::DemucsFour,
+        model: CatalogueModel::Split(SplitModel::DemucsFour),
         confirmed: false,
     };
 

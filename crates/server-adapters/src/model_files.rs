@@ -1,6 +1,8 @@
 //! The models of the analysis on disk, a folder per model, and fetching them from their
 //! source (ADR-018). A model is there once its file is complete and has the right checksum.
 
+mod unpack;
+
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -9,11 +11,26 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
-use veltrunox_core::SplitModel;
+pub use veltrunox_core::MODEL_FILE;
+use veltrunox_core::{CatalogueModel, GRAPHICS_CARD_LIBRARIES, ModelFile};
 use veltrunox_server_app::{Download, DownloadFailure, ModelStore, StorageError};
 
-/// The weights file of a model as its source has it.
-pub const MODEL_FILE: &str = "original.th";
+/// Present while the graphics card is to be left alone.
+const GRAPHICS_CARD_OFF: &str = "graphics-card-off";
+
+/// What the analysis program is told about the graphics card, with the models in
+/// `directory`: an empty path to leave it alone, `None` to use what lies beside the
+/// program.
+pub(crate) fn graphics_card_folder(directory: &Path) -> Option<PathBuf> {
+    if directory.join(GRAPHICS_CARD_OFF).is_file() {
+        return Some(PathBuf::new());
+    }
+    let files = ModelFiles::new(directory);
+    files
+        .is_installed(CatalogueModel::GraphicsCard)
+        .then(|| files.file(CatalogueModel::GraphicsCard, GRAPHICS_CARD_LIBRARIES))
+}
+
 /// Ends the name of a file that is still being written.
 const PARTIAL: &str = "part";
 
@@ -32,61 +49,111 @@ impl ModelFiles {
         }
     }
 
-    fn folder(&self, model: SplitModel) -> PathBuf {
+    fn folder(&self, model: CatalogueModel) -> PathBuf {
         self.directory.join(model.id())
+    }
+
+    /// Where the file of that name lies.
+    fn file(&self, model: CatalogueModel, name: &str) -> PathBuf {
+        name.split('/')
+            .fold(self.folder(model), |path, part| path.join(part))
     }
 
     /// Removes what downloads left behind that did not come to an end, as when the program
     /// was ended during one.
     pub fn remove_leftovers(&self) {
-        for model in SplitModel::ALL {
-            let folder = self.folder(model);
-            let Ok(entries) = fs::read_dir(&folder) else {
-                continue;
-            };
-            for path in entries.flatten().map(|entry| entry.path()) {
-                if path.extension().is_some_and(|found| found == PARTIAL) {
-                    let _ = fs::remove_file(path);
+        // Packages and half unpacked libraries are of no use.
+        if !self.is_installed(CatalogueModel::GraphicsCard) {
+            let _ = fs::remove_dir_all(self.folder(CatalogueModel::GraphicsCard));
+        }
+        for model in CatalogueModel::all() {
+            for name in model.files() {
+                let file = self.file(model, name);
+                let Some(folder) = file.parent() else {
+                    continue;
+                };
+                let Ok(entries) = fs::read_dir(folder) else {
+                    continue;
+                };
+                for path in entries.flatten().map(|entry| entry.path()) {
+                    if path.extension().is_some_and(|found| found == PARTIAL) {
+                        let _ = fs::remove_file(path);
+                    }
                 }
+                // Only removes a folder that holds nothing.
+                let _ = fs::remove_dir(folder);
             }
-            // Only removes a folder that holds nothing.
-            let _ = fs::remove_dir(folder);
+            let _ = fs::remove_dir(self.folder(model));
         }
     }
 
-    /// Fetches the model of `download` and keeps it if it is the file of the catalogue.
-    /// `report` is told how many bytes have arrived. Blocks; on any failure nothing stays.
+    /// Fetches the model of `download` and keeps it if its files are those of the
+    /// catalogue. `report` is told how many bytes have arrived. Blocks; on any failure
+    /// nothing stays.
     pub fn fetch(&self, download: &Download, report: &dyn Fn(u64)) -> Result<(), DownloadFailure> {
         // Of its own, so that two programs never write to the same file.
         static FETCHES: AtomicU64 = AtomicU64::new(0);
-        let folder = self.folder(download.entry.model);
-        let partial = folder.join(format!(
-            "{MODEL_FILE}.{}-{}.{PARTIAL}",
-            std::process::id(),
-            FETCHES.fetch_add(1, Ordering::Relaxed)
-        ));
-        let outcome = receive(download, &partial, report)
-            .and_then(|()| fs::rename(&partial, folder.join(MODEL_FILE)).map_err(storage_failure));
+        let model = download.entry.model;
+        let mut before = 0;
+        let mut outcome = Ok(());
+        for file in &download.entry.files {
+            let target = self.file(model, file.name);
+            let partial = target.with_file_name(format!(
+                "{MODEL_FILE}.{}-{}.{PARTIAL}",
+                std::process::id(),
+                FETCHES.fetch_add(1, Ordering::Relaxed)
+            ));
+            outcome = receive(file, download, &partial, &|bytes| report(before + bytes))
+                .and_then(|()| fs::rename(&partial, &target).map_err(storage_failure));
+            if outcome.is_err() {
+                let _ = fs::remove_file(&partial);
+                break;
+            }
+            before += file.bytes;
+        }
+        if outcome.is_ok() && model == CatalogueModel::GraphicsCard {
+            outcome = unpack::libraries(download, &self.folder(model));
+        }
         if outcome.is_err() {
-            let _ = fs::remove_file(&partial);
-            let _ = fs::remove_dir(&folder);
+            // The model was not there before, or nothing would have been fetched.
+            let _ = fs::remove_dir_all(self.folder(model));
         }
         outcome
     }
 }
 
 impl ModelStore for ModelFiles {
-    fn is_installed(&self, model: SplitModel) -> bool {
-        self.folder(model).join(MODEL_FILE).is_file()
+    fn is_installed(&self, model: CatalogueModel) -> bool {
+        model
+            .files()
+            .iter()
+            .all(|name| self.file(model, name).is_file())
     }
 
-    fn delete(&self, model: SplitModel) -> Result<(), StorageError> {
+    fn delete(&self, model: CatalogueModel) -> Result<(), StorageError> {
         match fs::remove_dir_all(self.folder(model)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 Err(StorageError(error.to_string()))
             }
             _ => Ok(()),
         }
+    }
+
+    fn graphics_card_enabled(&self) -> bool {
+        !self.directory.join(GRAPHICS_CARD_OFF).is_file()
+    }
+
+    fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), StorageError> {
+        let marker = self.directory.join(GRAPHICS_CARD_OFF);
+        let written = if enabled {
+            match fs::remove_file(marker) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            }
+        } else {
+            fs::create_dir_all(&self.directory).and_then(|()| fs::write(marker, []))
+        };
+        written.map_err(|error| StorageError(error.to_string()))
     }
 }
 
@@ -107,13 +174,13 @@ fn unless_cancelled(download: &Download) -> Result<(), DownloadFailure> {
     Ok(())
 }
 
-/// Writes the file at the source of the model to `target` and checks it.
+/// Writes one file of the model from its source to `target` and checks it.
 fn receive(
+    entry: &ModelFile,
     download: &Download,
     target: &Path,
     report: &dyn Fn(u64),
 ) -> Result<(), DownloadFailure> {
-    let entry = &download.entry;
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         // For the blocking client this limits each wait, not the whole download.
@@ -161,4 +228,44 @@ fn receive(
     }
     unless_cancelled(download)?;
     file.sync_all().map_err(storage_failure)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_card_is_used_where_its_libraries_are_unless_switched_off() {
+        let directory = tempfile::tempdir().unwrap();
+        let models = directory.path();
+        let files = ModelFiles::new(models);
+        // Nothing said: what lies beside the program counts.
+        assert!(files.graphics_card_enabled());
+        assert_eq!(graphics_card_folder(models), None);
+
+        let libraries = models.join("cuda/libraries");
+        fs::create_dir_all(&libraries).unwrap();
+        fs::write(libraries.join("complete"), []).unwrap();
+        assert_eq!(graphics_card_folder(models), Some(libraries.clone()));
+
+        files.set_graphics_card_enabled(false).unwrap();
+        assert!(!files.graphics_card_enabled());
+        assert_eq!(graphics_card_folder(models), Some(PathBuf::new()));
+
+        files.set_graphics_card_enabled(true).unwrap();
+        files.set_graphics_card_enabled(true).unwrap();
+        assert_eq!(graphics_card_folder(models), Some(libraries));
+    }
+
+    #[test]
+    fn libraries_that_were_not_unpacked_to_the_end_are_removed() {
+        let directory = tempfile::tempdir().unwrap();
+        let half = directory.path().join("cuda/libraries");
+        fs::create_dir_all(&half).unwrap();
+        fs::write(half.join("one.dll"), []).unwrap();
+
+        ModelFiles::new(directory.path()).remove_leftovers();
+
+        assert!(!directory.path().join("cuda").exists());
+    }
 }

@@ -89,7 +89,7 @@ Without the `embedded-web` feature (the default for `cargo run`), the server ser
 
 ## macOS application
 
-The interface and the server in one program (ADR-014). It needs Xcode and, for the web app it offers to browsers, a prior web build.
+The interface and the server in one program (ADR-014). It runs on macOS 14 or newer on Apple silicon. To build it needs Xcode and, for the web app it offers to browsers, a prior web build.
 
 ```sh
 ./scripts/build-web.sh
@@ -98,16 +98,20 @@ cd app && flutter build macos
 
 The application lands in `app/build/macos/Build/Products/Release/Veltrunox.app` and keeps its data in `~/Library/Application Support/Veltrunox`. The server for the network is off until switched on in the settings (gear icon).
 
-## Splitting with Demucs
+## Splitting recordings
 
-The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh`, which fetches OpenVINO from Intel's release and checks it (the server release runs it itself). It needs no Python. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the account menu, or on the server's machine:
+The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh` (OpenVINO from Intel's release, for Demucs) and `scripts/fetch-onnxruntime.sh` (ONNX Runtime from Microsoft's package on PyPI, for the RoFormer models); both check what they fetch, and the server release runs them itself. It needs no Python.
+
+Optionally Demucs runs on an NVIDIA card. In the settings (gear icon), section “Graphics card”, an admin downloads NVIDIA’s libraries (about 1.3 GB on Windows, 1.6 GB on Linux; under NVIDIA’s own terms) and switches the card on and off; a headless server also offers `veltrunox-server models download cuda`. Without the interface, `scripts/fetch-cuda.sh` puts the folder `cuda` into `target/cuda/<system>/` or a folder you name, to be copied beside `veltrunox-analyzer`. Without a usable card the split runs on the processor, and so it does on Windows with less than about 12 GB of memory.
+
+The program splits with Demucs 4 and 6 and, on a machine with more than 8 GB of memory, with the RoFormer models `bs4`, `sw6`, `mel4` and `vocals`; with the model `structure` it finds the song sections from the stems. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the settings (gear icon), or on the server's machine:
 
 ```sh
 veltrunox-server models list
 veltrunox-server models download demucs4
 ```
 
-Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. macOS is not delivered with the program yet.
+Both show size, source and terms first (see also `crates/analyzer/graphs/README.md`); observing the terms is the operator's matter. The files land in `<data_dir>/models/`, so run the command as the user that owns the data directory. The macOS application is delivered with the program; to split with it, run `scripts/fetch-onnxruntime.sh` before building the application (it fetches ONNX Runtime from Microsoft’s package on PyPI). A release of the server for macOS does not exist.
 
 ## Windows application
 
@@ -118,7 +122,7 @@ cd app
 flutter build windows
 ```
 
-The application is the whole folder `app\build\windows\x64\runner\Release` (start `Veltrunox.exe`) and keeps its data in `%LOCALAPPDATA%\Veltrunox`. To let the application split with Demucs by itself, run `scripts/fetch-openvino.sh` in Git Bash before the build (see “Splitting with Demucs”); the other models and the song sections need the analysis program of `tools/analysis/README.md`.
+The application is the whole folder `app\build\windows\x64\runner\Release` (start `Veltrunox.exe`) and keeps its data in `%LOCALAPPDATA%\Veltrunox`. To let the application split by itself, run `scripts/fetch-openvino.sh` and `scripts/fetch-onnxruntime.sh` in Git Bash before the build (see “Splitting recordings”).
 
 ## HTTPS
 

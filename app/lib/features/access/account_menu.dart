@@ -16,15 +16,10 @@ class AccountMenu extends ConsumerWidget {
     required this.onManageUsers,
     required this.onManageTokens,
     required this.onChangePassword,
-    this.onManageModels,
     super.key,
   });
 
   final VoidCallback onManageUsers;
-
-  /// Opens the models of the analysis; without it the server has none to
-  /// manage. Offered to the admin.
-  final VoidCallback? onManageModels;
 
   /// Opens the person's API tokens; offered to accounts, not to guests.
   final VoidCallback onManageTokens;
@@ -45,7 +40,6 @@ class AccountMenu extends ConsumerWidget {
       icon: const Icon(Icons.account_circle_outlined),
       onSelected: (choice) => switch (choice) {
         _Choice.users => onManageUsers(),
-        _Choice.models => onManageModels?.call(),
         _Choice.tokens => onManageTokens(),
         _Choice.password => onChangePassword(),
         _Choice.signOut => controller.signOut(),
@@ -61,8 +55,6 @@ class AccountMenu extends ConsumerWidget {
         ),
         if (rights.canManageUsers)
           PopupMenuItem(value: _Choice.users, child: Text(AccessTexts.users)),
-        if (rights.canManageModels && onManageModels != null)
-          PopupMenuItem(value: _Choice.models, child: Text(AccessTexts.models)),
         if (hasAccount)
           PopupMenuItem(
             value: _Choice.tokens,
@@ -86,4 +78,4 @@ class AccountMenu extends ConsumerWidget {
       rights.userName ?? AccessTexts.guestName;
 }
 
-enum _Choice { users, models, tokens, password, signOut }
+enum _Choice { users, tokens, password, signOut }

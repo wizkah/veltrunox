@@ -27,10 +27,10 @@ use veltrunox_client_app::{
     set_password_policy, set_up_first_admin, sign_in, sign_out,
 };
 use veltrunox_core::{
-    AnalysisProgress, ApiTokenId, BookmarkId, BookmarkName, Bpm, Capability, EntryRef, Intent,
-    InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis, PasswordPolicy, PlayMode, Reason,
-    RecordingId, RecordingTitle, Refusal, Role, Speed, SplitModel, TargetSpeed, TimeRange,
-    TokenScope, TuningHz, UserId, Version, Volume, speed_for_target_tempo,
+    AnalysisProgress, ApiTokenId, BookmarkId, BookmarkName, Bpm, Capability, CatalogueModel,
+    EntryRef, Intent, InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis, PasswordPolicy,
+    PlayMode, Reason, RecordingId, RecordingTitle, Refusal, Role, Speed, SplitModel, TargetSpeed,
+    TimeRange, TokenScope, TuningHz, UserId, Version, Volume, speed_for_target_tempo,
 };
 
 /// A recording as the user interface needs it.
@@ -215,6 +215,22 @@ pub struct ModelListItem {
     /// Whether the server can download models at all.
     pub available: bool,
     pub models: Vec<ModelItem>,
+    /// Whether the server's machine has a graphics card the analysis could use.
+    pub has_graphics_card: bool,
+    /// Whether it is used where it can be.
+    pub graphics_card_enabled: bool,
+    /// Whether what it needs is there.
+    pub graphics_card_ready: bool,
+}
+
+pub async fn use_graphics_card(
+    server_url: String,
+    enabled: bool,
+) -> Result<(), RecordingActionError> {
+    link(&server_url)
+        .use_graphics_card(enabled)
+        .await
+        .map_err(action_failure)
 }
 
 pub async fn analysis_models(server_url: String) -> Result<ModelListItem, RecordingActionError> {
@@ -225,6 +241,9 @@ pub async fn analysis_models(server_url: String) -> Result<ModelListItem, Record
     Ok(ModelListItem {
         available: list.available,
         models: list.models.into_iter().map(model_item).collect(),
+        has_graphics_card: list.graphics_card.is_some(),
+        graphics_card_enabled: list.graphics_card.is_some_and(|card| card.enabled),
+        graphics_card_ready: list.graphics_card.is_some_and(|card| card.ready),
     })
 }
 
@@ -253,9 +272,15 @@ fn model_of(name: &str) -> Result<SplitModel, RecordingActionError> {
     })
 }
 
+fn catalogue_model_of(name: &str) -> Result<CatalogueModel, RecordingActionError> {
+    CatalogueModel::from_id(name).ok_or_else(|| RecordingActionError::Failed {
+        detail: format!("there is no model {name}"),
+    })
+}
+
 pub async fn download_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .request_model_download(model_of(&model)?)
+        .request_model_download(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }
@@ -265,14 +290,14 @@ pub async fn cancel_model_download(
     model: String,
 ) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .cancel_model_download(model_of(&model)?)
+        .cancel_model_download(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }
 
 pub async fn delete_model(server_url: String, model: String) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .remove_model(model_of(&model)?)
+        .remove_model(catalogue_model_of(&model)?)
         .await
         .map_err(action_failure)
 }

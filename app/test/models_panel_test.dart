@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/features/models/model_models.dart';
 import 'package:veltrunox_app/features/models/models_controller.dart';
-import 'package:veltrunox_app/features/models/models_dialog.dart';
+import 'package:veltrunox_app/features/models/models_panel.dart';
 import 'package:veltrunox_app/features/models/models_source.dart';
 import 'package:veltrunox_app/shared_ui/server_reason.dart';
 
@@ -41,6 +41,9 @@ class _FakeModels implements ModelsSource {
 
   @override
   Future<void> delete(String id) => _ask('delete $id');
+
+  @override
+  Future<void> useGraphicsCard(bool enabled) => _ask('card $enabled');
 }
 
 void main() {
@@ -49,14 +52,18 @@ void main() {
       ProviderScope(
         overrides: [modelsSourceProvider.overrideWithValue(source)],
         child: MaterialApp(
-          home: Scaffold(body: ModelsDialog(nameOf: (id) => 'Model $id')),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ModelsPanel(nameOf: (id) => 'Model $id'),
+            ),
+          ),
         ),
       ),
     );
     await tester.pump();
   }
 
-  /// Takes the dialog down, which ends the reading at a steady pace.
+  /// Takes the panel down, which ends the reading at a steady pace.
   Future<void> close(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox());
 

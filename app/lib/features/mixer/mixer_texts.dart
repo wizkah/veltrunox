@@ -17,10 +17,10 @@ abstract final class MixerTexts {
   /// Why "Split" is disabled; [downloadable] points to where a model is got.
   static String noSplitModel({required bool downloadable}) => downloadable
       ? tr(
-          'Aufteilen braucht ein Modell. Lade eines im Kontomenü unter '
-              '„Modelle“.',
-          'Splitting needs a model. Download one under “Models” in the account '
-              'menu.',
+          'Aufteilen braucht ein Modell. Lade eines in den Einstellungen '
+              'unter „Modelle“.',
+          'Splitting needs a model. Download one under “Models” in the '
+              'settings.',
         )
       : tr(
           'Auf dem Server ist kein Trennmodell installiert.',
@@ -44,6 +44,11 @@ abstract final class MixerTexts {
       ),
     };
   }
+
+  /// A model of the analysis by its name on the server.
+  static String modelName(String id) => id == 'structure'
+      ? tr('Songstruktur (für Regionen)', 'Song structure (for regions)')
+      : setName(id);
 
   /// [set] is the name of its model, or `imported`.
   static String setName(String set) {

@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'api.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `model_item`, `model_of`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
+// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `catalogue_model_of`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `model_item`, `model_of`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Access`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
@@ -31,6 +31,14 @@ Future<UploadedRecordingItem> uploadRecording({
   fileName: fileName,
   uploadId: uploadId,
   content: content,
+);
+
+Future<void> useGraphicsCard({
+  required String serverUrl,
+  required bool enabled,
+}) => RustLib.instance.api.crateApiUseGraphicsCard(
+  serverUrl: serverUrl,
+  enabled: enabled,
 );
 
 Future<ModelListItem> analysisModels({required String serverUrl}) =>
@@ -889,10 +897,30 @@ class ModelListItem {
   final bool available;
   final List<ModelItem> models;
 
-  const ModelListItem({required this.available, required this.models});
+  /// Whether the server's machine has a graphics card the analysis could use.
+  final bool hasGraphicsCard;
+
+  /// Whether it is used where it can be.
+  final bool graphicsCardEnabled;
+
+  /// Whether what it needs is there.
+  final bool graphicsCardReady;
+
+  const ModelListItem({
+    required this.available,
+    required this.models,
+    required this.hasGraphicsCard,
+    required this.graphicsCardEnabled,
+    required this.graphicsCardReady,
+  });
 
   @override
-  int get hashCode => available.hashCode ^ models.hashCode;
+  int get hashCode =>
+      available.hashCode ^
+      models.hashCode ^
+      hasGraphicsCard.hashCode ^
+      graphicsCardEnabled.hashCode ^
+      graphicsCardReady.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -900,7 +928,10 @@ class ModelListItem {
       other is ModelListItem &&
           runtimeType == other.runtimeType &&
           available == other.available &&
-          models == other.models;
+          models == other.models &&
+          hasGraphicsCard == other.hasGraphicsCard &&
+          graphicsCardEnabled == other.graphicsCardEnabled &&
+          graphicsCardReady == other.graphicsCardReady;
 }
 
 /// How demanding the rules for new passwords are.

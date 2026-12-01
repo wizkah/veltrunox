@@ -1,6 +1,5 @@
 //! The analysis program (ADR-015, ADR-018): splits a recording into stems and writes a stem
-//! package. Prints `progress N` lines. The work runs in a second process that is watched.
-//! For now it splits with Demucs only.
+//! package, or finds the song structure in stems. Prints `progress N` lines. The work runs in a second process that is watched.
 
 mod audio;
 mod cli;
@@ -8,13 +7,21 @@ mod demucs;
 mod guard;
 mod network;
 mod package;
+mod roformer;
 mod runtime_path;
 mod spectrum;
+mod stft;
+mod structure;
 mod weights;
 
-use audio::MODEL_RATE;
-use cli::Request;
-use std::{env, io::Write, path::PathBuf, process::ExitCode};
+use audio::{MODEL_RATE, Stereo};
+use cli::{Command, Request, StructureRequest};
+use std::{
+    env,
+    io::Write,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalyzerError {
@@ -52,13 +59,98 @@ fn beside_the_program(folder: &str) -> Result<PathBuf, AnalyzerError> {
     Ok(env::current_exe()?.with_file_name(folder))
 }
 
-fn split(request: &Request) -> Result<(), AnalyzerError> {
-    let directory = match &request.models {
+/// The stems at the rate of the models.
+type Separated = Vec<(&'static str, Stereo)>;
+
+fn with_demucs(
+    model: demucs::Model,
+    graph: &Path,
+    mix: Stereo,
+    report: &dyn Fn(f32),
+) -> Result<Separated, AnalyzerError> {
+    let separated = on_graphics_card(model, graph, &mix, report).map_or_else(
+        || {
+            let mut network = network::Network::load(graph, model)?;
+            demucs::separate(&mut network, &mix, model, report)
+        },
+        Ok,
+    )?;
+    Ok(model.sources().iter().copied().zip(separated).collect())
+}
+
+/// The sources from the graphics card; `None` if it is not to be used or cannot, which is
+/// said and no reason to give up.
+#[cfg(not(target_os = "macos"))]
+fn on_graphics_card(
+    model: demucs::Model,
+    graph: &Path,
+    mix: &Stereo,
+    report: &dyn Fn(f32),
+) -> Option<Vec<Stereo>> {
+    env::var_os(runtime_path::WITH_CUDA)?;
+    network::Network::load_on_graphics_card(graph, model)
+        .and_then(|mut network| demucs::separate(&mut network, mix, model, report))
+        .inspect_err(|error| {
+            eprintln!("the graphics card cannot be used, splitting on the processor: {error}");
+        })
+        .ok()
+}
+
+#[cfg(target_os = "macos")]
+fn on_graphics_card(
+    _: demucs::Model,
+    _: &Path,
+    _: &Stereo,
+    _: &dyn Fn(f32),
+) -> Option<Vec<Stereo>> {
+    None
+}
+
+fn with_roformer(
+    shipped: &Path,
+    graph: &Path,
+    mix: Stereo,
+    report: &dyn Fn(f32),
+) -> Result<Separated, AnalyzerError> {
+    let settings = roformer::Settings::read(shipped)?;
+    let mut network = network::MaskNetwork::load(graph)?;
+    roformer::separate(&mut network, &mix, &settings, report)?
+        .into_iter()
+        .map(|(name, signal)| {
+            let known = package::stem_name(&name)
+                .ok_or_else(|| AnalyzerError::Model(format!("unknown stem: {name}")))?;
+            Ok((known, signal))
+        })
+        .collect()
+}
+
+/// The folder of the model `id` among the installed ones.
+fn installed(models: Option<&PathBuf>, id: &str) -> Result<PathBuf, AnalyzerError> {
+    Ok(match models {
         Some(models) => models.clone(),
         None => beside_the_program("models")?,
     }
-    .join(request.model.id());
-    let shipped = beside_the_program("graphs")?.join(request.model.id());
+    .join(id))
+}
+
+fn find_structure(request: &StructureRequest) -> Result<(), AnalyzerError> {
+    let found = structure::find(
+        &request.stems,
+        &beside_the_program("graphs")?.join(structure::MODEL),
+        &installed(request.models.as_ref(), structure::MODEL)?,
+        &between(0.0, WRITTEN),
+    )?;
+    let written =
+        serde_json::to_vec(&found).map_err(|error| AnalyzerError::Package(error.to_string()))?;
+    std::fs::write(&request.output, written)?;
+    progress(99.0);
+    Ok(())
+}
+
+fn split(request: &Request) -> Result<(), AnalyzerError> {
+    let id = request.model.id();
+    let directory = installed(request.models.as_ref(), id)?;
+    let shipped = beside_the_program("graphs")?.join(id);
     weights::install(&shipped, &directory)?;
 
     let recording = audio::decoded(&request.input)?;
@@ -73,21 +165,16 @@ fn split(request: &Request) -> Result<(), AnalyzerError> {
     drop(recording);
     progress(DECODED);
 
-    let mut network = network::Network::load(&directory.join(weights::GRAPH_FILE), request.model)?;
-    let separated = demucs::separate(
-        &mut network,
-        &mix,
-        request.model,
-        &between(DECODED, SEPARATED),
-    )?;
-    drop((network, mix));
+    let graph = directory.join(weights::GRAPH_FILE);
+    let report = between(DECODED, SEPARATED);
+    let separated = match demucs::Model::of(request.model) {
+        Some(model) => with_demucs(model, &graph, mix, &report)?,
+        None => with_roformer(&shipped, &graph, mix, &report)?,
+    };
 
-    let stems = request
-        .model
-        .sources()
-        .iter()
-        .zip(separated)
-        .map(|(&name, signal)| {
+    let stems = separated
+        .into_iter()
+        .map(|(name, signal)| {
             Ok(package::Stem {
                 name,
                 // Frame by frame beside the recording.
@@ -99,7 +186,7 @@ fn split(request: &Request) -> Result<(), AnalyzerError> {
         &request.output,
         &request.input,
         &request.title,
-        request.model.id(),
+        id,
         stems,
         rate,
         &between(SEPARATED, WRITTEN),
@@ -112,10 +199,16 @@ fn run() -> Result<ExitCode, AnalyzerError> {
     // Wrong arguments are told before anything is started.
     let request = cli::parse(env::args_os().skip(1))?;
     if !guard::is_the_work() {
-        return guard::run();
+        // Of the networks only Demucs uses a graphics card (ADR-018).
+        let graphics =
+            matches!(&request, Command::Split(split) if demucs::Model::of(split.model).is_some());
+        return guard::run(graphics);
     }
     guard::end_with_the_watcher();
-    split(&request)?;
+    match request {
+        Command::Split(request) => split(&request)?,
+        Command::Structure(request) => find_structure(&request)?,
+    }
     Ok(ExitCode::SUCCESS)
 }
 

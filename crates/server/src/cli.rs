@@ -1,7 +1,7 @@
 //! Command line of the server: either run it, or administer users on this machine.
 
 use std::path::PathBuf;
-use veltrunox_core::{PasswordPolicy, Role, SplitModel};
+use veltrunox_core::{CatalogueModel, PasswordPolicy, Role};
 
 pub const USAGE: &str = "\
 usage:
@@ -47,12 +47,12 @@ pub enum Command {
 pub enum ModelCommand {
     List,
     Download {
-        model: SplitModel,
+        model: CatalogueModel,
         /// Agreed to on the command line, so nothing is asked.
         confirmed: bool,
     },
     Delete {
-        model: SplitModel,
+        model: CatalogueModel,
     },
 }
 
@@ -129,7 +129,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Invocation, 
 }
 
 fn parse_model_command(words: &[&str], confirmed: bool) -> Result<ModelCommand, String> {
-    let model = |name: &str| SplitModel::from_id(name).ok_or_else(|| USAGE.to_owned());
+    let model = |name: &str| CatalogueModel::from_id(name).ok_or_else(|| USAGE.to_owned());
     match *words {
         ["list"] => Ok(ModelCommand::List),
         ["download", name] => Ok(ModelCommand::Download {
@@ -264,7 +264,7 @@ mod tests {
                 .unwrap()
                 .command,
             Command::Models(ModelCommand::Download {
-                model: SplitModel::DemucsFour,
+                model: veltrunox_core::SplitModel::DemucsFour.into(),
                 confirmed: true,
             })
         );

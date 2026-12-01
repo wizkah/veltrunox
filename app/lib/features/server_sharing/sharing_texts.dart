@@ -3,9 +3,7 @@ import 'sharing_models.dart';
 
 /// User-visible texts of the server settings.
 abstract final class SharingTexts {
-  static String get open => tr('Einstellungen', 'Settings');
   static String get title => tr('Server', 'Server');
-  static String get close => tr('Schließen', 'Close');
   static String get loading =>
       tr('Einstellungen werden geladen …', 'Loading settings …');
   static String get failure => tr(

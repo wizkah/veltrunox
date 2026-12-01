@@ -32,8 +32,9 @@ install(CODE "
   endif()
   " COMPONENT Runtime)
 
-# The analysis program beside the application (ADR-018): the program, the network graphs and
-# OpenVINO as scripts/fetch-openvino.sh keeps it. Always optimised: it is far too slow else.
+# The analysis program beside the application (ADR-018): the program, the network graphs,
+# OpenVINO as scripts/fetch-openvino.sh keeps it and ONNX Runtime as
+# scripts/fetch-onnxruntime.sh does. Always optimised: it is far too slow else.
 add_custom_target(veltrunox_analyzer ALL
   COMMAND cargo build --manifest-path "${VELTRUNOX_ROOT}/Cargo.toml"
     -p veltrunox-analyzer --release
@@ -45,12 +46,19 @@ install(FILES "${VELTRUNOX_TARGET}/release/veltrunox-analyzer.exe"
   COMPONENT Runtime)
 
 set(VELTRUNOX_OPENVINO "${VELTRUNOX_ROOT}/target/openvino/windows/openvino")
+set(VELTRUNOX_ONNXRUNTIME "${VELTRUNOX_ROOT}/target/onnxruntime/windows/onnxruntime")
 install(CODE "
-  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_LIB_DIR}/graphs\" \"${INSTALL_BUNDLE_LIB_DIR}/openvino\")
+  file(REMOVE_RECURSE \"${INSTALL_BUNDLE_LIB_DIR}/graphs\" \"${INSTALL_BUNDLE_LIB_DIR}/openvino\"
+    \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime\")
   file(COPY \"${VELTRUNOX_ROOT}/crates/analyzer/graphs\" DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\")
   if(EXISTS \"${VELTRUNOX_OPENVINO}/openvino_c.dll\")
     file(COPY \"${VELTRUNOX_OPENVINO}\" DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\")
   else()
-    message(WARNING \"no OpenVINO (scripts/fetch-openvino.sh); the application cannot split by itself\")
+    message(WARNING \"no OpenVINO (scripts/fetch-openvino.sh); the application cannot split with Demucs by itself\")
+  endif()
+  if(EXISTS \"${VELTRUNOX_ONNXRUNTIME}/onnxruntime.dll\")
+    file(COPY \"${VELTRUNOX_ONNXRUNTIME}\" DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\")
+  else()
+    message(WARNING \"no ONNX Runtime (scripts/fetch-onnxruntime.sh); the application cannot split with RoFormer by itself\")
   endif()
   " COMPONENT Runtime)

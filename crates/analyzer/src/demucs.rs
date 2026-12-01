@@ -3,6 +3,7 @@
 
 use crate::AnalyzerError;
 use crate::audio::{CHANNELS, Stereo};
+use veltrunox_core::SplitModel;
 
 /// Samples of one segment: 7.8 s at 44.1 kHz.
 pub const SEGMENT: usize = 343_980;
@@ -21,17 +22,13 @@ pub enum Model {
 }
 
 impl Model {
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::FourStems => "demucs4",
-            Self::SixStems => "demucs6",
+    /// `None` if it is not a model of Demucs.
+    pub fn of(model: SplitModel) -> Option<Self> {
+        match model {
+            SplitModel::DemucsFour => Some(Self::FourStems),
+            SplitModel::DemucsSix => Some(Self::SixStems),
+            _ => None,
         }
-    }
-
-    pub fn from_id(id: &str) -> Option<Self> {
-        [Self::FourStems, Self::SixStems]
-            .into_iter()
-            .find(|model| model.id() == id)
     }
 
     pub fn sources(self) -> &'static [&'static str] {
@@ -196,9 +193,10 @@ mod tests {
     }
 
     #[test]
-    fn models_are_known_by_their_names() {
-        assert_eq!(Model::from_id("demucs6"), Some(Model::SixStems));
+    fn only_the_models_of_demucs_are_known() {
+        let six = Model::of(SplitModel::DemucsSix);
+        assert_eq!(six, Some(Model::SixStems));
         assert_eq!(Model::SixStems.sources().len(), 6);
-        assert_eq!(Model::from_id("bs4"), None);
+        assert_eq!(Model::of(SplitModel::RoformerFour), None);
     }
 }

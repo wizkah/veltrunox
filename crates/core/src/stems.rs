@@ -59,6 +59,17 @@ impl SplitModel {
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|model| model.id() == id)
     }
+
+    /// Whether a machine with that much physical memory is offered the model: the
+    /// RoFormer models need more than 8 GiB.
+    pub const fn fits_in(self, memory_bytes: u64) -> bool {
+        match self {
+            Self::DemucsFour | Self::DemucsSix => true,
+            Self::RoformerFour | Self::RoformerSix | Self::MelBandFour | Self::Vocals => {
+                memory_bytes > 8 << 30
+            }
+        }
+    }
 }
 
 /// How one stem sounds in the mix.

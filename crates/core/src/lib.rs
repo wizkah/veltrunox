@@ -4,6 +4,7 @@ mod analysis;
 mod auth;
 mod bookmark;
 mod bookmark_import;
+mod graphics_card;
 mod models;
 mod playback;
 mod reason;
@@ -29,7 +30,10 @@ pub use bookmark_import::{
     ConflictKind, ImportConflict, ImportDiff, ImportedBookmarks, ImportedLabel, ImportedRegion,
     KnownEntry, plan_import,
 };
-pub use models::{ModelEntry, ModelTerms, model_catalogue};
+pub use graphics_card::{
+    GRAPHICS_CARD_COMPLETE, GRAPHICS_CARD_ID, GRAPHICS_CARD_LIBRARIES, GRAPHICS_CARD_VARIABLE,
+};
+pub use models::{CatalogueModel, MODEL_FILE, ModelEntry, ModelFile, ModelTerms, model_catalogue};
 pub use playback::{
     Intent, PlayMode, PlaybackSettings, PlaybackState, PositionReference, TransportError,
     end_playback, end_region, pause, play, play_region, seek, select_recording, set_key,

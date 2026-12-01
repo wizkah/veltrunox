@@ -20,6 +20,19 @@ final modelsOfferedProvider = FutureProvider.autoDispose.family<bool, bool>((
   }
 });
 
+/// Whether the server's machine has a graphics card that can be switched, asked
+/// only for somebody who may manage the models.
+final graphicsCardOfferedProvider = FutureProvider.autoDispose
+    .family<bool, bool>((ref, mayManage) async {
+      if (!mayManage) return false;
+      try {
+        return (await ref.watch(modelsSourceProvider).list()).graphicsCard !=
+            null;
+      } on ModelsFailure {
+        return false;
+      }
+    });
+
 final modelsProvider =
     AsyncNotifierProvider.autoDispose<ModelsController, ModelList>(
       ModelsController.new,
@@ -49,6 +62,9 @@ class ModelsController extends AsyncNotifier<ModelList> {
   Future<ServerReason?> cancel(String id) => _request(() => _source.cancel(id));
 
   Future<ServerReason?> delete(String id) => _request(() => _source.delete(id));
+
+  Future<ServerReason?> useGraphicsCard(bool enabled) =>
+      _request(() => _source.useGraphicsCard(enabled));
 
   Future<ServerReason?> _request(Future<void> Function() request) async {
     ServerReason? failure;

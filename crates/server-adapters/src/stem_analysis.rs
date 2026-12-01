@@ -1,7 +1,7 @@
 //! Stem analysis jobs (ADR-015): the external program and the queue that runs one job at a
 //! time and imports what it wrote.
 
-use crate::model_files::MODEL_FILE;
+use crate::model_files::graphics_card_folder;
 use crate::stem_package::{StemStore, read_structure};
 use crate::unpacked::UnpackQueue;
 use std::{
@@ -14,7 +14,8 @@ use std::{
     thread,
     time::Duration,
 };
-use veltrunox_core::{RecordingId, SplitModel};
+use veltrunox_core::GRAPHICS_CARD_VARIABLE;
+use veltrunox_core::{CatalogueModel, RecordingId, SplitModel};
 use veltrunox_server_app::{
     MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository, StemRepository,
     StemSeparator, StemService,
@@ -122,6 +123,9 @@ impl StemSeparator for ProgramSeparator {
         }
         if let Some(models) = &self.models {
             command.arg("--models").arg(models);
+            if let Some(folder) = graphics_card_folder(models) {
+                command.env(GRAPHICS_CARD_VARIABLE, folder);
+            }
         }
         self.run(command, report)
     }
@@ -138,6 +142,9 @@ impl StemSeparator for ProgramSeparator {
             let mut stem = OsString::from(format!("{name}="));
             stem.push(path);
             command.arg("--stem").arg(stem);
+        }
+        if let Some(models) = &self.models {
+            command.arg("--models").arg(models);
         }
         self.run(command, report)
     }
@@ -175,6 +182,15 @@ impl ProgramSeparator {
 pub struct ChosenSeparator {
     delivered: Option<DeliveredProgram>,
     installed: Option<ProgramSeparator>,
+    /// Physical memory of the machine in bytes.
+    memory: u64,
+}
+
+/// Physical memory of this machine in bytes.
+pub fn physical_memory() -> u64 {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    system.total_memory()
 }
 
 struct DeliveredProgram {
@@ -193,29 +209,62 @@ impl ChosenSeparator {
                 models: models.to_owned(),
             }),
             installed,
+            memory: u64::MAX,
         }
+    }
+
+    /// Offers only the models a machine with that much memory is offered.
+    pub fn with_memory(mut self, memory_bytes: u64) -> Self {
+        self.memory = memory_bytes;
+        self
     }
 
     /// Whether the delivered program comes with the graph of the model: it lies in the
     /// folder `graphs` beside the program.
-    pub fn has_graph(program: &Path, model: SplitModel) -> bool {
+    pub fn has_graph(program: &Path, model: CatalogueModel) -> bool {
         Self::graph_in(&program.with_file_name("graphs"), model)
     }
 
-    fn graph_in(graphs: &Path, model: SplitModel) -> bool {
+    fn graph_in(graphs: &Path, model: CatalogueModel) -> bool {
         graphs.join(model.id()).join("graph.onnx").is_file()
     }
 
     /// The delivered program splits with a model whose graph it comes with and whose
     /// original weights file is installed.
-    fn installed_in(graphs: &Path, models: &Path, model: SplitModel) -> bool {
-        Self::graph_in(graphs, model) && models.join(model.id()).join(MODEL_FILE).is_file()
+    fn installed_in(graphs: &Path, models: &Path, model: CatalogueModel) -> bool {
+        let folder = models.join(model.id());
+        Self::graph_in(graphs, model)
+            && model.files().iter().all(|name| folder.join(name).is_file())
+    }
+
+    /// The program that finds the song structure: the delivered one once its model is
+    /// installed, else a separately installed one.
+    fn for_structure(&self) -> Option<&ProgramSeparator> {
+        self.delivered
+            .as_ref()
+            .filter(|delivered| {
+                Self::installed_in(
+                    &delivered.graphs,
+                    &delivered.models,
+                    CatalogueModel::Structure,
+                )
+            })
+            .map(|delivered| &delivered.program)
+            .or(self.installed.as_ref())
     }
 
     fn for_model(&self, model: SplitModel) -> Result<&ProgramSeparator, String> {
+        if !model.fits_in(self.memory) {
+            return Err(format!(
+                "this machine has too little memory for {}",
+                model.id()
+            ));
+        }
         self.delivered
             .as_ref()
-            .filter(|delivered| Self::installed_in(&delivered.graphs, &delivered.models, model))
+            .filter(|delivered| {
+                Self::installed_in(&delivered.graphs, &delivered.models, model.into())
+            })
             .map(|delivered| &delivered.program)
             .or_else(|| {
                 self.installed
@@ -235,7 +284,7 @@ impl StemSeparator for ChosenSeparator {
     }
 
     fn finds_structure(&self) -> bool {
-        self.installed.is_some()
+        self.for_structure().is_some()
     }
 
     fn separate(
@@ -256,8 +305,7 @@ impl StemSeparator for ChosenSeparator {
         output: &Path,
         report: &dyn Fn(u8),
     ) -> Result<(), String> {
-        self.installed
-            .as_ref()
+        self.for_structure()
             .ok_or("no program finds the song structure")?
             .find_structure(stems, output, report)
     }
@@ -364,10 +412,19 @@ impl StemJobs {
     }
 
     /// Whether a job that splits with the model waits or runs.
-    pub fn splits_with(&self, model: SplitModel) -> bool {
-        lock(&self.states).values().any(|job| {
-            job.task == StemTask::Split(model) && !matches!(job.state, JobState::Failed(_))
-        })
+    pub fn uses(&self, model: CatalogueModel) -> bool {
+        // Of the networks only Demucs uses the graphics card.
+        let needs = |task: StemTask| match model {
+            CatalogueModel::Split(model) => task == StemTask::Split(model),
+            CatalogueModel::Structure => task == StemTask::Regions,
+            CatalogueModel::GraphicsCard => matches!(
+                task,
+                StemTask::Split(SplitModel::DemucsFour | SplitModel::DemucsSix)
+            ),
+        };
+        lock(&self.states)
+            .values()
+            .any(|job| needs(job.task) && !matches!(job.state, JobState::Failed(_)))
     }
 
     /// Queues the job unless one for the recording waits or runs already.
@@ -503,6 +560,7 @@ fn create_regions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model_files::MODEL_FILE;
     use std::time::Instant;
 
     /// What a stand-in program does, as a shell script and as a batch file.
@@ -618,6 +676,14 @@ mod tests {
         assert!(alone.for_model(SplitModel::Vocals).is_err());
         assert_eq!(alone.splittable(), [SplitModel::DemucsFour]);
         assert!(!alone.finds_structure());
+
+        // A machine with 8 GiB is not offered RoFormer, by whichever program.
+        let small = ChosenSeparator::new(None, Some(ProgramSeparator::new(Path::new("i"))))
+            .with_memory(8 << 30);
+        assert_eq!(
+            small.splittable(),
+            [SplitModel::DemucsFour, SplitModel::DemucsSix]
+        );
     }
 
     #[test]
@@ -659,7 +725,7 @@ mod tests {
 
         assert!(ChosenSeparator::has_graph(
             &delivered,
-            SplitModel::DemucsFour
+            SplitModel::DemucsFour.into()
         ));
         assert!(chosen.finds_structure());
         assert!(ProgramSeparator::new(&installed).finds_structure());

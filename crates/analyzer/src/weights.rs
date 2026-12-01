@@ -16,7 +16,7 @@ use zip::ZipArchive;
 /// The shipped graph.
 pub const GRAPH_FILE: &str = "graph.onnx";
 /// The weights file as it is downloaded from its source.
-pub const ORIGINAL_FILE: &str = veltrunox_server_adapters::MODEL_FILE;
+pub const ORIGINAL_FILE: &str = veltrunox_core::MODEL_FILE;
 const RECIPE_FILE: &str = "recipe.json";
 const CONSTANTS_FILE: &str = "constants.bin";
 const WEIGHTS_FILE: &str = "weights.bin";
@@ -33,6 +33,9 @@ struct Piece {
     bytes: usize,
     /// Taken from this entry of the original, in half precision …
     entry: Option<String>,
+    /// … or, with this, in single precision …
+    #[serde(default)]
+    single: bool,
     /// … transposed if it is a matrix of these `[rows, columns]` …
     transpose: Option<[usize; 2]>,
     /// … or else from this offset of the shipped constants.
@@ -61,14 +64,22 @@ fn checksum(path: &Path) -> Result<String, AnalyzerError> {
         .collect())
 }
 
-/// Half precision, as the original stores it, to single precision, row by row or transposed.
-fn widened(stored: &[u8], transpose: Option<[usize; 2]>) -> Result<Vec<u8>, AnalyzerError> {
-    let values: Vec<f32> = stored
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&bytes| f16::from_le_bytes(bytes).to_f32())
-        .collect();
+/// The numbers as the original stores them, in half or single precision, to single
+/// precision, row by row or transposed.
+fn converted(
+    stored: &[u8],
+    single: bool,
+    transpose: Option<[usize; 2]>,
+) -> Result<Vec<u8>, AnalyzerError> {
+    let values: Vec<f32> = if single {
+        let numbers = stored.as_chunks::<4>().0.iter();
+        numbers.map(|&bytes| f32::from_le_bytes(bytes)).collect()
+    } else {
+        let numbers = stored.as_chunks::<2>().0.iter();
+        numbers
+            .map(|&bytes| f16::from_le_bytes(bytes).to_f32())
+            .collect()
+    };
     let ordered = match transpose {
         None => values,
         Some([rows, columns]) if rows.checked_mul(columns) == Some(values.len()) => (0..columns)
@@ -91,6 +102,11 @@ fn missing(file: &str) -> AnalyzerError {
 /// gets the graph of `shipped` and the weights for it. Does nothing if that graph is there
 /// with its weights already; another graph, as of a newer program, is installed anew.
 pub fn install(shipped: &Path, installed: &Path) -> Result<(), AnalyzerError> {
+    install_with(shipped, RECIPE_FILE, installed)
+}
+
+/// As `install`, with the recipe of that name among those shipped for one graph.
+pub fn install_with(shipped: &Path, recipe: &str, installed: &Path) -> Result<(), AnalyzerError> {
     let original = installed.join(ORIGINAL_FILE);
     if !original.is_file() {
         return Err(missing(ORIGINAL_FILE));
@@ -105,13 +121,18 @@ pub fn install(shipped: &Path, installed: &Path) -> Result<(), AnalyzerError> {
     if target.is_file() {
         std::fs::remove_file(&target)?;
     }
-    assemble(shipped, &original, &weights)?;
+    assemble(shipped, recipe, &original, &weights)?;
     std::fs::write(target, graph)?;
     Ok(())
 }
 
-fn assemble(shipped: &Path, original: &Path, target: &Path) -> Result<(), AnalyzerError> {
-    let recipe = File::open(shipped.join(RECIPE_FILE)).map_err(|_| missing(RECIPE_FILE))?;
+fn assemble(
+    shipped: &Path,
+    recipe: &str,
+    original: &Path,
+    target: &Path,
+) -> Result<(), AnalyzerError> {
+    let recipe = File::open(shipped.join(recipe)).map_err(|_| missing(recipe))?;
     let recipe: Recipe = serde_json::from_reader(BufReader::new(recipe)).map_err(broken)?;
     if checksum(original)? != recipe.original_sha256 {
         return Err(broken(
@@ -132,7 +153,7 @@ fn assemble(shipped: &Path, original: &Path, target: &Path) -> Result<(), Analyz
                     .by_name(entry)
                     .map_err(broken)?
                     .read_to_end(&mut stored)?;
-                widened(&stored, piece.transpose)?
+                converted(&stored, piece.single, piece.transpose)?
             }
             (None, Some(at)) => at
                 .checked_add(piece.bytes)
@@ -229,6 +250,25 @@ mod tests {
     }
 
     #[test]
+    fn single_precision_is_taken_as_it_is_or_transposed() {
+        let stored: Vec<u8> = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+
+        assert_eq!(converted(&stored, true, None).unwrap(), stored);
+        let turned: Vec<f32> = converted(&stored, true, Some([2, 3]))
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&bytes| f32::from_le_bytes(bytes))
+            .collect();
+        assert_eq!(turned, [1.0, 4.0, 2.0, 5.0, 3.0, 6.0]);
+        assert!(converted(&stored, true, Some([2, 2])).is_err());
+    }
+
+    #[test]
     fn another_original_is_refused_and_leaves_no_weights() {
         let directory = tempfile::tempdir().unwrap();
         model(directory.path(), Some("0000"));
@@ -240,10 +280,21 @@ mod tests {
     #[test]
     fn the_catalogue_offers_the_files_the_recipes_were_made_from() {
         let graphs = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphs");
-        for entry in veltrunox_core::model_catalogue() {
-            let recipe = std::fs::read(graphs.join(entry.model.id()).join(RECIPE_FILE)).unwrap();
-            let recipe: Recipe = serde_json::from_slice(&recipe).unwrap();
-            assert_eq!(entry.sha256, recipe.original_sha256);
+        let networks = veltrunox_core::model_catalogue()
+            .into_iter()
+            .filter(|entry| entry.model != veltrunox_core::CatalogueModel::GraphicsCard);
+        for entry in networks {
+            for (fold, file) in entry.files.iter().enumerate() {
+                // One recipe per file; a model of one file has one of the plain name.
+                let name = if entry.files.len() == 1 {
+                    RECIPE_FILE.to_owned()
+                } else {
+                    format!("fold{fold}.json")
+                };
+                let recipe = std::fs::read(graphs.join(entry.model.id()).join(name)).unwrap();
+                let recipe: Recipe = serde_json::from_slice(&recipe).unwrap();
+                assert_eq!(file.sha256, recipe.original_sha256);
+            }
         }
     }
 

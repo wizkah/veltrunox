@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:veltrunox_app/features/server_sharing/sharing_button.dart';
 import 'package:veltrunox_app/features/server_sharing/sharing_controller.dart';
-import 'package:veltrunox_app/features/server_sharing/sharing_dialog.dart';
+import 'package:veltrunox_app/features/server_sharing/sharing_panel.dart';
 import 'package:veltrunox_app/features/server_sharing/sharing_models.dart';
 import 'package:veltrunox_app/features/server_sharing/sharing_source.dart';
 import 'package:veltrunox_app/features/server_sharing/sharing_texts.dart';
@@ -51,26 +50,13 @@ Future<void> pump(
 }
 
 void main() {
-  testWidgets('the settings are offered only with a server', (tester) async {
-    await pump(tester, SharingButton(onPressed: () {}));
-    expect(find.byIcon(Icons.settings_outlined), findsNothing);
-
-    await tester.pumpWidget(const SizedBox());
-    await pump(
-      tester,
-      SharingButton(onPressed: () {}),
-      source: FakeSharingSource(),
-    );
-    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
-  });
-
   testWidgets('switching on uses the entered port and shows the address', (
     tester,
   ) async {
     final source = FakeSharingSource();
     await pump(
       tester,
-      SharingDialog(onManageUsers: () async {}),
+      SharingPanel(onManageUsers: () async {}),
       source: source,
     );
 
@@ -88,7 +74,7 @@ void main() {
     final source = FakeSharingSource();
     await pump(
       tester,
-      SharingDialog(onManageUsers: () async {}),
+      SharingPanel(onManageUsers: () async {}),
       source: source,
     );
 
@@ -101,14 +87,14 @@ void main() {
     expect(source.applied, isEmpty);
   });
 
-  testWidgets('without a way in the dialog leads to users and guest access', (
+  testWidgets('without a way in the settings lead to users and guest access', (
     tester,
   ) async {
     var asked = false;
     final source = FakeSharingSource()..refusal = const NoAccessYet();
     await pump(
       tester,
-      SharingDialog(onManageUsers: () async => asked = true),
+      SharingPanel(onManageUsers: () async => asked = true),
       source: source,
     );
 

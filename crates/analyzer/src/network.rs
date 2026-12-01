@@ -1,9 +1,16 @@
 //! One segment through the network of Demucs v4: transforms and normalisation around the
 //! exported graph, which the runtime of the system computes (ADR-018).
 
+#[cfg(not(target_os = "macos"))]
+mod cuda;
+mod folds;
+mod masks;
 #[cfg_attr(target_os = "macos", path = "network/runtime_coreml.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "network/runtime_openvino.rs")]
 mod runtime;
+
+pub use folds::structure_fold;
+pub use masks::MaskNetwork;
 
 use crate::AnalyzerError;
 use crate::audio::{CHANNELS, Stereo};
@@ -21,8 +28,26 @@ fn spectrum_shape() -> [usize; 4] {
 /// Shape of the waves the graph takes.
 const WAVE_SHAPE: [usize; 3] = [1, CHANNELS, SEGMENT];
 
+/// What computes the graph of Demucs.
+enum Backend {
+    /// The runtime of the system.
+    Processor(Runtime),
+    #[cfg(not(target_os = "macos"))]
+    GraphicsCard(cuda::CudaRuntime),
+}
+
+impl Backend {
+    fn run(&mut self, x: Vec<f32>, xt: Vec<f32>) -> Result<(Vec<f32>, Vec<f32>), AnalyzerError> {
+        match self {
+            Self::Processor(runtime) => runtime.run(x, xt),
+            #[cfg(not(target_os = "macos"))]
+            Self::GraphicsCard(runtime) => runtime.run(x, xt),
+        }
+    }
+}
+
 pub struct Network {
-    runtime: Runtime,
+    backend: Backend,
     transform: Transform,
     sources: usize,
 }
@@ -30,11 +55,22 @@ pub struct Network {
 impl Network {
     /// `graph` is the exported `graph.onnx` with its weights beside it.
     pub fn load(graph: &Path, model: Model) -> Result<Self, AnalyzerError> {
-        Ok(Self {
-            runtime: Runtime::load(graph)?,
+        Ok(Self::with(Backend::Processor(Runtime::load(graph)?), model))
+    }
+
+    /// As `load`, on an `NVIDIA` card; an error if there is none that can be used.
+    #[cfg(not(target_os = "macos"))]
+    pub fn load_on_graphics_card(graph: &Path, model: Model) -> Result<Self, AnalyzerError> {
+        let backend = Backend::GraphicsCard(cuda::CudaRuntime::load(graph)?);
+        Ok(Self::with(backend, model))
+    }
+
+    fn with(backend: Backend, model: Model) -> Self {
+        Self {
+            backend,
             transform: Transform::new(),
             sources: model.sources().len(),
-        })
+        }
     }
 }
 
@@ -55,7 +91,7 @@ impl Segmenter for Network {
         xt.iter_mut()
             .for_each(|v| *v = (*v - mean_t) / (1e-5 + deviation_t));
 
-        let (spectra, waves) = self.runtime.run(x, xt)?;
+        let (spectra, waves) = self.backend.run(x, xt)?;
         if spectra.len() != self.sources * 2 * CHANNELS * plane
             || waves.len() != self.sources * CHANNELS * SEGMENT
         {

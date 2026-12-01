@@ -10,11 +10,30 @@ pub const MODEL_PATH: &str = "/api/v1/models/{id}";
 /// The download of one model (`POST` starts it, `DELETE` cancels it).
 pub const MODEL_DOWNLOAD_PATH: &str = "/api/v1/models/{id}/download";
 
+/// Switches the use of the graphics card (`PUT`, `UseGraphicsCardDto`).
+pub const GRAPHICS_CARD_PATH: &str = "/api/v1/graphics-card";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphicsCardDto {
+    /// Whether it is used where it can be.
+    pub enabled: bool,
+    /// Whether what it needs is there.
+    pub ready: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UseGraphicsCardDto {
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelListDto {
     /// Whether this server can download models at all.
     pub available: bool,
     pub models: Vec<ModelDto>,
+    /// Absent where the server's machine has no card it could use.
+    #[serde(default)]
+    pub graphics_card: Option<GraphicsCardDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

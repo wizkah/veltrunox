@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 veltrunox-core.workspace = true
 veltrunox-protocol.workspace = true
 veltrunox-server-app.workspace = true
