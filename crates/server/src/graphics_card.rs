@@ -41,3 +41,34 @@ pub(crate) fn usable(memory_bytes: u64) -> bool {
 pub(crate) fn delivered(program: &Path) -> bool {
     program.with_file_name("").join(DELIVERED).is_file()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn not_enough_memory_rules_out_windows_only() {
+        // Without a driver (as on a build machine) the card is never offered; with too
+        // little memory it is never offered on Windows either.
+        if cfg!(windows) {
+            assert!(!usable(1 << 30));
+        }
+        if !DRIVERS.iter().any(|driver| Path::new(driver).is_file()) {
+            assert!(!usable(u64::MAX));
+        }
+    }
+
+    #[test]
+    fn the_libraries_are_delivered_when_they_lie_beside_the_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("analyzer");
+
+        assert!(!delivered(&program));
+
+        let library = folder.path().join(DELIVERED);
+        std::fs::create_dir_all(library.parent().unwrap()).unwrap();
+        std::fs::write(library, b"library").unwrap();
+
+        assert!(delivered(&program));
+    }
+}
