@@ -171,6 +171,7 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 | Split, create regions, import and delete stems | no | yes | no |
 | Download and delete the models of the analysis | no | yes | no |
 | Manage users, switch guest access | no | yes | no |
+| Set up and run the library sync with another server | no | yes | no |
 
 A guest has the rights of a user without signing in and exists only while the admin has enabled guest access. The rows "manage recordings", "export bookmarks", "import bookmarks", "API tokens" and "change own password" are [V] (the product rules do not name them); importing needs the same right as editing labels and regions, and a guest has no account to hold tokens or a password. The UI receives **effective capabilities**; disallowed actions do not appear. Real authorization is outside this document.
 
@@ -579,10 +580,10 @@ Labels and regions can be taken out of the app as a file and brought back, for e
 
 An API token lets a script or an LLM read and, if allowed, edit bookmarks without a password. It is made and managed by the signed-in person for themselves, in a dialog opened from the account menu; it is not part of the navigation. A guest has no account and no such entry.
 
-- The dialog lists the person's tokens with name, reach ("Read only" or "Read and edit bookmarks"), creation date and last use ("never" until used). The token text is never listed.
+- The dialog lists the person's tokens with name, reach ("Read only", "Read and edit bookmarks" or "Library sync"), creation date and last use ("never" until used). The token text is never listed.
 - **Make:** a name and the reach; after confirming, the dialog shows the **token text once**, with a "Copy" action and the plain statement that it cannot be shown again. Closing the notice removes the text from the screen.
 - **Revoke:** with a confirmation that names the token; afterwards the token no longer works.
-- A token reaches at most what its owner may do and never more than reading and editing bookmarks; the dialog says so next to the choice of reach.
+- A token reaches at most what its owner may do and never more than reading and editing bookmarks, except the reach **"Library sync"**, which lets another server read and write the library (recordings, bookmarks, settings, stem sets) for the sync of section 9.9; it never reaches users or models. "Library sync" is offered to admins only. The dialog says what each reach allows next to the choice.
 - The token text is not written to logs, the address bar or local storage.
 
 ### 9.7 Change own password [B for the behaviour, V for the arrangement]
@@ -606,6 +607,33 @@ Splitting needs a model, which is not part of the application. The admin downloa
 - **Delete:** with a confirmation that names the model. Stems split with it stay. While a splitting job needs the model, deleting is refused with the reason.
 - Installing or deleting a model changes what "Split" offers (section 5.7) without a restart.
 - **Graphics card:** where the server's machine has an NVIDIA card the analysis could use (Windows and Linux), the settings have a section "Graphics card" above "Models": a switch that says whether Demucs runs on the card, and below it the NVIDIA libraries as one download with size, source, terms, state and the same actions and confirmations as a model. While the libraries are missing the switch is off, cannot be used and says to download them. The switch applies to everybody and from the next job on.
+
+### 9.9 Library sync [B for the behaviour, V for the arrangement]
+
+Two servers, for example the desktop application on a computer and the server on a Raspberry Pi, can bring their libraries to the same state: recordings, labels and regions, playback settings and stem sets (not users, tokens or settings). The admin, and the local owner of the desktop application, does this in the section **"Sync"** of the settings (section 9.8); it is not part of the navigation. The server whose settings are open is the one that starts the sync; the other one is the **peer**.
+
+**Peer** [B]
+- The section shows the peer: its name, address, state and the time of the last sync. States: **not set up**, **ready**, **not reachable**, **sign-in refused** (token invalid or revoked), **peer too old** (no sync support) and **certificate not trusted**.
+- **Set up** is a form with a name, the address of the peer and the sync token made on the peer (the peer's token dialog offers the reach "Sync", section 9.6); for a peer with its own certificate authority the form accepts that certificate as a file [V]. The form checks the connection before it saves and says in words what failed. The token text is not shown again after saving and is not written to logs, the address bar or local storage.
+- **Remove** asks for confirmation and forgets the peer and the state kept for it. Libraries stay as they are; the next sync with it starts as a first sync.
+- A list **"Servers that have synced with this one"** shows name and time of the last sync of each, with "Forget" and a confirmation that says that forgetting lets a server that comes back later re-add what was deleted meanwhile.
+
+**Compare** [B]
+- "Compare" reads both libraries and opens the **sync preview** (`SyncPreviewDialog`); nothing is written before the person has seen it and confirmed. The preview has one row per recording that differs (`SyncOutcomeRow`) with its title and a status: **to the peer**, **from the peer**, **both directions**, **removed here**, **removed on the peer**, **conflict**, **differs, not synced** (stem sets of one model that differ) and **error**. Recordings without a difference are counted, not listed.
+- A row gives the numbers of added, changed and removed labels and regions, whether settings or stem sets change and the amount of data to send and receive. A recording that is to be created or removed on a side says so in words.
+- **Removals** are highlighted and counted at the top ("2 recordings are removed on the peer, 1 here"); a removal is never part of a preview without being visible [B].
+- **Conflicts**: where both sides changed the same label, region or setting, the row shows both values with their change times and a choice **"Keep this server's" / "Keep the peer's"**. The side with the later change is preselected. A conflict whose times lie too close to be decided is marked **"Undecided"** and has no preselection; "Apply" is disabled until each undecided conflict has a choice, or the person chooses "Leave undecided conflicts as they are" [B].
+- If the clocks of the two servers differ by more than a minute, a notice says so and that the preselections may be wrong [B]. If the peer is not reachable or too old, the preview shows one understandable error and nothing else.
+- The first sync with a peer never removes anything; the preview says so [B].
+- Actions: "Apply" (when at least one row can be applied) and "Cancel".
+
+**Apply** [B]
+- A progress view (`ActivityStatus`) names the recording being synced and shows overall progress by recording and data. "Cancel" stops after the recording in progress; the library is then consistent, and the report says what was left. The dialog can be closed while the sync goes on; the section shows the run.
+- The **report** lists the outcome per recording, the conflicts and how they were decided, and the errors, each with a reason in words. A recording that changed meanwhile on a side is reported as changed meanwhile and left for the next sync, not overwritten.
+- Other clients of both servers see the results through the shared state as after any other edit. A recording that is being played and is removed by the sync stops, as after a deletion (section 9.3).
+- Only one sync runs at a time on a server; a second start says so.
+
+Texts are German and English like the rest of the interface (D-21).
 
 ## 10. System states and errors
 
@@ -665,6 +693,11 @@ Rules [V]:
 | `ImportOutcomeRow` | ready/conflict/invalid/unknown | one recording of the preview with counts or issues |
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
+| `SyncSection` | not set up/ready/unreachable/refused/running | the peer, "Compare" and the known counterparts in the settings |
+| `PeerForm` | new/editing/checking/error | name, address, token and optional certificate of the peer |
+| `SyncPreviewDialog` | reading/ready/applying/done/error | preview of a sync with removals, conflicts and the confirmation |
+| `SyncOutcomeRow` | to peer/from peer/both/removed/conflict/not synced/error | one recording of the preview or report |
+| `SyncConflictChoice` | decided/undecided | pick this server's or the peer's value of one conflict |
 | `ToastNotice` | info/success/warning/error | non-blocking feedback |
 | `StemLane` | audible/silent/inactive | one stem: volume, solo, mute and waveform |
 | `StemControls` | normal/disabled | volume, solo and mute of one stem |
@@ -777,6 +810,16 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-44 | Switch the player between "Playback" and "Mix" on one client | The waveform does not move; other clients keep their tab; fader changes appear on all |
 | UI-AC-45 | "Open in stems" and "Play" in the library | The first loads the recording and shows the Stems page; the second plays and stays in the library |
 | UI-AC-46 | Narrow the window below 1200 px and to phone width | The waveform moves to a second row; on the phone the bar sits above the bottom navigation |
+| UI-AC-47 | Open the settings as a user, as a guest and as an admin | Only the admin sees the section "Sync" |
+| UI-AC-48 | Set up a peer with a wrong address, a refused token and a valid token | The first two name the problem in words and save nothing; the third saves and shows "ready"; the token text is not shown again |
+| UI-AC-49 | Press "Compare" for two libraries that differ | A preview with one row per differing recording; nothing changes before "Apply" |
+| UI-AC-50 | Compare when recordings would be removed | The removals are counted and highlighted at the top and in their rows |
+| UI-AC-51 | Compare right after setting up a peer | The preview says that the first sync removes nothing, and no row removes anything |
+| UI-AC-52 | A conflict with a clearly later change, and one with changes too close to decide | The first has the later side preselected, the second none; "Apply" stays disabled until the second has a choice or is left as it is |
+| UI-AC-53 | Compare with clocks that differ by more than a minute | A notice names the difference |
+| UI-AC-54 | Cancel during "Apply" | The sync stops after the current recording; the report names what was left |
+| UI-AC-55 | Compare when the peer cannot be reached or is too old | One error in words and no preview |
+| UI-AC-56 | Compare when two stem sets of one model differ | The row says "differs, not synced"; both sets stay |
 
 These are target criteria, not statements about existing code.
 
@@ -816,6 +859,8 @@ These are target criteria, not statements about existing code.
 - **D-29:** one transport bar on Player, Stems and Library shows the loaded recording with transport, a scrubbable overview waveform, "Original | Mix" and volume; on wide screens in one row (section 4.4).
 - **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
+- **D-32:** the library can be synced with one other server from a section of the settings, started by hand, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing (section 9.9).
+- **D-33:** a conflict has a preselected side by the later change; where the clocks cannot decide it, the person must choose or leave it as it is; stem sets of one model that differ are not synced.
 
 ### 15.2 Proposals to validate [V]
 
@@ -840,4 +885,5 @@ Two isolated layers, first without server and audio:
 3. Compose the library and the player from the same components.
 4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-46.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
-6. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.
+6. Library sync (section 9.9) in the settings, after the server side exists.
+7. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.
