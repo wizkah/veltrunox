@@ -1267,6 +1267,9 @@ class RightsInfo {
   final bool canManageUsers;
   final bool canManageModels;
 
+  /// Whether the person may set up and run the library sync with another server.
+  final bool canSyncLibrary;
+
   const RightsInfo({
     this.userId,
     this.userName,
@@ -1277,6 +1280,7 @@ class RightsInfo {
     required this.canManageRecordings,
     required this.canManageUsers,
     required this.canManageModels,
+    required this.canSyncLibrary,
   });
 
   @override
@@ -1289,7 +1293,8 @@ class RightsInfo {
       canUpload.hashCode ^
       canManageRecordings.hashCode ^
       canManageUsers.hashCode ^
-      canManageModels.hashCode;
+      canManageModels.hashCode ^
+      canSyncLibrary.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1304,7 +1309,8 @@ class RightsInfo {
           canUpload == other.canUpload &&
           canManageRecordings == other.canManageRecordings &&
           canManageUsers == other.canManageUsers &&
-          canManageModels == other.canManageModels;
+          canManageModels == other.canManageModels &&
+          canSyncLibrary == other.canSyncLibrary;
 }
 
 /// The role of a person.
@@ -1548,7 +1554,7 @@ enum TokenScopeChoice {
 
   /// Reads and writes the whole library, for the sync with another server. Only an admin
   /// may make one.
-  sync_,
+  librarySync,
 }
 
 /// What became of an uploaded file.

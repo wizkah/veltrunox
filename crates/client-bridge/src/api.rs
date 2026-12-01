@@ -1449,6 +1449,8 @@ pub struct RightsInfo {
     pub can_manage_recordings: bool,
     pub can_manage_users: bool,
     pub can_manage_models: bool,
+    /// Whether the person may set up and run the library sync with another server.
+    pub can_sync_library: bool,
 }
 
 /// A completed sign-in. Keep `token` (for example in browser storage) to resume it with
@@ -1498,6 +1500,7 @@ impl From<&Rights> for RightsInfo {
             can_manage_recordings: rights.allows(Capability::ManageRecordings),
             can_manage_users: rights.allows(Capability::ManageUsers),
             can_manage_models: rights.allows(Capability::ManageModels),
+            can_sync_library: rights.allows(Capability::SyncLibrary),
         }
     }
 }
@@ -1835,7 +1838,7 @@ pub enum TokenScopeChoice {
     EditBookmarks,
     /// Reads and writes the whole library, for the sync with another server. Only an admin
     /// may make one.
-    Sync,
+    LibrarySync,
 }
 
 impl From<TokenScopeChoice> for TokenScope {
@@ -1843,7 +1846,7 @@ impl From<TokenScopeChoice> for TokenScope {
         match choice {
             TokenScopeChoice::ReadOnly => Self::ReadOnly,
             TokenScopeChoice::EditBookmarks => Self::EditBookmarks,
-            TokenScopeChoice::Sync => Self::Sync,
+            TokenScopeChoice::LibrarySync => Self::Sync,
         }
     }
 }
@@ -1853,7 +1856,7 @@ impl From<TokenScope> for TokenScopeChoice {
         match scope {
             TokenScope::ReadOnly => Self::ReadOnly,
             TokenScope::EditBookmarks => Self::EditBookmarks,
-            TokenScope::Sync => Self::Sync,
+            TokenScope::Sync => Self::LibrarySync,
         }
     }
 }

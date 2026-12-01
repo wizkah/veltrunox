@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/design/theme/app_theme.dart';
+import 'package:veltrunox_app/features/access/access_controller.dart';
 import 'package:veltrunox_app/features/access/access_models.dart';
 import 'package:veltrunox_app/features/tokens/token_models.dart';
 import 'package:veltrunox_app/features/tokens/token_source.dart';
@@ -27,6 +28,7 @@ const _unused = ApiToken(
 Future<(FakeTokenSource, FakeClipboard)> _open(
   WidgetTester tester, {
   List<ApiToken> tokens = const [_used, _unused],
+  bool mayOfferSync = false,
 }) async {
   tester.view.physicalSize = const Size(900, 1600);
   tester.view.devicePixelRatio = 1;
@@ -36,6 +38,9 @@ Future<(FakeTokenSource, FakeClipboard)> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        rightsProvider.overrideWithValue(
+          Rights(role: UserRole.admin, canSyncLibrary: mayOfferSync),
+        ),
         tokenSourceProvider.overrideWithValue(source),
         textClipboardProvider.overrideWithValue(clipboard),
       ],
@@ -171,5 +176,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Das Token gibt es nicht (mehr).'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the reach "library sync" is offered only to somebody who may sync',
+    (tester) async {
+      await _open(tester);
+      await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
+      await tester.pumpAndSettle();
+      expect(find.text('Bibliothek abgleichen'), findsNothing);
+      expect(find.text('Nur lesen'), findsWidgets);
+    },
+  );
+
+  testWidgets('somebody who may sync can make a token for it', (tester) async {
+    final (source, _) = await _open(tester, mayOfferSync: true);
+    await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bibliothek abgleichen').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('einem anderen Server'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Pi');
+    final create = find.widgetWithText(FilledButton, 'Anlegen');
+    await tester.ensureVisible(create);
+    await tester.pumpAndSettle();
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(source.calls, contains('create Pi sync'));
   });
 }

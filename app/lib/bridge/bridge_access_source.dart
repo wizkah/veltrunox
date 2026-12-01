@@ -76,6 +76,7 @@ class BridgeAccessSource implements AccessSource {
     canManageRecordings: info.canManageRecordings,
     canManageUsers: info.canManageUsers,
     canManageModels: info.canManageModels,
+    canSyncLibrary: info.canSyncLibrary,
   );
 
   static PasswordPolicy policyFrom(rust.PasswordPolicyChoice policy) =>

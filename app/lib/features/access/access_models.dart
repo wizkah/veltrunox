@@ -16,6 +16,7 @@ class Rights {
     this.canManageRecordings = false,
     this.canManageUsers = false,
     this.canManageModels = false,
+    this.canSyncLibrary = false,
   });
 
   final UserRole role;
@@ -29,6 +30,9 @@ class Rights {
   final bool canManageRecordings;
   final bool canManageUsers;
   final bool canManageModels;
+
+  /// Whether the person may set up and run the library sync with another server.
+  final bool canSyncLibrary;
 
   bool get isGuest => role == UserRole.guest;
 }

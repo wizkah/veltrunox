@@ -29,6 +29,7 @@ class BridgeTokenSource implements TokenSource {
         scope: switch (scope) {
           TokenScope.readOnly => rust.TokenScopeChoice.readOnly,
           TokenScope.editBookmarks => rust.TokenScopeChoice.editBookmarks,
+          TokenScope.sync => rust.TokenScopeChoice.librarySync,
         },
       ),
     );
@@ -49,6 +50,7 @@ class BridgeTokenSource implements TokenSource {
     scope: switch (token.scope) {
       rust.TokenScopeChoice.readOnly => TokenScope.readOnly,
       rust.TokenScopeChoice.editBookmarks => TokenScope.editBookmarks,
+      rust.TokenScopeChoice.librarySync => TokenScope.sync,
     },
     createdAt: token.createdAt.toInt(),
     lastUsed: token.lastUsed?.toInt(),

@@ -3725,6 +3725,7 @@ impl SseDecode for crate::api::RightsInfo {
         let mut var_canManageRecordings = <bool>::sse_decode(deserializer);
         let mut var_canManageUsers = <bool>::sse_decode(deserializer);
         let mut var_canManageModels = <bool>::sse_decode(deserializer);
+        let mut var_canSyncLibrary = <bool>::sse_decode(deserializer);
         return crate::api::RightsInfo {
             user_id: var_userId,
             user_name: var_userName,
@@ -3735,6 +3736,7 @@ impl SseDecode for crate::api::RightsInfo {
             can_manage_recordings: var_canManageRecordings,
             can_manage_users: var_canManageUsers,
             can_manage_models: var_canManageModels,
+            can_sync_library: var_canSyncLibrary,
         };
     }
 }
@@ -4213,7 +4215,7 @@ impl SseDecode for crate::api::TokenScopeChoice {
         return match inner {
             0 => crate::api::TokenScopeChoice::ReadOnly,
             1 => crate::api::TokenScopeChoice::EditBookmarks,
-            2 => crate::api::TokenScopeChoice::Sync,
+            2 => crate::api::TokenScopeChoice::LibrarySync,
             _ => unreachable!("Invalid variant for TokenScopeChoice: {}", inner),
         };
     }
@@ -5019,6 +5021,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::RightsInfo {
             self.can_manage_recordings.into_into_dart().into_dart(),
             self.can_manage_users.into_into_dart().into_dart(),
             self.can_manage_models.into_into_dart().into_dart(),
+            self.can_sync_library.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5619,7 +5622,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::TokenScopeChoice {
         match self {
             Self::ReadOnly => 0.into_dart(),
             Self::EditBookmarks => 1.into_dart(),
-            Self::Sync => 2.into_dart(),
+            Self::LibrarySync => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -6520,6 +6523,7 @@ impl SseEncode for crate::api::RightsInfo {
         <bool>::sse_encode(self.can_manage_recordings, serializer);
         <bool>::sse_encode(self.can_manage_users, serializer);
         <bool>::sse_encode(self.can_manage_models, serializer);
+        <bool>::sse_encode(self.can_sync_library, serializer);
     }
 }
 
@@ -6889,7 +6893,7 @@ impl SseEncode for crate::api::TokenScopeChoice {
             match self {
                 crate::api::TokenScopeChoice::ReadOnly => 0,
                 crate::api::TokenScopeChoice::EditBookmarks => 1,
-                crate::api::TokenScopeChoice::Sync => 2,
+                crate::api::TokenScopeChoice::LibrarySync => 2,
                 _ => {
                     unimplemented!("");
                 }

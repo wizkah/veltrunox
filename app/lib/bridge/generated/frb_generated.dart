@@ -3492,8 +3492,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RightsInfo dco_decode_rights_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return RightsInfo(
       userId: dco_decode_opt_box_autoadd_u_64(arr[0]),
       userName: dco_decode_opt_String(arr[1]),
@@ -3504,6 +3504,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canManageRecordings: dco_decode_bool(arr[6]),
       canManageUsers: dco_decode_bool(arr[7]),
       canManageModels: dco_decode_bool(arr[8]),
+      canSyncLibrary: dco_decode_bool(arr[9]),
     );
   }
 
@@ -4954,6 +4955,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_canManageRecordings = sse_decode_bool(deserializer);
     var var_canManageUsers = sse_decode_bool(deserializer);
     var var_canManageModels = sse_decode_bool(deserializer);
+    var var_canSyncLibrary = sse_decode_bool(deserializer);
     return RightsInfo(
       userId: var_userId,
       userName: var_userName,
@@ -4964,6 +4966,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canManageRecordings: var_canManageRecordings,
       canManageUsers: var_canManageUsers,
       canManageModels: var_canManageModels,
+      canSyncLibrary: var_canSyncLibrary,
     );
   }
 
@@ -6382,6 +6385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.canManageRecordings, serializer);
     sse_encode_bool(self.canManageUsers, serializer);
     sse_encode_bool(self.canManageModels, serializer);
+    sse_encode_bool(self.canSyncLibrary, serializer);
   }
 
   @protected

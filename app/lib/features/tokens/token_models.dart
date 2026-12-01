@@ -5,6 +5,9 @@ enum TokenScope {
 
   /// Also edits, replaces and imports bookmarks.
   editBookmarks,
+
+  /// Reads and writes the whole library, for the sync with another server.
+  sync,
 }
 
 /// An API token as listed; its text is known only when it is made.
