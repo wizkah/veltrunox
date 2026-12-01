@@ -551,3 +551,13 @@ Environment: as for RoFormer above; the eight published folds; stems of the anal
 - Workspace tests (515), Clippy, Flutter analysis and Flutter tests (377) passed; `veltrunox-server models list` shows the model.
 
 Limits: one recording; no download of the model by the product and no “Create regions” through the server or the interface; recordings longer than 268 s, machines with little memory, Linux and macOS were not run.
+
+## Demucs on an NVIDIA card (2026-12-01)
+
+Environment: as above, RTX 4080 laptop (12 GB), ONNX Runtime 1.32.0 built for CUDA and NVIDIA's libraries from a trial installed before, laid out in a folder `cuda` beside the analyzer; the recording of 268 s.
+
+- Demucs 4: 18 s on the card, 48 s on the processor (OpenVINO); Demucs 6: 23 s and 45 s. Largest graphics memory 5.5 GB; committed memory of the process tree 7.4 to 7.5 GiB, resident 1.9 GiB at most.
+- Stems from the card against those from the processor, before encoding: audible stems 67 to 80 dB below, nearly silent ones 56 and 59 dB.
+- With no card visible, and with NVIDIA's libraries missing, the analyzer said so and split on the processor.
+
+Limits: `scripts/fetch-cuda.sh` was not run, so its download and layout are untested; one card; a card with less memory, Linux and a split through the server were not tried.

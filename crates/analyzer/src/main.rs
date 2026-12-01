@@ -68,9 +68,42 @@ fn with_demucs(
     mix: Stereo,
     report: &dyn Fn(f32),
 ) -> Result<Separated, AnalyzerError> {
-    let mut network = network::Network::load(graph, model)?;
-    let separated = demucs::separate(&mut network, &mix, model, report)?;
+    let separated = on_graphics_card(model, graph, &mix, report).map_or_else(
+        || {
+            let mut network = network::Network::load(graph, model)?;
+            demucs::separate(&mut network, &mix, model, report)
+        },
+        Ok,
+    )?;
     Ok(model.sources().iter().copied().zip(separated).collect())
+}
+
+/// The sources from the graphics card; `None` if it is not to be used or cannot, which is
+/// said and no reason to give up.
+#[cfg(not(target_os = "macos"))]
+fn on_graphics_card(
+    model: demucs::Model,
+    graph: &Path,
+    mix: &Stereo,
+    report: &dyn Fn(f32),
+) -> Option<Vec<Stereo>> {
+    env::var_os(runtime_path::WITH_CUDA)?;
+    network::Network::load_on_graphics_card(graph, model)
+        .and_then(|mut network| demucs::separate(&mut network, mix, model, report))
+        .inspect_err(|error| {
+            eprintln!("the graphics card cannot be used, splitting on the processor: {error}");
+        })
+        .ok()
+}
+
+#[cfg(target_os = "macos")]
+fn on_graphics_card(
+    _: demucs::Model,
+    _: &Path,
+    _: &Stereo,
+    _: &dyn Fn(f32),
+) -> Option<Vec<Stereo>> {
+    None
 }
 
 fn with_roformer(
@@ -166,7 +199,10 @@ fn run() -> Result<ExitCode, AnalyzerError> {
     // Wrong arguments are told before anything is started.
     let request = cli::parse(env::args_os().skip(1))?;
     if !guard::is_the_work() {
-        return guard::run();
+        // Of the networks only Demucs uses a graphics card (ADR-018).
+        let graphics =
+            matches!(&request, Command::Split(split) if demucs::Model::of(split.model).is_some());
+        return guard::run(graphics);
     }
     guard::end_with_the_watcher();
     match request {

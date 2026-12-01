@@ -15,7 +15,7 @@ pub(super) fn failed(error: impl std::fmt::Display) -> AnalyzerError {
 }
 
 /// ONNX Runtime allows one environment per process.
-fn environment() -> Result<&'static Environment, AnalyzerError> {
+pub(super) fn environment() -> Result<&'static Environment, AnalyzerError> {
     static ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
     if let Some(environment) = ENVIRONMENT.get() {
         return Ok(environment);

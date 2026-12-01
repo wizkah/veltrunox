@@ -100,7 +100,11 @@ The application lands in `app/build/macos/Build/Products/Release/Veltrunox.app` 
 
 ## Splitting recordings
 
-The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh` (OpenVINO from Intel's release, for Demucs) and `scripts/fetch-onnxruntime.sh` (ONNX Runtime from Microsoft's package on PyPI, for the RoFormer models); both check what they fetch, and the server release runs them itself. It needs no Python. It splits with Demucs 4 and 6 and, on a machine with more than 8 GB of memory, with the RoFormer models `bs4`, `sw6` and `vocals`; with the model `structure` it finds the song sections from the stems. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the account menu, or on the server's machine:
+The analysis program `veltrunox-analyzer` (ADR-018) comes with the Windows application and with a release of the server for Linux x64; both need `scripts/fetch-openvino.sh` (OpenVINO from Intel's release, for Demucs) and `scripts/fetch-onnxruntime.sh` (ONNX Runtime from Microsoft's package on PyPI, for the RoFormer models); both check what they fetch, and the server release runs them itself. It needs no Python.
+
+Optionally Demucs runs on an NVIDIA card (about 1.3 GB to download on Windows, 1.6 GB on Linux; NVIDIA’s libraries are under NVIDIA’s own terms): `scripts/fetch-cuda.sh` puts the folder `cuda` into `target/cuda/<system>/`, or into a folder you name. Copy it beside `veltrunox-analyzer` (for the Windows application its `Release` folder; for a Linux release before running `install.sh`). Without a usable card the split runs on the processor, and so it does on Windows with less than about 12 GB of memory.
+
+The program splits with Demucs 4 and 6 and, on a machine with more than 8 GB of memory, with the RoFormer models `bs4`, `sw6` and `vocals`; with the model `structure` it finds the song sections from the stems. The network graphs lie in `crates/analyzer/graphs/`. The weights are not part of Veltrunox. An administrator downloads a model from its original source under “Models” in the account menu, or on the server's machine:
 
 ```sh
 veltrunox-server models list

@@ -18,6 +18,8 @@ const LIMIT_VARIABLE: &str = "VELTRUNOX_ANALYSIS_MEMORY_GB";
 const GIB: u64 = 1 << 30;
 const LEAST_FREE_DISK: u64 = GIB * 3 / 2;
 const POLL: Duration = Duration::from_millis(200);
+/// With `CUDA`, Windows commits far more than the work ever holds (7.5 GiB were seen).
+const COMMITTED_WITH_A_CARD: u64 = GIB * 9;
 /// Exit code of work that was killed here (`EX_TEMPFAIL`).
 const STOPPED: u8 = 75;
 
@@ -48,6 +50,12 @@ fn limits(physical: u64, set: Option<&str>) -> Limits {
         work: set.map_or(physical / 4 * 3, |gib| (gib * GIB as f64) as u64),
         physical,
     }
+}
+
+/// Whether the work may try the graphics card without being stopped for that alone. A
+/// card is no use if the watcher then ends the work instead of it going on.
+fn room_for_a_card(limits: Limits, counts_commit: bool) -> bool {
+    !counts_commit || limits.work >= COMMITTED_WITH_A_CARD
 }
 
 fn reason_to_stop(limits: Limits, observed: Observed) -> Option<String> {
@@ -94,13 +102,18 @@ fn memory_of(system: &mut System, process: Pid) -> u64 {
     })
 }
 
-fn watch(child: &mut Child) -> Result<ExitCode, AnalyzerError> {
-    let mut system = System::new();
+/// The limits of this machine.
+fn limits_here(system: &mut System) -> Limits {
     system.refresh_memory();
-    let limits = limits(
+    limits(
         system.total_memory(),
         env::var(LIMIT_VARIABLE).ok().as_deref(),
-    );
+    )
+}
+
+fn watch(child: &mut Child) -> Result<ExitCode, AnalyzerError> {
+    let mut system = System::new();
+    let limits = limits_here(&mut system);
     let process = Pid::from_u32(child.id());
     loop {
         if let Some(status) = child.try_wait()? {
@@ -125,7 +138,7 @@ fn watch(child: &mut Child) -> Result<ExitCode, AnalyzerError> {
 
 /// Runs this program again, with the same arguments, as a process that is watched. The
 /// work reads its end of the input: it ends if this process does.
-pub fn run() -> Result<ExitCode, AnalyzerError> {
+pub fn run(graphics: bool) -> Result<ExitCode, AnalyzerError> {
     let program = env::current_exe()?;
     let mut command = Command::new(&program);
     command
@@ -133,7 +146,8 @@ pub fn run() -> Result<ExitCode, AnalyzerError> {
         .env(GUARDED, "1")
         .stdin(Stdio::piped());
     // The system reads where to look for libraries when a process starts.
-    runtime_path::add_delivered(&mut command, &program);
+    let graphics = graphics && room_for_a_card(limits_here(&mut System::new()), cfg!(windows));
+    runtime_path::add_delivered(&mut command, &program, graphics);
     let mut child = command.spawn()?;
     watch(&mut child)
 }
@@ -164,6 +178,16 @@ mod tests {
         assert_eq!(limits(8 * GIB, None).work, 6 * GIB);
         assert_eq!(limits(8 * GIB, Some("2.5")).work, 5 * GIB / 2);
         assert_eq!(limits(8 * GIB, Some("none")).work, 6 * GIB);
+    }
+
+    #[test]
+    fn the_card_is_left_alone_where_what_it_commits_would_stop_the_work() {
+        let small = limits(8 * GIB, None);
+        let large = limits(16 * GIB, None);
+        assert!(!room_for_a_card(small, true));
+        assert!(room_for_a_card(large, true));
+        // Where the memory held counts, not what is committed.
+        assert!(room_for_a_card(small, false));
     }
 
     #[test]
