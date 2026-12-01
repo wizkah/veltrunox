@@ -21,6 +21,9 @@ abstract interface class ModelsSource {
   Future<void> cancel(String id);
 
   Future<void> delete(String id);
+
+  /// Whether the analysis uses the graphics card where it can.
+  Future<void> useGraphicsCard(bool enabled);
 }
 
 /// Supplies the [ModelsSource]; overridden at the application root.

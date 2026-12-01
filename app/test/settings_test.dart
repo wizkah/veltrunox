@@ -26,6 +26,9 @@ class _Models implements ModelsSource {
 
   @override
   Future<void> delete(String id) async {}
+
+  @override
+  Future<void> useGraphicsCard(bool enabled) async {}
 }
 
 void main() {

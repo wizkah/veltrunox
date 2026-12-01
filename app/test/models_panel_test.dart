@@ -41,6 +41,9 @@ class _FakeModels implements ModelsSource {
 
   @override
   Future<void> delete(String id) => _ask('delete $id');
+
+  @override
+  Future<void> useGraphicsCard(bool enabled) => _ask('card $enabled');
 }
 
 void main() {

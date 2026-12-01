@@ -33,6 +33,14 @@ Future<UploadedRecordingItem> uploadRecording({
   content: content,
 );
 
+Future<void> useGraphicsCard({
+  required String serverUrl,
+  required bool enabled,
+}) => RustLib.instance.api.crateApiUseGraphicsCard(
+  serverUrl: serverUrl,
+  enabled: enabled,
+);
+
 Future<ModelListItem> analysisModels({required String serverUrl}) =>
     RustLib.instance.api.crateApiAnalysisModels(serverUrl: serverUrl);
 
@@ -889,10 +897,30 @@ class ModelListItem {
   final bool available;
   final List<ModelItem> models;
 
-  const ModelListItem({required this.available, required this.models});
+  /// Whether the server's machine has a graphics card the analysis could use.
+  final bool hasGraphicsCard;
+
+  /// Whether it is used where it can be.
+  final bool graphicsCardEnabled;
+
+  /// Whether what it needs is there.
+  final bool graphicsCardReady;
+
+  const ModelListItem({
+    required this.available,
+    required this.models,
+    required this.hasGraphicsCard,
+    required this.graphicsCardEnabled,
+    required this.graphicsCardReady,
+  });
 
   @override
-  int get hashCode => available.hashCode ^ models.hashCode;
+  int get hashCode =>
+      available.hashCode ^
+      models.hashCode ^
+      hasGraphicsCard.hashCode ^
+      graphicsCardEnabled.hashCode ^
+      graphicsCardReady.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -900,7 +928,10 @@ class ModelListItem {
       other is ModelListItem &&
           runtimeType == other.runtimeType &&
           available == other.available &&
-          models == other.models;
+          models == other.models &&
+          hasGraphicsCard == other.hasGraphicsCard &&
+          graphicsCardEnabled == other.graphicsCardEnabled &&
+          graphicsCardReady == other.graphicsCardReady;
 }
 
 /// How demanding the rules for new passwords are.

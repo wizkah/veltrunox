@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/access/access_controller.dart';
 import '../features/mixer/mixer_texts.dart';
+import '../features/models/graphics_card_panel.dart';
 import '../features/models/models_controller.dart';
 import '../features/models/models_panel.dart';
 import '../features/models/models_texts.dart';
@@ -14,7 +15,8 @@ import 'settings_button.dart';
 import 'settings_dialog.dart';
 
 /// The way into the settings with what this person can set here: the server of
-/// the application, and the models of the analysis. Nothing without either.
+/// the application, the graphics card and the models of the analysis. Nothing
+/// without any of them.
 class SettingsEntry extends ConsumerWidget {
   const SettingsEntry({super.key});
 
@@ -23,7 +25,9 @@ class SettingsEntry extends ConsumerWidget {
     final server = ref.watch(sharingSourceProvider) != null;
     final mayManage = ref.watch(rightsProvider)?.canManageModels ?? false;
     final models = ref.watch(modelsOfferedProvider(mayManage)).value ?? false;
-    if (!server && !models) return const SizedBox.shrink();
+    final card =
+        ref.watch(graphicsCardOfferedProvider(mayManage)).value ?? false;
+    if (!server && !models && !card) return const SizedBox.shrink();
     return SettingsButton(
       onPressed: () => SettingsDialog.show(
         context,
@@ -34,6 +38,11 @@ class SettingsEntry extends ConsumerWidget {
               content: SharingPanel(
                 onManageUsers: () => UsersDialog.show(context),
               ),
+            ),
+          if (card)
+            (
+              title: ModelsTexts.graphicsCardTitle,
+              content: const GraphicsCardPanel(),
             ),
           if (models)
             (

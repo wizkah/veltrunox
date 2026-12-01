@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The models of the analysis moved from the account menu into the settings behind the gear icon, which now also appears for an admin in the browser.
+- Graphics card in the settings: on Windows and Linux with an NVIDIA driver the admin downloads the CUDA libraries (about 1.3 or 1.6 GB, NVIDIA’s terms) and switches their use for Demucs on and off. New: `PUT /api/v1/graphics-card`, and the model list names `graphics_card`.
 - Analysis without Python, RoFormer (ADR-018): the analyzer splits with `bs4`, `sw6` and `vocals`, and these three can be downloaded in the “Models” dialog and on the command line. They run on ONNX Runtime, which the Windows application and the server release for Linux x64 are now delivered with (`scripts/fetch-onnxruntime.sh`). RoFormer is offered only on machines with more than 8 GB of memory.
 - Analysis without Python, song structure (ADR-018): “Create regions” works with the analyzer once the model `structure` (11 MB, CC BY-NC-SA 4.0) is downloaded in the “Models” dialog or with `veltrunox-server models download structure`. Beats, bars and sections were the same as from the Python program.
 - NVIDIA cards (ADR-018): with the optional folder `cuda` beside the analyzer (`scripts/fetch-cuda.sh`) Demucs splits on the card; if the card cannot be used, on the processor as before. The Linux installer takes the folder along if it is there.

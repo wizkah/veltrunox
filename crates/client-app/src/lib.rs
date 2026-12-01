@@ -17,7 +17,7 @@ pub use exchange::{
     ApiToken, CreatedApiToken, ExchangeFormat, ImportCounts, ImportIssue, ImportOptions,
     ImportReport, ImportStatus, RecordingImport,
 };
-pub use models::{ModelLink, ModelList, ModelState, ModelSummary};
+pub use models::{GraphicsCard, ModelLink, ModelList, ModelState, ModelSummary};
 pub use reconnect::{CLOCK_SYNC_INTERVAL, ReconnectPolicy, Timer};
 pub use session::{AudioPreparation, ScrubThrottle, ServerEvent, SessionView, ViewChange};
 pub use stems::{ImportedPackage, StemJob, StemLink, StemOverview, StemSummary};

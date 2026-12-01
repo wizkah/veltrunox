@@ -16,6 +16,12 @@ class BridgeModelsSource implements ModelsSource {
     return ModelList(
       available: found.available,
       models: [for (final model in found.models) _model(model)],
+      graphicsCard: found.hasGraphicsCard
+          ? GraphicsCard(
+              enabled: found.graphicsCardEnabled,
+              ready: found.graphicsCardReady,
+            )
+          : null,
     );
   });
 
@@ -31,6 +37,11 @@ class BridgeModelsSource implements ModelsSource {
   @override
   Future<void> delete(String id) =>
       _reasoned(() => rust.deleteModel(serverUrl: serverUrl, model: id));
+
+  @override
+  Future<void> useGraphicsCard(bool enabled) => _reasoned(
+    () => rust.useGraphicsCard(serverUrl: serverUrl, enabled: enabled),
+  );
 
   static AnalysisModel _model(rust.ModelItem model) => AnalysisModel(
     id: model.id,

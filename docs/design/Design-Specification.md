@@ -605,6 +605,7 @@ Splitting needs a model, which is not part of the application. The admin downloa
 - A running download shows its progress and offers **Cancel**. It goes on when the dialog is closed. A cancelled or failed download leaves nothing behind; a failure is reported in words and can be tried again.
 - **Delete:** with a confirmation that names the model. Stems split with it stay. While a splitting job needs the model, deleting is refused with the reason.
 - Installing or deleting a model changes what "Split" offers (section 5.7) without a restart.
+- **Graphics card:** where the server's machine has an NVIDIA card the analysis could use (Windows and Linux), the settings have a section "Graphics card" above "Models": a switch that says whether Demucs runs on the card, and below it the NVIDIA libraries as one download with size, source, terms, state and the same actions and confirmations as a model. While the libraries are missing the switch is off, cannot be used and says to download them. The switch applies to everybody and from the next job on.
 
 ## 10. System states and errors
 

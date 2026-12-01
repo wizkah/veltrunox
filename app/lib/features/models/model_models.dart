@@ -50,10 +50,32 @@ class AnalysisModel {
   final ModelState state;
 }
 
+/// The switch of the graphics card on the server's machine.
+class GraphicsCard {
+  const GraphicsCard({required this.enabled, required this.ready});
+
+  /// Whether it is used where it can be.
+  final bool enabled;
+
+  /// Whether what it needs is there.
+  final bool ready;
+}
+
+/// The name the server gives the libraries of the graphics card among its
+/// downloads.
+const graphicsCardLibraries = 'cuda';
+
 class ModelList {
-  const ModelList({required this.available, this.models = const []});
+  const ModelList({
+    required this.available,
+    this.models = const [],
+    this.graphicsCard,
+  });
 
   /// Whether the server can download models at all.
   final bool available;
   final List<AnalysisModel> models;
+
+  /// Absent where the server's machine has no card it could use.
+  final GraphicsCard? graphicsCard;
 }
