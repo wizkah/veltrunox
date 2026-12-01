@@ -17,10 +17,10 @@ abstract final class MixerTexts {
   /// Why "Split" is disabled; [downloadable] points to where a model is got.
   static String noSplitModel({required bool downloadable}) => downloadable
       ? tr(
-          'Aufteilen braucht ein Modell. Lade eines im Kontomenü unter '
-              '„Modelle“.',
-          'Splitting needs a model. Download one under “Models” in the account '
-              'menu.',
+          'Aufteilen braucht ein Modell. Lade eines in den Einstellungen '
+              'unter „Modelle“.',
+          'Splitting needs a model. Download one under “Models” in the '
+              'settings.',
         )
       : tr(
           'Auf dem Server ist kein Trennmodell installiert.',

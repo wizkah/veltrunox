@@ -9,7 +9,6 @@ abstract final class ModelsTexts {
     'The server needs a model to split. Models are not part of Veltrunox and '
         'are downloaded from their source.',
   );
-  static String get close => tr('Schließen', 'Close');
   static String get loading =>
       tr('Modelle werden geladen …', 'Loading models …');
   static String get failure => tr(

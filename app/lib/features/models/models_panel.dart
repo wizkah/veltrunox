@@ -11,21 +11,13 @@ import 'model_row.dart';
 import 'models_controller.dart';
 import 'models_texts.dart';
 
-/// The models of the analysis, for the admin: download, cancel and delete.
-/// Opened from the account menu; it is not a place in the navigation.
-class ModelsDialog extends ConsumerWidget {
-  const ModelsDialog({required this.nameOf, super.key});
+/// The models of the analysis, for the admin: download, cancel and delete. A
+/// section of the settings; messages go to the messenger around it.
+class ModelsPanel extends ConsumerWidget {
+  const ModelsPanel({required this.nameOf, super.key});
 
   /// What a model is called, by its name on the server.
   final String Function(String id) nameOf;
-
-  static Future<void> show(
-    BuildContext context, {
-    required String Function(String id) nameOf,
-  }) => showDialog<void>(
-    context: context,
-    builder: (_) => ModelsDialog(nameOf: nameOf),
-  );
 
   Future<void> _download(
     BuildContext context,
@@ -81,46 +73,21 @@ class ModelsDialog extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640, maxHeight: 720),
-      // Its own messenger and scaffold keep messages inside the dialog.
-      child: ScaffoldMessenger(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Padding(
-            padding: const EdgeInsets.all(AppSpace.s4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _Header(),
-                Flexible(
-                  child: switch (ref.watch(modelsProvider)) {
-                    AsyncData(:final value) => Builder(
-                      builder: (context) => _content(context, ref, value),
-                    ),
-                    AsyncError() => _Failed(
-                      onRetry: () => ref.invalidate(modelsProvider),
-                    ),
-                    _ => Center(
-                      child: ActivityStatus(
-                        state: ActivityState.loading,
-                        label: ModelsTexts.loading,
-                      ),
-                    ),
-                  },
-                ),
-              ],
-            ),
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(modelsProvider)) {
+        AsyncData(:final value) => _content(context, ref, value),
+        AsyncError() => _Failed(onRetry: () => ref.invalidate(modelsProvider)),
+        _ => Center(
+          child: ActivityStatus(
+            state: ActivityState.loading,
+            label: ModelsTexts.loading,
           ),
         ),
-      ),
-    ),
-  );
+      };
 
   Widget _content(BuildContext context, WidgetRef ref, ModelList list) =>
-      ListView(
-        shrinkWrap: true,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(ModelsTexts.intro),
           for (final model in list.models)
@@ -136,30 +103,6 @@ class ModelsDialog extends ConsumerWidget {
             ),
         ],
       );
-}
-
-class _Header extends StatelessWidget {
-  const _Header();
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(
-            ModelsTexts.title,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-        ),
-      ),
-      IconButton(
-        tooltip: ModelsTexts.close,
-        icon: const Icon(Icons.close),
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-    ],
-  );
 }
 
 class _Failed extends StatelessWidget {

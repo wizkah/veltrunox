@@ -10,44 +10,23 @@ import 'sharing_form.dart';
 import 'sharing_models.dart';
 import 'sharing_texts.dart';
 
-/// The settings of the server that comes with the application.
-class SharingDialog extends ConsumerWidget {
-  const SharingDialog({required this.onManageUsers, super.key});
+/// The server that comes with the application. A section of the settings.
+class SharingPanel extends ConsumerWidget {
+  const SharingPanel({required this.onManageUsers, super.key});
 
   /// Opens users and guest access; completes when that is closed again.
   final Future<void> Function() onManageUsers;
 
-  static Future<void> show(
-    BuildContext context, {
-    required Future<void> Function() onManageUsers,
-  }) => showDialog<void>(
-    context: context,
-    builder: (_) => SharingDialog(onManageUsers: onManageUsers),
-  );
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AlertDialog(
-    title: Text(SharingTexts.title),
-    content: SizedBox(
-      width: 480,
-      child: switch (ref.watch(sharingProvider)) {
-        AsyncData(:final value) => SingleChildScrollView(
-          child: _content(context, ref, value),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(sharingProvider)) {
+        AsyncData(:final value) => _content(context, ref, value),
         AsyncError() => Text(SharingTexts.failure),
         _ => ActivityStatus(
           state: ActivityState.loading,
           label: SharingTexts.loading,
         ),
-      },
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(SharingTexts.close),
-      ),
-    ],
-  );
+      };
 
   Widget _content(BuildContext context, WidgetRef ref, SharingStatus status) =>
       Column(
