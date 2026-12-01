@@ -453,7 +453,7 @@ pub async fn delete_recording_for_good(
 }
 
 /// The server's reason when it refused, else the error's description.
-fn action_failure(error: LinkError) -> RecordingActionError {
+pub(crate) fn action_failure(error: LinkError) -> RecordingActionError {
     match error {
         LinkError::Refused(reason) => RecordingActionError::Refused {
             reason: reason.into(),
@@ -1338,7 +1338,7 @@ fn set_access(new: Access) {
     *ACCESS.lock().unwrap_or_else(PoisonError::into_inner) = new;
 }
 
-fn link(server_url: &str) -> HttpServerLink {
+pub(crate) fn link(server_url: &str) -> HttpServerLink {
     let token = match access() {
         Access::Token(token) => Some(token),
         Access::None | Access::Guest => None,
@@ -1833,6 +1833,9 @@ pub enum TokenScopeChoice {
     ReadOnly,
     /// Also edits, replaces and imports bookmarks.
     EditBookmarks,
+    /// Reads and writes the whole library, for the sync with another server. Only an admin
+    /// may make one.
+    Sync,
 }
 
 impl From<TokenScopeChoice> for TokenScope {
@@ -1840,6 +1843,7 @@ impl From<TokenScopeChoice> for TokenScope {
         match choice {
             TokenScopeChoice::ReadOnly => Self::ReadOnly,
             TokenScopeChoice::EditBookmarks => Self::EditBookmarks,
+            TokenScopeChoice::Sync => Self::Sync,
         }
     }
 }
@@ -1849,9 +1853,7 @@ impl From<TokenScope> for TokenScopeChoice {
         match scope {
             TokenScope::ReadOnly => Self::ReadOnly,
             TokenScope::EditBookmarks => Self::EditBookmarks,
-            // The interface does not offer the sync reach yet (ADR-019, step F); until it does,
-            // a token of that reach is listed with the nearest choice it has.
-            TokenScope::Sync => Self::EditBookmarks,
+            TokenScope::Sync => Self::Sync,
         }
     }
 }

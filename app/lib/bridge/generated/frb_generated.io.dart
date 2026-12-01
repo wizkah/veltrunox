@@ -14,6 +14,8 @@ import 'host_api.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
+import 'sync_api.dart';
+
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustLibApiImplPlatform({
     required super.handler,
@@ -82,6 +84,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SharingProblem dco_decode_box_autoadd_sharing_problem(dynamic raw);
 
   @protected
+  SyncPeerItem dco_decode_box_autoadd_sync_peer_item(dynamic raw);
+
+  @protected
+  SyncPeerSetup dco_decode_box_autoadd_sync_peer_setup(dynamic raw);
+
+  @protected
+  SyncReportItem dco_decode_box_autoadd_sync_report_item(dynamic raw);
+
+  @protected
+  SyncSideChoice dco_decode_box_autoadd_sync_side_choice(dynamic raw);
+
+  @protected
   TimeSpan dco_decode_box_autoadd_time_span(dynamic raw);
 
   @protected
@@ -104,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
   int dco_decode_i_8(dynamic raw);
@@ -169,6 +186,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<StemItem> dco_decode_list_stem_item(dynamic raw);
 
   @protected
+  List<SyncChoiceItem> dco_decode_list_sync_choice_item(dynamic raw);
+
+  @protected
+  List<SyncConflictItem> dco_decode_list_sync_conflict_item(dynamic raw);
+
+  @protected
+  List<SyncCounterpartItem> dco_decode_list_sync_counterpart_item(dynamic raw);
+
+  @protected
+  List<SyncPreviewEntry> dco_decode_list_sync_preview_entry(dynamic raw);
+
+  @protected
+  List<SyncReportEntry> dco_decode_list_sync_report_entry(dynamic raw);
+
+  @protected
   List<UserItem> dco_decode_list_user_item(dynamic raw);
 
   @protected
@@ -197,6 +229,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SharingProblem? dco_decode_opt_box_autoadd_sharing_problem(dynamic raw);
+
+  @protected
+  SyncPeerItem? dco_decode_opt_box_autoadd_sync_peer_item(dynamic raw);
+
+  @protected
+  SyncReportItem? dco_decode_opt_box_autoadd_sync_report_item(dynamic raw);
+
+  @protected
+  SyncSideChoice? dco_decode_opt_box_autoadd_sync_side_choice(dynamic raw);
 
   @protected
   TimeSpan? dco_decode_opt_box_autoadd_time_span(dynamic raw);
@@ -266,6 +307,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StemOverviewItem dco_decode_stem_overview_item(dynamic raw);
+
+  @protected
+  SyncChoiceItem dco_decode_sync_choice_item(dynamic raw);
+
+  @protected
+  SyncConflictItem dco_decode_sync_conflict_item(dynamic raw);
+
+  @protected
+  SyncConflictKind dco_decode_sync_conflict_kind(dynamic raw);
+
+  @protected
+  SyncCounterpartItem dco_decode_sync_counterpart_item(dynamic raw);
+
+  @protected
+  SyncItemOutcome dco_decode_sync_item_outcome(dynamic raw);
+
+  @protected
+  SyncPeerItem dco_decode_sync_peer_item(dynamic raw);
+
+  @protected
+  SyncPeerSetup dco_decode_sync_peer_setup(dynamic raw);
+
+  @protected
+  SyncPreviewEntry dco_decode_sync_preview_entry(dynamic raw);
+
+  @protected
+  SyncPreviewItem dco_decode_sync_preview_item(dynamic raw);
+
+  @protected
+  SyncPreviewKind dco_decode_sync_preview_kind(dynamic raw);
+
+  @protected
+  SyncReportEntry dco_decode_sync_report_entry(dynamic raw);
+
+  @protected
+  SyncReportItem dco_decode_sync_report_item(dynamic raw);
+
+  @protected
+  SyncSideChoice dco_decode_sync_side_choice(dynamic raw);
+
+  @protected
+  SyncStatusItem dco_decode_sync_status_item(dynamic raw);
 
   @protected
   TargetTempo dco_decode_target_tempo(dynamic raw);
@@ -373,6 +456,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SyncPeerItem sse_decode_box_autoadd_sync_peer_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncPeerSetup sse_decode_box_autoadd_sync_peer_setup(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncReportItem sse_decode_box_autoadd_sync_report_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncSideChoice sse_decode_box_autoadd_sync_side_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TimeSpan sse_decode_box_autoadd_time_span(SseDeserializer deserializer);
 
   @protected
@@ -399,6 +502,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_8(SseDeserializer deserializer);
@@ -478,6 +584,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<StemItem> sse_decode_list_stem_item(SseDeserializer deserializer);
 
   @protected
+  List<SyncChoiceItem> sse_decode_list_sync_choice_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncConflictItem> sse_decode_list_sync_conflict_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncCounterpartItem> sse_decode_list_sync_counterpart_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncPreviewEntry> sse_decode_list_sync_preview_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncReportEntry> sse_decode_list_sync_report_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<UserItem> sse_decode_list_user_item(SseDeserializer deserializer);
 
   @protected
@@ -512,6 +643,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SharingProblem? sse_decode_opt_box_autoadd_sharing_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncPeerItem? sse_decode_opt_box_autoadd_sync_peer_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncReportItem? sse_decode_opt_box_autoadd_sync_report_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncSideChoice? sse_decode_opt_box_autoadd_sync_side_choice(
     SseDeserializer deserializer,
   );
 
@@ -589,6 +735,50 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StemOverviewItem sse_decode_stem_overview_item(SseDeserializer deserializer);
+
+  @protected
+  SyncChoiceItem sse_decode_sync_choice_item(SseDeserializer deserializer);
+
+  @protected
+  SyncConflictItem sse_decode_sync_conflict_item(SseDeserializer deserializer);
+
+  @protected
+  SyncConflictKind sse_decode_sync_conflict_kind(SseDeserializer deserializer);
+
+  @protected
+  SyncCounterpartItem sse_decode_sync_counterpart_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncItemOutcome sse_decode_sync_item_outcome(SseDeserializer deserializer);
+
+  @protected
+  SyncPeerItem sse_decode_sync_peer_item(SseDeserializer deserializer);
+
+  @protected
+  SyncPeerSetup sse_decode_sync_peer_setup(SseDeserializer deserializer);
+
+  @protected
+  SyncPreviewEntry sse_decode_sync_preview_entry(SseDeserializer deserializer);
+
+  @protected
+  SyncPreviewItem sse_decode_sync_preview_item(SseDeserializer deserializer);
+
+  @protected
+  SyncPreviewKind sse_decode_sync_preview_kind(SseDeserializer deserializer);
+
+  @protected
+  SyncReportEntry sse_decode_sync_report_entry(SseDeserializer deserializer);
+
+  @protected
+  SyncReportItem sse_decode_sync_report_item(SseDeserializer deserializer);
+
+  @protected
+  SyncSideChoice sse_decode_sync_side_choice(SseDeserializer deserializer);
+
+  @protected
+  SyncStatusItem sse_decode_sync_status_item(SseDeserializer deserializer);
 
   @protected
   TargetTempo sse_decode_target_tempo(SseDeserializer deserializer);
@@ -724,6 +914,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_sync_peer_item(
+    SyncPeerItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_peer_setup(
+    SyncPeerSetup self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_report_item(
+    SyncReportItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_side_choice(
+    SyncSideChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_time_span(
     TimeSpan self,
     SseSerializer serializer,
@@ -758,6 +972,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_8(int self, SseSerializer serializer);
@@ -871,6 +1088,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_stem_item(List<StemItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_sync_choice_item(
+    List<SyncChoiceItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_conflict_item(
+    List<SyncConflictItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_counterpart_item(
+    List<SyncCounterpartItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_preview_entry(
+    List<SyncPreviewEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_report_entry(
+    List<SyncReportEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_user_item(List<UserItem> self, SseSerializer serializer);
 
   @protected
@@ -909,6 +1156,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_sharing_problem(
     SharingProblem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_peer_item(
+    SyncPeerItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_report_item(
+    SyncReportItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_side_choice(
+    SyncSideChoice? self,
     SseSerializer serializer,
   );
 
@@ -1005,6 +1270,84 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_stem_overview_item(
     StemOverviewItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_choice_item(
+    SyncChoiceItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_conflict_item(
+    SyncConflictItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_conflict_kind(
+    SyncConflictKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_counterpart_item(
+    SyncCounterpartItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_item_outcome(
+    SyncItemOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_peer_item(SyncPeerItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_peer_setup(SyncPeerSetup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_preview_entry(
+    SyncPreviewEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_preview_item(
+    SyncPreviewItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_preview_kind(
+    SyncPreviewKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_report_entry(
+    SyncReportEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_report_item(
+    SyncReportItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_side_choice(
+    SyncSideChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_status_item(
+    SyncStatusItem self,
     SseSerializer serializer,
   );
 

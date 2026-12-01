@@ -1545,6 +1545,10 @@ enum TokenScopeChoice {
 
   /// Also edits, replaces and imports bookmarks.
   editBookmarks,
+
+  /// Reads and writes the whole library, for the sync with another server. Only an admin
+  /// may make one.
+  sync_,
 }
 
 /// What became of an uploaded file.
