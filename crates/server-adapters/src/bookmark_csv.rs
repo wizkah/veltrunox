@@ -1,5 +1,5 @@
 //! Bookmarks as a flat CSV table, the format for spreadsheets. One row per label or region:
-//! `recording_id,type,name,start_ms,end_ms,id,version`. A label has no `end_ms`; `id` and
+//! `recording_id,type,name,start_ms,end_ms,id,version,uid`. A label has no `end_ms`; `id`, `uid` and
 //! `version` tie a row to a stored bookmark and may be left out.
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use veltrunox_protocol::{
     RangeDto, RecordingRefDto,
 };
 
-const HEADER: [&str; 7] = [
+const HEADER: [&str; 8] = [
     "recording_id",
     "type",
     "name",
@@ -16,6 +16,7 @@ const HEADER: [&str; 7] = [
     "end_ms",
     "id",
     "version",
+    "uid",
 ];
 
 /// A row that could not be read; `line` counts from 1 including the header.
@@ -28,7 +29,7 @@ pub struct CsvError {
 
 pub fn export_to_csv(export: &ExportDto) -> String {
     let mut writer = csv::Writer::from_writer(Vec::new());
-    let mut write = |row: [String; 7]| {
+    let mut write = |row: [String; 8]| {
         // Writing into memory cannot fail.
         let _ = writer.write_record(row);
     };
@@ -44,6 +45,7 @@ pub fn export_to_csv(export: &ExportDto) -> String {
                 String::new(),
                 label.id.to_string(),
                 label.version.to_string(),
+                label.uid.clone(),
             ]);
         }
         for region in &exported.bookmarks.regions {
@@ -55,6 +57,7 @@ pub fn export_to_csv(export: &ExportDto) -> String {
                 region.range.end_ms.to_string(),
                 region.id.to_string(),
                 region.version.to_string(),
+                region.uid.clone(),
             ]);
         }
     }
@@ -83,12 +86,14 @@ pub fn import_from_csv(text: &str) -> Result<ImportDto, CsvError> {
             Kind::Label => set.labels.push(ImportLabelDto {
                 id: row.id,
                 version: row.version,
+                uid: row.uid,
                 name: row.name,
                 position_ms: row.start,
             }),
             Kind::Region => set.regions.push(ImportRegionDto {
                 id: row.id,
                 version: row.version,
+                uid: row.uid,
                 name: row.name,
                 range: RangeDto {
                     start_ms: row.start,
@@ -137,6 +142,7 @@ struct Row {
     end: Option<u64>,
     id: Option<u64>,
     version: Option<u64>,
+    uid: Option<String>,
 }
 
 /// Where the columns are, found by their names so their order does not matter.
@@ -148,6 +154,7 @@ struct Columns {
     end: Option<usize>,
     id: Option<usize>,
     version: Option<usize>,
+    uid: Option<usize>,
 }
 
 impl Columns {
@@ -168,6 +175,7 @@ impl Columns {
             end: find("end_ms"),
             id: find("id"),
             version: find("version"),
+            uid: find("uid"),
         })
     }
 
@@ -195,6 +203,11 @@ impl Columns {
             end: optional(self.end, "end_ms")?,
             id: optional(self.id, "id")?,
             version: optional(self.version, "version")?,
+            uid: self
+                .uid
+                .map(cell)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned),
         })
     }
 }
@@ -222,12 +235,14 @@ mod tests {
                 bookmarks: BookmarksDto {
                     labels: vec![LabelDto {
                         id: 5,
+                        uid: "label-uid".into(),
                         version: 2,
                         name: "Intro, \"slow\"".into(),
                         position_ms: 1_500,
                     }],
                     regions: vec![RegionDto {
                         id: 6,
+                        uid: "region-uid".into(),
                         version: 1,
                         name: "Chorus".into(),
                         range: RangeDto {
@@ -251,6 +266,14 @@ mod tests {
         assert_eq!(recording.bookmarks.labels[0].id, Some(5));
         assert_eq!(recording.bookmarks.regions[0].range.end_ms, 20);
         assert_eq!(recording.bookmarks.regions[0].version, Some(1));
+        assert_eq!(
+            recording.bookmarks.labels[0].uid.as_deref(),
+            Some("label-uid")
+        );
+        assert_eq!(
+            recording.bookmarks.regions[0].uid.as_deref(),
+            Some("region-uid")
+        );
     }
 
     #[test]
@@ -262,6 +285,7 @@ mod tests {
         assert_eq!(ids, [9, 2]);
         assert_eq!(imported.recordings[0].bookmarks.labels.len(), 2);
         assert_eq!(imported.recordings[0].bookmarks.labels[0].id, None);
+        assert_eq!(imported.recordings[0].bookmarks.labels[0].uid, None);
     }
 
     #[test]

@@ -303,6 +303,18 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Der Eintrag liegt hinter dem Ende der Aufnahme.',
     'The entry lies beyond the end of the recording.',
   ),
+  'invalid_uid' => tr(
+    'Die uid ist ungültig: erlaubt sind 1 bis 64 Buchstaben, Ziffern, „-“ und „_“.',
+    'The uid is not valid: 1 to 64 letters, digits, “-” or “_” are allowed.',
+  ),
+  'duplicate_uid' => tr(
+    'Zwei Einträge haben dieselbe uid.',
+    'Two entries have the same uid.',
+  ),
+  'uid_in_use' => tr(
+    'Eine uid gehört schon zu einem Lesezeichen einer anderen Aufnahme.',
+    'A uid already belongs to a bookmark of another recording.',
+  ),
   'import_malformed' => tr(
     'Die Datei ließ sich nicht lesen.',
     'The file could not be read.',

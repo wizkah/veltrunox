@@ -60,6 +60,12 @@ pub enum InvalidValue {
     NameTooLong,
     #[error("a bookmark lies outside the recording")]
     OutsideRecording,
+    #[error("a uid must have 1 to 64 letters, digits, '-' or '_'")]
+    InvalidUid,
+    #[error("two bookmarks of a set have the same uid")]
+    DuplicateUid,
+    #[error("a bookmark with this uid belongs to another recording")]
+    UidInUse,
 }
 
 impl crate::Refusal for InvalidValue {
@@ -76,6 +82,9 @@ impl crate::Refusal for InvalidValue {
             Self::EmptyName => "empty_name",
             Self::NameTooLong => "name_too_long",
             Self::OutsideRecording => "outside_recording",
+            Self::InvalidUid => "invalid_uid",
+            Self::DuplicateUid => "duplicate_uid",
+            Self::UidInUse => "uid_in_use",
         };
         crate::Reason::new(self, code)
     }

@@ -24,7 +24,7 @@ pub use auth::{
 };
 pub use bookmark::{
     BookmarkId, BookmarkName, Bookmarks, EntryRef, Label, NewBookmarks, NewLabel, NewRegion,
-    Region, Version, VersionConflict, check_version,
+    Region, Uid, Version, VersionConflict, check_version,
 };
 pub use bookmark_import::{
     ConflictKind, ImportConflict, ImportDiff, ImportedBookmarks, ImportedLabel, ImportedRegion,

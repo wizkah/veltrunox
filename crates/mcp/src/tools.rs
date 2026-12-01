@@ -60,7 +60,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": GET_BOOKMARKS,
-            "description": "The labels (a point in time) and regions (a span) of one recording, each with id and version.",
+            "description": "The labels (a point in time) and regions (a span) of one recording, each with id, version and uid.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"recording_id": recording_id_property()},
@@ -69,7 +69,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": SET_BOOKMARKS,
-            "description": "Gives a recording exactly the labels and regions passed: everything stored and not passed is removed. Pass id and version of entries taken over from get_bookmarks, so that a change made by someone else in the meantime is reported as a conflict instead of being overwritten; leave them out for new entries. Names must not be empty, a region must end after it starts, and nothing may lie beyond the end of the recording. Use dry_run first to see what would change.",
+            "description": "Gives a recording exactly the labels and regions passed: everything stored and not passed is removed. Pass id and version of entries taken over from get_bookmarks, so that a change made by someone else in the meantime is reported as a conflict instead of being overwritten; leave them out for new entries. Entries keep their uid when they come with it or with their id; never invent one. Names must not be empty, a region must end after it starts, and nothing may lie beyond the end of the recording. Use dry_run first to see what would change.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -81,6 +81,7 @@ pub fn definitions() -> Value {
                             "properties": {
                                 "id": {"type": "integer"},
                                 "version": {"type": "integer"},
+                                "uid": {"type": "string"},
                                 "name": {"type": "string"},
                                 "position_ms": {"type": "integer", "minimum": 0}
                             },
@@ -94,6 +95,7 @@ pub fn definitions() -> Value {
                             "properties": {
                                 "id": {"type": "integer"},
                                 "version": {"type": "integer"},
+                                "uid": {"type": "string"},
                                 "name": {"type": "string"},
                                 "range": {
                                     "type": "object",

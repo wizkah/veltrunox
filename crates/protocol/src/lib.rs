@@ -275,6 +275,8 @@ pub enum ClientMessageDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LabelDto {
     pub id: u64,
+    /// The identity of the label across servers (ADR-019).
+    pub uid: String,
     pub version: u64,
     pub name: String,
     pub position_ms: u64,
@@ -283,6 +285,8 @@ pub struct LabelDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RegionDto {
     pub id: u64,
+    /// The identity of the region across servers (ADR-019).
+    pub uid: String,
     pub version: u64,
     pub name: String,
     pub range: RangeDto,
@@ -299,9 +303,28 @@ pub struct BookmarksDto {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplaceBookmarksDto {
     #[serde(default)]
-    pub labels: Vec<NewLabelDto>,
+    pub labels: Vec<ReplaceLabelDto>,
     #[serde(default)]
-    pub regions: Vec<NewRegionDto>,
+    pub regions: Vec<ReplaceRegionDto>,
+}
+
+/// A label of a replacement set. With a `uid` it is the label that has it elsewhere, without
+/// one a new label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceLabelDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    pub name: String,
+    pub position_ms: u64,
+}
+
+/// A region of a replacement set; see `ReplaceLabelDto`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceRegionDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    pub name: String,
+    pub range: RangeDto,
 }
 
 /// One recording with its details and bookmarks, as exchanged by export.
@@ -341,6 +364,10 @@ pub struct ImportLabelDto {
     pub id: Option<u64>,
     #[serde(default)]
     pub version: Option<u64>,
+    /// The `uid` of the label as exported; the label keeps it. Without one the label gets the
+    /// `uid` of the stored label its `id` names, or a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
     pub name: String,
     pub position_ms: u64,
 }
@@ -352,6 +379,8 @@ pub struct ImportRegionDto {
     pub id: Option<u64>,
     #[serde(default)]
     pub version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
     pub name: String,
     pub range: RangeDto,
 }

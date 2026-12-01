@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use veltrunox_core::{
-    BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, KeyMode, KeyShift, Label, Millis,
-    MusicalKey, NewBookmarks, Peak, PitchClass, PlaybackSettings, Recording, RecordingAnalysis,
-    RecordingId, RecordingTitle, Region, Speed, StemChannel, StemMix, TimeRange, TuningHz, Version,
-    Volume, Waveform, WaveformLevel, check_version,
+    BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, InvalidValue, KeyMode, KeyShift, Label,
+    Millis, MusicalKey, NewBookmarks, Peak, PitchClass, PlaybackSettings, Recording,
+    RecordingAnalysis, RecordingId, RecordingTitle, Region, Speed, StemChannel, StemMix, TimeRange,
+    TuningHz, Uid, Version, Volume, Waveform, WaveformLevel, check_version,
 };
 use veltrunox_server_app::{
     AnalysisRepository, BookmarkError, BookmarkRepository, MediaCatalog, Owned,
@@ -998,6 +998,21 @@ impl BookmarkRepository for SqliteStore {
         Self::require_recording(&transaction, recording)?;
         let recording_id = sql_int(recording.value())?;
         let first_version = sql_int(Version::FIRST.value())?;
+        let uids = bookmarks
+            .labels
+            .iter()
+            .filter_map(|label| label.uid.as_ref())
+            .chain(
+                bookmarks
+                    .regions
+                    .iter()
+                    .filter_map(|region| region.uid.as_ref()),
+            );
+        for uid in uids {
+            if uid_of_another_recording(&transaction, uid, recording_id)? {
+                return Err(InvalidValue::UidInUse.into());
+            }
+        }
         for table in ["labels", "regions"] {
             transaction
                 .execute(
@@ -1006,15 +1021,18 @@ impl BookmarkRepository for SqliteStore {
                 )
                 .map_err(storage)?;
         }
+        // Without a `uid` the column stays empty and a trigger of the schema fills it in.
         for label in &bookmarks.labels {
             transaction
                 .execute(
-                    "INSERT INTO labels (recording_id, name, position_ms, version) VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT INTO labels (recording_id, name, position_ms, version, uid) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
                         recording_id,
                         label.name.as_str(),
                         sql_int(label.position.value())?,
-                        first_version
+                        first_version,
+                        label.uid.as_ref().map(Uid::as_str)
                     ],
                 )
                 .map_err(storage)?;
@@ -1022,13 +1040,15 @@ impl BookmarkRepository for SqliteStore {
         for region in &bookmarks.regions {
             transaction
                 .execute(
-                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version, uid) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         recording_id,
                         region.name.as_str(),
                         sql_int(region.range.start().value())?,
                         sql_int(region.range.end().value())?,
-                        first_version
+                        first_version,
+                        region.uid.as_ref().map(Uid::as_str)
                     ],
                 )
                 .map_err(storage)?;
@@ -1050,25 +1070,9 @@ impl BookmarkRepository for SqliteStore {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;
         Self::require_recording(&transaction, recording)?;
-        transaction
-            .execute(
-                "INSERT INTO labels (recording_id, name, position_ms, version) VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    sql_int(recording.value())?,
-                    name.as_str(),
-                    sql_int(position.value())?,
-                    sql_int(Version::FIRST.value())?
-                ],
-            )
-            .map_err(storage)?;
-        let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
+        let label = insert_label(&transaction, recording, name, position)?;
         transaction.commit().map_err(storage)?;
-        Ok(Label {
-            id,
-            name,
-            position,
-            version: Version::FIRST,
-        })
+        Ok(label)
     }
 
     fn update_label(
@@ -1098,6 +1102,7 @@ impl BookmarkRepository for SqliteStore {
                     recording,
                     item: Label {
                         id,
+                        uid: stored_uid(transaction, Table::Labels, id)?,
                         name,
                         position,
                         version: next,
@@ -1127,26 +1132,9 @@ impl BookmarkRepository for SqliteStore {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;
         Self::require_recording(&transaction, recording)?;
-        transaction
-            .execute(
-                "INSERT INTO regions (recording_id, name, start_ms, end_ms, version) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    sql_int(recording.value())?,
-                    name.as_str(),
-                    sql_int(range.start().value())?,
-                    sql_int(range.end().value())?,
-                    sql_int(Version::FIRST.value())?
-                ],
-            )
-            .map_err(storage)?;
-        let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
+        let region = insert_region(&transaction, recording, name, range)?;
         transaction.commit().map_err(storage)?;
-        Ok(Region {
-            id,
-            name,
-            range,
-            version: Version::FIRST,
-        })
+        Ok(region)
     }
 
     fn update_region(
@@ -1173,6 +1161,7 @@ impl BookmarkRepository for SqliteStore {
                 recording,
                 item: Region {
                     id,
+                    uid: stored_uid(transaction, Table::Regions, id)?,
                     name,
                     range,
                     version: next,
@@ -1300,12 +1289,46 @@ fn insert_label(
             ],
         )
         .map_err(storage)?;
+    let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
     Ok(Label {
-        id: BookmarkId::new(unsigned(transaction.last_insert_rowid())?),
+        id,
+        uid: stored_uid(transaction, Table::Labels, id)?,
         name,
         position,
         version: Version::FIRST,
     })
+}
+
+/// Whether a label or region of another recording than `recording_id` has this `uid`.
+fn uid_of_another_recording(
+    transaction: &Transaction<'_>,
+    uid: &Uid,
+    recording_id: i64,
+) -> Result<bool, StorageError> {
+    transaction
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM labels WHERE uid = ?1 AND recording_id <> ?2) \
+                 OR EXISTS (SELECT 1 FROM regions WHERE uid = ?1 AND recording_id <> ?2)",
+            params![uid.as_str(), recording_id],
+            |row| row.get(0),
+        )
+        .map_err(storage)
+}
+
+/// The `uid` of a stored label or region, which the store assigns on insertion.
+fn stored_uid(
+    transaction: &Transaction<'_>,
+    table: Table,
+    id: BookmarkId,
+) -> Result<Uid, StorageError> {
+    let text: String = transaction
+        .query_row(
+            &format!("SELECT uid FROM {} WHERE id = ?1", table.name()),
+            params![sql_int(id.value())?],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    Uid::new(&text).map_err(|error| corrupt("bookmark uid", error))
 }
 
 fn insert_region(
@@ -1326,8 +1349,10 @@ fn insert_region(
             ],
         )
         .map_err(storage)?;
+    let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
     Ok(Region {
-        id: BookmarkId::new(unsigned(transaction.last_insert_rowid())?),
+        id,
+        uid: stored_uid(transaction, Table::Regions, id)?,
         name,
         range,
         version: Version::FIRST,
@@ -1351,7 +1376,7 @@ fn delete_row(
 fn read_labels(transaction: &Transaction<'_>, recording: i64) -> Result<Vec<Label>, StorageError> {
     let mut statement = transaction
         .prepare(
-            "SELECT id, name, position_ms, version FROM labels \
+            "SELECT id, name, position_ms, version, uid FROM labels \
              WHERE recording_id = ?1 ORDER BY position_ms, id",
         )
         .map_err(storage)?;
@@ -1362,13 +1387,15 @@ fn read_labels(transaction: &Transaction<'_>, recording: i64) -> Result<Vec<Labe
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, String>(4)?,
             ))
         })
         .map_err(storage)?;
     rows.map(|row| {
-        let (id, name, position, version) = row.map_err(storage)?;
+        let (id, name, position, version, uid) = row.map_err(storage)?;
         Ok(Label {
             id: BookmarkId::new(unsigned(id)?),
+            uid: Uid::new(&uid).map_err(|error| corrupt("label uid", error))?,
             name: BookmarkName::new(&name).map_err(|error| corrupt("label name", error))?,
             position: Millis::new(unsigned(position)?),
             version: Version::new(unsigned(version)?),
@@ -1383,7 +1410,7 @@ fn read_regions(
 ) -> Result<Vec<Region>, StorageError> {
     let mut statement = transaction
         .prepare(
-            "SELECT id, name, start_ms, end_ms, version FROM regions \
+            "SELECT id, name, start_ms, end_ms, version, uid FROM regions \
              WHERE recording_id = ?1 ORDER BY start_ms, id",
         )
         .map_err(storage)?;
@@ -1395,13 +1422,15 @@ fn read_regions(
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(storage)?;
     rows.map(|row| {
-        let (id, name, start, end, version) = row.map_err(storage)?;
+        let (id, name, start, end, version, uid) = row.map_err(storage)?;
         Ok(Region {
             id: BookmarkId::new(unsigned(id)?),
+            uid: Uid::new(&uid).map_err(|error| corrupt("region uid", error))?,
             name: BookmarkName::new(&name).map_err(|error| corrupt("region name", error))?,
             range: TimeRange::new(Millis::new(unsigned(start)?), Millis::new(unsigned(end)?))
                 .map_err(|error| corrupt("region range", error))?,

@@ -53,9 +53,38 @@ impl BookmarkName {
     }
 }
 
+/// The identity of a label or region across servers (ADR-019). The id and version of a
+/// bookmark belong to one server; the `uid` is made when the bookmark is made, stays when it
+/// is edited, moved or exported, and is the same on every server that has it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Uid(String);
+
+impl Uid {
+    pub const MAX_CHARS: usize = 64;
+
+    /// One to 64 ASCII letters, digits, `-` or `_`.
+    pub fn new(text: &str) -> Result<Self, InvalidValue> {
+        let valid = !text.is_empty()
+            && text.len() <= Self::MAX_CHARS
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        if valid {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(InvalidValue::InvalidUid)
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
     pub id: BookmarkId,
+    pub uid: Uid,
     pub name: BookmarkName,
     pub position: Millis,
     pub version: Version,
@@ -65,6 +94,7 @@ pub struct Label {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Region {
     pub id: BookmarkId,
+    pub uid: Uid,
     pub name: BookmarkName,
     pub range: TimeRange,
     pub version: Version,
@@ -77,16 +107,19 @@ pub struct Bookmarks {
     pub regions: Vec<Region>,
 }
 
-/// A label that is not stored yet.
+/// A label that is not stored yet. With a `uid` it is the label that has it elsewhere; without
+/// one it is a new label and gets one when it is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewLabel {
+    pub uid: Option<Uid>,
     pub name: BookmarkName,
     pub position: Millis,
 }
 
-/// A region that is not stored yet.
+/// A region that is not stored yet; see `NewLabel` for the `uid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewRegion {
+    pub uid: Option<Uid>,
     pub name: BookmarkName,
     pub range: TimeRange,
 }
@@ -122,6 +155,22 @@ impl NewBookmarks {
             .filter(|(_, region)| region.range.end() > length)
             .map(|(index, _)| EntryRef::Region(index));
         labels.chain(regions).collect()
+    }
+
+    /// No `uid` may name two entries of the set, labels and regions together.
+    pub fn check_unique_uids(&self) -> Result<(), InvalidValue> {
+        let mut seen = std::collections::HashSet::new();
+        let uids = self
+            .labels
+            .iter()
+            .filter_map(|label| label.uid.as_ref())
+            .chain(self.regions.iter().filter_map(|region| region.uid.as_ref()));
+        for uid in uids {
+            if !seen.insert(uid) {
+                return Err(InvalidValue::DuplicateUid);
+            }
+        }
+        Ok(())
     }
 
     /// Every label must lie inside the recording and every region must end within it.
@@ -171,13 +220,38 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_uid_is_a_short_word_of_safe_characters() {
+        assert!(Uid::new("0a1b2c3d4e5f60718293a4b5c6d7e8f9").is_ok());
+        assert!(Uid::new("label_1-b").is_ok());
+        for bad in ["", "a b", "a/b", "ä", &"x".repeat(65)] {
+            assert_eq!(Uid::new(bad), Err(InvalidValue::InvalidUid), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_uid_may_not_name_two_entries_of_a_set() {
+        let uid = Uid::new("same").unwrap();
+        let mut bookmarks = set(1, 2);
+        assert_eq!(bookmarks.check_unique_uids(), Ok(()));
+        bookmarks.labels[0].uid = Some(uid.clone());
+        assert_eq!(bookmarks.check_unique_uids(), Ok(()));
+        bookmarks.regions[0].uid = Some(uid);
+        assert_eq!(
+            bookmarks.check_unique_uids(),
+            Err(InvalidValue::DuplicateUid)
+        );
+    }
+
     fn set(label_at: u64, region_end: u64) -> NewBookmarks {
         NewBookmarks {
             labels: vec![NewLabel {
+                uid: None,
                 name: BookmarkName::new("A").unwrap(),
                 position: Millis::new(label_at),
             }],
             regions: vec![NewRegion {
+                uid: None,
                 name: BookmarkName::new("B").unwrap(),
                 range: TimeRange::new(Millis::new(0), Millis::new(region_end)).unwrap(),
             }],

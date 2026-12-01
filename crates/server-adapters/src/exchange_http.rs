@@ -219,6 +219,14 @@ fn import_one(
         .import(RecordingId::new(recording_id), &incoming, mode)
     {
         Err(BookmarkError::NotFound) => Ok(outcome(ImportStatusDto::UnknownRecording, vec![])),
+        // A refusal that concerns the set as a whole, such as a `uid` of another recording.
+        Err(BookmarkError::Invalid(error)) => Ok(outcome(
+            ImportStatusDto::Invalid,
+            vec![ImportIssueDto {
+                entry: "bookmarks".to_owned(),
+                reason: ReasonDto::from(&error.reason()),
+            }],
+        )),
         Err(error) => Err(error.into()),
         Ok(ImportOutcome::Outside(entries)) => {
             let reason = veltrunox_core::InvalidValue::OutsideRecording.reason();

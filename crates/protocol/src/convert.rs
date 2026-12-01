@@ -5,13 +5,14 @@ use crate::{
     LabelDto, PlayModeDto, PlaybackStateDto, RangeDto, RecordingSummaryDto, RegionDto,
     ReplaceBookmarksDto, StemChannelDto, WaveformInfoDto, WaveformLevelInfoDto,
 };
+use std::collections::HashSet;
 use veltrunox_core::{
     AnalysisInfo, AnalysisProgress, BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, EntryRef,
     ImportedBookmarks, ImportedLabel, ImportedRegion, Intent, InvalidRecording, InvalidValue,
     KeyMode, KeyShift, Label, LibraryEntry, Millis, MusicalKey, NewBookmarks, NewLabel, NewRegion,
     Peak, PitchClass, PlayMode, PlaybackSettings, PlaybackState, PositionReference, Recording,
     RecordingAnalysis, RecordingId, RecordingTitle, Region, Speed, StemChannel, StemMix, TimeRange,
-    TuningHz, Version, Volume, Waveform,
+    TuningHz, Uid, Version, Volume, Waveform,
 };
 
 /// Describes the levels of a waveform without their peaks.
@@ -331,6 +332,7 @@ pub fn intent_from_message(message: &ClientMessageDto) -> Result<Option<Intent>,
 pub fn label_to_dto(label: &Label) -> LabelDto {
     LabelDto {
         id: label.id.value(),
+        uid: label.uid.as_str().to_owned(),
         version: label.version.value(),
         name: label.name.as_str().to_owned(),
         position_ms: label.position.value(),
@@ -340,6 +342,7 @@ pub fn label_to_dto(label: &Label) -> LabelDto {
 pub fn region_to_dto(region: &Region) -> RegionDto {
     RegionDto {
         id: region.id.value(),
+        uid: region.uid.as_str().to_owned(),
         version: region.version.value(),
         name: region.name.as_str().to_owned(),
         range: range_to_dto(region.range),
@@ -356,6 +359,7 @@ pub fn bookmarks_to_dto(bookmarks: &Bookmarks) -> BookmarksDto {
 pub fn label_from_dto(dto: &LabelDto) -> Result<Label, InvalidValue> {
     Ok(Label {
         id: BookmarkId::new(dto.id),
+        uid: Uid::new(&dto.uid)?,
         name: BookmarkName::new(&dto.name)?,
         position: Millis::position(dto.position_ms)?,
         version: Version::new(dto.version),
@@ -365,6 +369,7 @@ pub fn label_from_dto(dto: &LabelDto) -> Result<Label, InvalidValue> {
 pub fn region_from_dto(dto: &RegionDto) -> Result<Region, InvalidValue> {
     Ok(Region {
         id: BookmarkId::new(dto.id),
+        uid: Uid::new(&dto.uid)?,
         name: BookmarkName::new(&dto.name)?,
         range: range_from_dto(dto.range)?,
         version: Version::new(dto.version),
@@ -417,19 +422,43 @@ fn known_entry(id: Option<u64>, version: Option<u64>) -> Option<(BookmarkId, Ver
     Some((BookmarkId::new(id?), Version::new(version?)))
 }
 
+/// The `uid` of an entry from outside, if it has one.
+fn optional_uid(text: Option<&str>) -> Result<Option<Uid>, InvalidValue> {
+    text.map(Uid::new).transpose()
+}
+
+/// Notes the `uid` of an entry; one that an earlier entry has is refused.
+fn claim_uid(seen: &mut HashSet<Uid>, uid: Option<&Uid>) -> Result<(), InvalidValue> {
+    match uid {
+        Some(uid) if !seen.insert(uid.clone()) => Err(InvalidValue::DuplicateUid),
+        _ => Ok(()),
+    }
+}
+
 /// Validates every entry of an import and reports all that are invalid, not only the first.
 pub fn imported_bookmarks_from_dto(
     dto: &ImportBookmarksDto,
 ) -> Result<ImportedBookmarks, Vec<EntryIssue>> {
     let mut issues = Vec::new();
     let mut imported = ImportedBookmarks::default();
+    let mut seen = HashSet::new();
     for (index, label) in dto.labels.iter().enumerate() {
-        let converted = BookmarkName::new(&label.name)
-            .and_then(|name| Ok((name, Millis::position(label.position_ms)?)));
+        let converted = optional_uid(label.uid.as_deref()).and_then(|uid| {
+            claim_uid(&mut seen, uid.as_ref())?;
+            Ok((
+                uid,
+                BookmarkName::new(&label.name)?,
+                Millis::position(label.position_ms)?,
+            ))
+        });
         match converted {
-            Ok((name, position)) => imported.labels.push(ImportedLabel {
+            Ok((uid, name, position)) => imported.labels.push(ImportedLabel {
                 known: known_entry(label.id, label.version),
-                label: NewLabel { name, position },
+                label: NewLabel {
+                    uid,
+                    name,
+                    position,
+                },
             }),
             Err(error) => issues.push(EntryIssue {
                 entry: EntryRef::Label(index),
@@ -438,12 +467,18 @@ pub fn imported_bookmarks_from_dto(
         }
     }
     for (index, region) in dto.regions.iter().enumerate() {
-        let converted = BookmarkName::new(&region.name)
-            .and_then(|name| Ok((name, range_from_dto(region.range)?)));
+        let converted = optional_uid(region.uid.as_deref()).and_then(|uid| {
+            claim_uid(&mut seen, uid.as_ref())?;
+            Ok((
+                uid,
+                BookmarkName::new(&region.name)?,
+                range_from_dto(region.range)?,
+            ))
+        });
         match converted {
-            Ok((name, range)) => imported.regions.push(ImportedRegion {
+            Ok((uid, name, range)) => imported.regions.push(ImportedRegion {
                 known: known_entry(region.id, region.version),
-                region: NewRegion { name, range },
+                region: NewRegion { uid, name, range },
             }),
             Err(error) => issues.push(EntryIssue {
                 entry: EntryRef::Region(index),
@@ -460,12 +495,13 @@ pub fn imported_bookmarks_from_dto(
 
 /// Validates the names, positions and ranges of a replacement set received from outside.
 pub fn new_bookmarks_from_dto(dto: &ReplaceBookmarksDto) -> Result<NewBookmarks, InvalidValue> {
-    Ok(NewBookmarks {
+    let bookmarks = NewBookmarks {
         labels: dto
             .labels
             .iter()
             .map(|label| {
                 Ok(NewLabel {
+                    uid: optional_uid(label.uid.as_deref())?,
                     name: BookmarkName::new(&label.name)?,
                     position: Millis::position(label.position_ms)?,
                 })
@@ -476,12 +512,15 @@ pub fn new_bookmarks_from_dto(dto: &ReplaceBookmarksDto) -> Result<NewBookmarks,
             .iter()
             .map(|region| {
                 Ok(NewRegion {
+                    uid: optional_uid(region.uid.as_deref())?,
                     name: BookmarkName::new(&region.name)?,
                     range: range_from_dto(region.range)?,
                 })
             })
             .collect::<Result<_, InvalidValue>>()?,
-    })
+    };
+    bookmarks.check_unique_uids()?;
+    Ok(bookmarks)
 }
 
 #[cfg(test)]
@@ -666,12 +705,14 @@ mod tests {
         let bookmarks = Bookmarks {
             labels: vec![Label {
                 id: BookmarkId::new(1),
+                uid: Uid::new("label-uid").unwrap(),
                 name: BookmarkName::new("Verse").unwrap(),
                 position: Millis::new(500),
                 version: Version::new(2),
             }],
             regions: vec![Region {
                 id: BookmarkId::new(3),
+                uid: Uid::new("region-uid").unwrap(),
                 name: BookmarkName::new("Chorus").unwrap(),
                 range: TimeRange::new(Millis::new(1_000), Millis::new(2_000)).unwrap(),
                 version: Version::FIRST,
@@ -686,11 +727,13 @@ mod tests {
     #[test]
     fn a_replacement_set_is_validated_as_a_whole() {
         let valid = ReplaceBookmarksDto {
-            labels: vec![crate::NewLabelDto {
+            labels: vec![crate::ReplaceLabelDto {
+                uid: Some("label-uid".into()),
                 name: " Verse ".into(),
                 position_ms: 5,
             }],
-            regions: vec![crate::NewRegionDto {
+            regions: vec![crate::ReplaceRegionDto {
+                uid: None,
                 name: "Chorus".into(),
                 range: RangeDto {
                     start_ms: 10,
@@ -723,12 +766,14 @@ mod tests {
             labels: vec![
                 ImportLabelDto {
                     id: Some(4),
+                    uid: None,
                     version: Some(2),
                     name: "Verse".into(),
                     position_ms: 5,
                 },
                 ImportLabelDto {
                     id: None,
+                    uid: None,
                     version: None,
                     name: " ".into(),
                     position_ms: 5,
@@ -736,6 +781,7 @@ mod tests {
             ],
             regions: vec![ImportRegionDto {
                 id: Some(1),
+                uid: None,
                 version: None,
                 name: "Chorus".into(),
                 range: RangeDto {
@@ -783,6 +829,77 @@ mod tests {
         );
         // An id without a version does not tie the entry to a stored one.
         assert_eq!(imported.regions[0].known, None);
+    }
+
+    #[test]
+    fn an_import_checks_the_uids_of_its_entries() {
+        use crate::{ImportLabelDto, ImportRegionDto};
+        let label = |uid: Option<&str>| ImportLabelDto {
+            id: None,
+            version: None,
+            uid: uid.map(str::to_owned),
+            name: "Verse".into(),
+            position_ms: 5,
+        };
+        let region = |uid: Option<&str>| ImportRegionDto {
+            id: None,
+            version: None,
+            uid: uid.map(str::to_owned),
+            name: "Chorus".into(),
+            range: RangeDto {
+                start_ms: 1,
+                end_ms: 2,
+            },
+        };
+        let dto = ImportBookmarksDto {
+            labels: vec![label(Some("a")), label(Some("bad uid")), label(None)],
+            regions: vec![region(Some("a")), region(Some("b")), region(None)],
+        };
+        let issues = imported_bookmarks_from_dto(&dto).unwrap_err();
+        assert_eq!(
+            issues,
+            vec![
+                EntryIssue {
+                    entry: EntryRef::Label(1),
+                    error: InvalidValue::InvalidUid
+                },
+                EntryIssue {
+                    entry: EntryRef::Region(0),
+                    error: InvalidValue::DuplicateUid
+                },
+            ]
+        );
+
+        let fine = ImportBookmarksDto {
+            labels: vec![label(Some("a")), label(None)],
+            regions: vec![region(Some("b"))],
+        };
+        let imported = imported_bookmarks_from_dto(&fine).unwrap();
+        assert_eq!(imported.labels[0].label.uid, Some(Uid::new("a").unwrap()));
+        assert_eq!(imported.labels[1].label.uid, None);
+    }
+
+    #[test]
+    fn a_replacement_set_refuses_a_uid_that_two_entries_share() {
+        let dto = ReplaceBookmarksDto {
+            labels: vec![crate::ReplaceLabelDto {
+                uid: Some("same".into()),
+                name: "A".into(),
+                position_ms: 1,
+            }],
+            regions: vec![crate::ReplaceRegionDto {
+                uid: Some("same".into()),
+                name: "B".into(),
+                range: RangeDto {
+                    start_ms: 1,
+                    end_ms: 2,
+                },
+            }],
+        };
+        assert_eq!(
+            new_bookmarks_from_dto(&dto),
+            Err(InvalidValue::DuplicateUid)
+        );
     }
 
     #[test]

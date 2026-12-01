@@ -233,7 +233,9 @@ pub struct Owned<T> {
 pub trait BookmarkRepository: Send + Sync {
     fn list(&self, recording: RecordingId) -> Result<Bookmarks, BookmarkError>;
     /// Replaces all labels and regions of the recording in one transaction: either the new
-    /// set is stored as it is (with new ids and first versions) or nothing changes.
+    /// set is stored as it is (with new ids and first versions) or nothing changes. An entry
+    /// keeps the `uid` it comes with and gets a new one without; a `uid` that belongs to
+    /// another recording is refused (`InvalidValue::UidInUse`).
     fn replace_all(
         &self,
         recording: RecordingId,
