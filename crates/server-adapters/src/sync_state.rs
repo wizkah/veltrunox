@@ -5,9 +5,9 @@
 
 use crate::sqlite::{SqliteStore, sql_int, storage, unsigned};
 use rusqlite::{OptionalExtension, params};
-use veltrunox_core::{BookmarkId, RecordingId};
+use veltrunox_core::{BookmarkId, RecordingId, Uid};
 use veltrunox_server_app::{
-    Counterpart, StorageError, SyncStateRepository, Tombstone, TombstoneKind,
+    BookmarkTimes, Counterpart, StorageError, SyncStateRepository, Tombstone, TombstoneKind,
 };
 
 const INSTANCE_KEY: &str = "sync_instance_id";
@@ -76,6 +76,35 @@ impl SyncStateRepository for SqliteStore {
             .map_err(storage)?
             .flatten();
         time.map(unsigned).transpose()
+    }
+
+    fn bookmark_change_times(&self, id: RecordingId) -> Result<BookmarkTimes, StorageError> {
+        let connection = self.connection();
+        let read = |table: &str| -> Result<std::collections::BTreeMap<Uid, u64>, StorageError> {
+            let mut statement = connection
+                .prepare(&format!(
+                    "SELECT uid, changed_ms FROM {table} WHERE recording_id = ?1 AND changed_ms > 0"
+                ))
+                .map_err(storage)?;
+            let rows = statement
+                .query_map(params![sql_int(id.value())?], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(storage)?;
+            rows.map(|row| {
+                let (uid, changed) = row.map_err(storage)?;
+                Ok((
+                    Uid::new(&uid)
+                        .map_err(|error| crate::sqlite::corrupt("bookmark uid", error))?,
+                    unsigned(changed)?,
+                ))
+            })
+            .collect()
+        };
+        Ok(BookmarkTimes {
+            labels: read("labels")?,
+            regions: read("regions")?,
+        })
     }
 
     fn tombstones(&self) -> Result<Vec<Tombstone>, StorageError> {
@@ -209,7 +238,10 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
     use veltrunox_core::StemSource;
-    use veltrunox_core::{BookmarkName, KeyShift, Millis, RecordingTitle, Speed, TimeRange};
+    use veltrunox_core::{
+        BookmarkName, KeyShift, Millis, NewBookmarks, NewLabel, NewRegion, RecordingTitle, Speed,
+        TimeRange,
+    };
     use veltrunox_server_app::{
         BookmarkRepository, MediaCatalog, RecordingRepository, StemRepository, StemSet,
     };
@@ -481,6 +513,87 @@ mod tests {
         );
         store.select_stem_set(id, &first.source).unwrap();
         assert_eq!(store.settings_changed_ms(id).unwrap(), Some(9_000));
+    }
+
+    #[test]
+    fn a_bookmark_gets_the_time_it_was_made_and_the_time_of_each_real_change() {
+        let (store, now, id) = store();
+        now.store(2_000, Ordering::SeqCst);
+        let label = store.add_label(id, name("A"), Millis::new(1)).unwrap();
+        let region = store.add_region(id, name("R"), range(1, 2)).unwrap();
+        let times = store.bookmark_change_times(id).unwrap();
+        assert_eq!(times.labels.values().copied().collect::<Vec<_>>(), [2_000]);
+        assert_eq!(times.regions.values().copied().collect::<Vec<_>>(), [2_000]);
+
+        now.store(3_000, Ordering::SeqCst);
+        // The same content again raises the version but is no change.
+        let label = store
+            .update_label(label.id, label.version, name("A"), Millis::new(1))
+            .unwrap()
+            .item;
+        assert_eq!(store.bookmark_change_times(id).unwrap(), times);
+
+        store
+            .update_label(label.id, label.version, name("A"), Millis::new(9))
+            .unwrap();
+        store
+            .update_region(region.id, region.version, name("R2"), range(1, 2))
+            .unwrap();
+        let after = store.bookmark_change_times(id).unwrap();
+        assert_eq!(after.labels.values().copied().collect::<Vec<_>>(), [3_000]);
+        assert_eq!(after.regions.values().copied().collect::<Vec<_>>(), [3_000]);
+        assert_eq!(
+            after.labels.keys().collect::<Vec<_>>(),
+            times.labels.keys().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn replacing_the_bookmarks_keeps_the_time_of_those_that_come_back_unchanged() {
+        let (store, now, id) = store();
+        now.store(2_000, Ordering::SeqCst);
+        let kept = store.add_label(id, name("Kept"), Millis::new(1)).unwrap();
+        let moved = store.add_label(id, name("Moved"), Millis::new(2)).unwrap();
+        let region = store.add_region(id, name("R"), range(1, 2)).unwrap();
+        let uid_of = |kind, id| store.bookmark_uid(kind, id).unwrap().unwrap();
+        let kept_uid = uid_of(TombstoneKind::Label, kept.id);
+        let moved_uid = uid_of(TombstoneKind::Label, moved.id);
+        let region_uid = uid_of(TombstoneKind::Region, region.id);
+
+        now.store(5_000, Ordering::SeqCst);
+        let replacement = NewBookmarks {
+            labels: vec![
+                NewLabel {
+                    uid: Some(Uid::new(&kept_uid).unwrap()),
+                    name: name("Kept"),
+                    position: Millis::new(1),
+                },
+                NewLabel {
+                    uid: Some(Uid::new(&moved_uid).unwrap()),
+                    name: name("Moved"),
+                    position: Millis::new(7),
+                },
+                NewLabel {
+                    uid: None,
+                    name: name("New"),
+                    position: Millis::new(3),
+                },
+            ],
+            regions: vec![NewRegion {
+                uid: Some(Uid::new(&region_uid).unwrap()),
+                name: name("R"),
+                range: range(1, 2),
+            }],
+        };
+        store.replace_all(id, &replacement).unwrap();
+
+        let times = store.bookmark_change_times(id).unwrap();
+        assert_eq!(times.labels[&Uid::new(&kept_uid).unwrap()], 2_000);
+        assert_eq!(times.labels[&Uid::new(&moved_uid).unwrap()], 5_000);
+        assert_eq!(times.regions[&Uid::new(&region_uid).unwrap()], 2_000);
+        let others: Vec<_> = times.labels.values().copied().collect();
+        assert_eq!(others.len(), 3);
+        assert_eq!(others.iter().filter(|time| **time == 5_000).count(), 2);
     }
 
     #[test]

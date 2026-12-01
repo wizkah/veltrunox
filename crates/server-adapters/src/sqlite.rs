@@ -3,6 +3,7 @@
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -305,6 +306,33 @@ const MIGRATIONS: &[&str] = &[
     WHEN OLD.selected IS NOT NEW.selected
     BEGIN
         UPDATE recordings SET settings_changed_ms = now_ms() WHERE id = NEW.recording_id;
+    END;
+",
+    // The time a label or region last changed (ADR-019). Rows from before count as unknown
+    // (0); a row inserted without a time gets the time of its insertion.
+    "
+    ALTER TABLE labels ADD COLUMN changed_ms INTEGER;
+    ALTER TABLE regions ADD COLUMN changed_ms INTEGER;
+    UPDATE labels SET changed_ms = 0;
+    UPDATE regions SET changed_ms = 0;
+    CREATE TRIGGER labels_stamped AFTER INSERT ON labels WHEN NEW.changed_ms IS NULL
+    BEGIN
+        UPDATE labels SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_stamped AFTER INSERT ON regions WHEN NEW.changed_ms IS NULL
+    BEGIN
+        UPDATE regions SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER labels_edited AFTER UPDATE OF name, position_ms ON labels
+    WHEN OLD.name IS NOT NEW.name OR OLD.position_ms IS NOT NEW.position_ms
+    BEGIN
+        UPDATE labels SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_edited AFTER UPDATE OF name, start_ms, end_ms ON regions
+    WHEN OLD.name IS NOT NEW.name OR OLD.start_ms IS NOT NEW.start_ms
+        OR OLD.end_ms IS NOT NEW.end_ms
+    BEGIN
+        UPDATE regions SET changed_ms = now_ms() WHERE id = NEW.id;
     END;
 ",
 ];
@@ -1013,6 +1041,16 @@ impl BookmarkRepository for SqliteStore {
                 return Err(InvalidValue::UidInUse.into());
             }
         }
+        let previous_labels = previous_bookmarks(
+            &transaction,
+            "SELECT uid, name, position_ms, 0, COALESCE(changed_ms, 0) FROM labels \n             WHERE recording_id = ?1",
+            recording_id,
+        )?;
+        let previous_regions = previous_bookmarks(
+            &transaction,
+            "SELECT uid, name, start_ms, end_ms, COALESCE(changed_ms, 0) FROM regions \n             WHERE recording_id = ?1",
+            recording_id,
+        )?;
         for table in ["labels", "regions"] {
             transaction
                 .execute(
@@ -1021,34 +1059,50 @@ impl BookmarkRepository for SqliteStore {
                 )
                 .map_err(storage)?;
         }
-        // Without a `uid` the column stays empty and a trigger of the schema fills it in.
+        // Without a `uid` the column stays empty and a trigger of the schema fills it in. A
+        // bookmark that comes back as it was keeps its change time; any other gets a new one.
         for label in &bookmarks.labels {
+            let position = sql_int(label.position.value())?;
+            let kept = unchanged_time(
+                &previous_labels,
+                label.uid.as_ref(),
+                (label.name.as_str(), position, 0),
+            );
             transaction
                 .execute(
-                    "INSERT INTO labels (recording_id, name, position_ms, version, uid) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO labels (recording_id, name, position_ms, version, uid, \
+                     changed_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         recording_id,
                         label.name.as_str(),
-                        sql_int(label.position.value())?,
+                        position,
                         first_version,
-                        label.uid.as_ref().map(Uid::as_str)
+                        label.uid.as_ref().map(Uid::as_str),
+                        kept
                     ],
                 )
                 .map_err(storage)?;
         }
         for region in &bookmarks.regions {
+            let start = sql_int(region.range.start().value())?;
+            let end = sql_int(region.range.end().value())?;
+            let kept = unchanged_time(
+                &previous_regions,
+                region.uid.as_ref(),
+                (region.name.as_str(), start, end),
+            );
             transaction
                 .execute(
-                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version, uid) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version, uid, \
+                     changed_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         recording_id,
                         region.name.as_str(),
-                        sql_int(region.range.start().value())?,
-                        sql_int(region.range.end().value())?,
+                        start,
+                        end,
                         first_version,
-                        region.uid.as_ref().map(Uid::as_str)
+                        region.uid.as_ref().map(Uid::as_str),
+                        kept
                     ],
                 )
                 .map_err(storage)?;
@@ -1299,6 +1353,39 @@ fn insert_label(
     })
 }
 
+/// What a label or region was before a replacement: name, the two numbers it places it by
+/// (a region's start and end; a label's position and 0) and the time it last changed.
+type Previous = HashMap<String, (String, i64, i64, i64)>;
+
+fn previous_bookmarks(
+    transaction: &Transaction<'_>,
+    sql: &str,
+    recording_id: i64,
+) -> Result<Previous, StorageError> {
+    let mut statement = transaction.prepare(sql).map_err(storage)?;
+    let rows = statement
+        .query_map(params![recording_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                ),
+            ))
+        })
+        .map_err(storage)?;
+    rows.map(|row| row.map_err(storage)).collect()
+}
+
+/// The change time to keep for an entry that comes back with its `uid` and as it was; `None`
+/// for any other, which gets the time of its insertion.
+fn unchanged_time(previous: &Previous, uid: Option<&Uid>, now: (&str, i64, i64)) -> Option<i64> {
+    let (name, first, second, changed) = previous.get(uid?.as_str())?;
+    (name == now.0 && *first == now.1 && *second == now.2).then_some(*changed)
+}
+
 /// Whether a label or region of another recording than `recording_id` has this `uid`.
 fn uid_of_another_recording(
     transaction: &Transaction<'_>,
@@ -1510,6 +1597,16 @@ mod tests {
             .collect();
         assert_eq!(uids.len(), 2);
         assert_ne!(uids[0], uids[1]);
+        // Their change time is unknown, which is stored as 0.
+        let times: Vec<i64> = store
+            .connection()
+            .prepare("SELECT changed_ms FROM labels UNION ALL SELECT changed_ms FROM regions")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(times, [0, 0]);
         // New ids continue after the highest one.
         let label =
             BookmarkRepository::add_label(&store, RecordingId::new(1), name("New"), Millis::new(1))

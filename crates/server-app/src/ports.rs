@@ -1,11 +1,12 @@
 //! Ports the server use cases need; adapters implement them.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use veltrunox_core::{
     ApiTokenId, BookmarkId, BookmarkName, Bookmarks, CatalogueModel, InvalidValue, Label, Millis,
     NewBookmarks, PasswordPolicy, PlaybackSettings, PlaybackState, Recording, RecordingAnalysis,
     RecordingId, RecordingTitle, Region, Role, SplitModel, StemName, StemSource, TimeRange,
-    TokenName, TokenScope, UserId, UserName, Version, Waveform,
+    TokenName, TokenScope, Uid, UserId, UserName, Version, Waveform,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -334,6 +335,14 @@ pub struct Tombstone {
     pub deleted_ms: u64,
 }
 
+/// Server times of the last change of the labels and regions of a recording, by `uid`.
+/// Bookmarks whose time is unknown are left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookmarkTimes {
+    pub labels: BTreeMap<Uid, u64>,
+    pub regions: BTreeMap<Uid, u64>,
+}
+
 /// Another server this one has synced with, either way round.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Counterpart {
@@ -361,6 +370,7 @@ pub trait SyncStateRepository: Send + Sync {
     /// set and the mix); `None` if the recording does not exist or has not changed them
     /// since it began to track the time.
     fn settings_changed_ms(&self, id: RecordingId) -> Result<Option<u64>, StorageError>;
+    fn bookmark_change_times(&self, id: RecordingId) -> Result<BookmarkTimes, StorageError>;
     fn tombstones(&self) -> Result<Vec<Tombstone>, StorageError>;
     fn counterparts(&self) -> Result<Vec<Counterpart>, StorageError>;
     /// Notes a completed sync with the counterpart and removes the tombstones that every
