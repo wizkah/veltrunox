@@ -68,7 +68,7 @@ The rows of RoFormer and the structure model above were measured with random wei
 ## Open points
 
 - The memory of the structure model grows with the length of the recording (1.9 GiB in the analysis program at 268 s); longer recordings on machines with 8 GB are untested.
-- RoFormer in the analysis program needed up to 6.2 GiB with its full pieces of 8 s; it is offered above 8 GiB. `mel4` has not been exported.
+- RoFormer in the analysis program needed up to 6.2 GiB with its full pieces of 8 s; it is offered above 8 GiB; `mel4` needed 5.4 GiB with its pieces of 4 s.
 - Linux on x64 was tested under WSL2 only; Linux without a virtual machine is untested.
 
 ## Alternatives considered

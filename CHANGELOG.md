@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The analysis program also splits with `mel4` (Mel-Band RoFormer, four stems, Apache-2.0, 3.8 GB), so no model needs Python any more.
 - The models of the analysis moved from the account menu into the settings behind the gear icon, which now also appears for an admin in the browser.
 - Graphics card in the settings: on Windows and Linux with an NVIDIA driver the admin downloads the CUDA libraries (about 1.3 or 1.6 GB, NVIDIA’s terms) and switches their use for Demucs on and off. New: `PUT /api/v1/graphics-card`, and the model list names `graphics_card`.
 - Analysis without Python, RoFormer (ADR-018): the analyzer splits with `bs4`, `sw6` and `vocals`, and these three can be downloaded in the “Models” dialog and on the command line. They run on ONNX Runtime, which the Windows application and the server release for Linux x64 are now delivered with (`scripts/fetch-onnxruntime.sh`). RoFormer is offered only on machines with more than 8 GB of memory.

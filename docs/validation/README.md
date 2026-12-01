@@ -572,3 +572,22 @@ Environment: Windows 11 x64, the same machine. ONNX Runtime fetched with `script
 - Over HTTP: a short excerpt split with `vocals` into `vocals` and `other` in 50 s. Its weights were placed in the data directory by hand, not downloaded.
 
 Limits: the interface of the application was not operated, and no split or region was started from it; no download of a RoFormer or Demucs model through the product; the Linux package of ONNX Runtime and `scripts/fetch-cuda.sh` were not fetched or run; nothing listened to.
+
+## mel4, bs4 and sw6 on Windows (2026-12-01)
+
+Environment: Windows 11 x64, the same machine.
+
+- `mel4` (published weights, checksum as in the catalogue): masks of the exported network 113.6 dB below PyTorch. On an excerpt of 40 s the stems of the analyzer lay 111 to 127 dB below those of the Python analysis; 35 s and 4.9 GiB against 34 s and 9.3 GiB. The whole recording of 268 s took 201 s and 5.4 GiB.
+- `bs4` and `sw6` split a short excerpt through the server over HTTP (60 s and 66 s) and gave four and six stems. Their weights were placed in the data directory by hand.
+
+Limits: the raw signals were written by a temporary change of the program; `mel4` was not run through the server and not downloaded by the product; nothing listened to.
+
+## Linux: release, downloads and split (2026-12-01)
+
+Environment: Ubuntu 26.04 in WSL2 on the same machine, the RTX 4080 visible to it.
+
+- `scripts/build-release.sh host` ran, with `fetch-onnxruntime.sh linux` in it, and gave server, analyzer, graphs, OpenVINO and ONNX Runtime. `scripts/fetch-cuda.sh linux` ran (checksums passed); no library of the three folders was missing one it needs.
+- The analyzer of the release split the recording of 268 s with Demucs 4: 19 s on the card (largest graphics memory 5.5 GB), 40 s on the processor with the folder `cuda` taken away.
+- The server of the release downloaded the structure model from its original source.
+
+Limits: the OpenVINO archive had been downloaded before; the release was not installed with `install.sh`; nothing listened to; no real Linux machine without WSL.

@@ -68,6 +68,10 @@ abstract final class ModelsTexts {
       'Terms: unknown; the source is a copy of an original that is gone.',
     ),
     'mit' => tr('Bedingungen: MIT-Lizenz.', 'Terms: MIT License.'),
+    'apache_2' => tr(
+      'Bedingungen: Apache-Lizenz 2.0.',
+      'Terms: Apache License 2.0.',
+    ),
     'cc_by_nc_sa' => tr(
       'Bedingungen: CC BY-NC-SA 4.0, keine kommerzielle Nutzung.',
       'Terms: CC BY-NC-SA 4.0, no commercial use.',

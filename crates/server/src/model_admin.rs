@@ -173,6 +173,7 @@ fn terms(terms: ModelTerms) -> &'static str {
         ModelTerms::NotStated => "the source states none",
         ModelTerms::Unknown => "unknown; the source is a copy of an original that is gone",
         ModelTerms::Mit => "MIT License",
+        ModelTerms::Apache => "Apache License 2.0",
         ModelTerms::Nvidia => "NVIDIA's own terms for its libraries; ONNX Runtime: MIT",
         ModelTerms::CcByNcSa => "CC BY-NC-SA 4.0, no commercial use",
     }

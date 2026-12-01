@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn the_shipped_settings_can_be_used() {
         let graphs = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphs");
-        for model in ["bs4", "sw6", "vocals"] {
+        for model in ["bs4", "sw6", "mel4", "vocals"] {
             let settings = Settings::read(&graphs.join(model)).unwrap();
             for stem in &settings.stems {
                 assert!(crate::package::stem_name(stem).is_some(), "{model}: {stem}");

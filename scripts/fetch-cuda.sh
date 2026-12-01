@@ -76,7 +76,7 @@ echo "$packages" | while read -r path archive sum; do
     unzip -q -o "$downloads/$archive" -d "$work/$name"
     # The libraries lie side by side, where each finds the others.
     find "$work/$name" -type f \( -name '*.dll' -o -name '*.so' -o -name '*.so.*' \) \
-        ! -name '*tensorrt*' -exec cp {} "$out/" \;
+        ! -name '*tensorrt*' ! -name '*pybind*' -exec cp {} "$out/" \;
     find "$work/$name" -type f \( -iname 'license*' -o -iname 'ThirdPartyNotices*' \) |
         while read -r notice; do cp "$notice" "$out/licenses/$name-$(basename "$notice")"; done
     rm -rf "$work/$name"

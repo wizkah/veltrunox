@@ -20,6 +20,7 @@ purposes only. Observing their terms is the operator's matter.
 |---|---|---|---|---|
 | `bs4` | BS-RoFormer, four stems | [`model_bs_roformer_ep_17_sdr_9.6568.ckpt`](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.12) | `3e9daecd70aaed5b5a0d1f861cc4d77eaa45afb3fc6301b1cf32c1be0f5868fb` | none |
 | `sw6` | BS-RoFormer, six stems | [`BS-Rofo-SW-Fixed.ckpt`](https://huggingface.co/koidn/BS-RoFormer-SW-6stem) | `24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e` | unknown; a copy of an original that is gone |
+| `mel4` | Mel-Band RoFormer, four stems | [`MelBandRoformer4StemFTLarge.ckpt`](https://huggingface.co/SYH99999/MelBandRoformer4StemFTLarge) | `590358e6abe3255d87d7173ca2e4005de082f14cbb466ea4c5ffedbcc3964506` | Apache-2.0 |
 | `vocals` | Mel-Band RoFormer, vocals | [`MelBandRoformer.ckpt`](https://huggingface.co/KimberleyJSN/melbandroformer) | `87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e` | MIT |
 
 Observing the terms is the operator's matter. The graphs were exported with the network code

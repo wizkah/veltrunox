@@ -56,12 +56,12 @@ fn broken(error: impl std::fmt::Display) -> DownloadFailure {
     DownloadFailure::Storage
 }
 
-/// `TensorRT` is not used and would only take room.
+/// `TensorRT` and the module for Python are not used and would only take room.
 fn is_library(name: &str) -> bool {
     let extension = Path::new(name).extension();
     let library =
         extension.is_some_and(|found| found == "dll" || found == "so") || name.contains(".so.");
-    library && !name.contains("tensorrt")
+    library && !name.contains("tensorrt") && !name.contains("pybind")
 }
 
 fn is_license(name: &str) -> bool {
@@ -113,6 +113,7 @@ mod tests {
                 "nvidia/lib/libtwo.so.13",
                 "capi/libonnxruntime.so.1.32.0",
                 "capi/libonnxruntime_providers_tensorrt.so",
+                "capi/onnxruntime_pybind11_state.cpython-311.so",
                 "thing.dist-info/License.txt",
                 "thing/__init__.py",
                 "../../outside.dll",

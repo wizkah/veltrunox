@@ -316,13 +316,11 @@ mod tests {
 
     #[test]
     fn a_model_outside_the_catalogue_is_unknown() {
-        let (service, _) = service();
+        // A server that offers nothing to download.
+        let service = ModelService::new(Vec::new(), Arc::new(FakeStore::default()));
+        assert!(matches!(service.start(MODEL), Err(ModelError::Unknown)));
         assert!(matches!(
-            service.start(SplitModel::MelBandFour.into()),
-            Err(ModelError::Unknown)
-        ));
-        assert!(matches!(
-            service.delete(SplitModel::MelBandFour.into(), false),
+            service.delete(MODEL, false),
             Err(ModelError::Unknown)
         ));
     }

@@ -85,6 +85,8 @@ pub enum ModelTerms {
     Unknown,
     /// The MIT License.
     Mit,
+    /// The Apache License 2.0.
+    Apache,
     /// Creative Commons Attribution-NonCommercial-ShareAlike 4.0.
     CcByNcSa,
     /// `NVIDIA`'s own terms for its libraries.
@@ -99,6 +101,7 @@ impl ModelTerms {
             Self::NotStated => "not_stated",
             Self::Unknown => "unknown",
             Self::Mit => "mit",
+            Self::Apache => "apache_2",
             Self::CcByNcSa => "cc_by_nc_sa",
             Self::Nvidia => "nvidia",
         }
@@ -254,6 +257,16 @@ pub fn model_catalogue() -> Vec<ModelEntry> {
             699_412_152,
             "24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e",
             ModelTerms::Unknown,
+        ),
+        entry(
+            SplitModel::MelBandFour,
+            format!(
+                "{HUGGING_FACE}/SYH99999/MelBandRoformer4StemFTLarge/resolve/main/\
+                 MelBandRoformer4StemFTLarge.ckpt"
+            ),
+            3_764_030_874,
+            "590358e6abe3255d87d7173ca2e4005de082f14cbb466ea4c5ffedbcc3964506",
+            ModelTerms::Apache,
         ),
         entry(
             SplitModel::Vocals,
