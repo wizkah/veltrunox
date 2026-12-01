@@ -119,7 +119,7 @@ impl StemMix {
 
 /// Where a stem set of a recording came from: the name of the model it was split with, or
 /// of an imported package that names none. A recording has at most one set of each.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StemSource(String);
 
 impl StemSource {

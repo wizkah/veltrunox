@@ -56,7 +56,7 @@ impl BookmarkName {
 /// The identity of a label or region across servers (ADR-019). The id and version of a
 /// bookmark belong to one server; the `uid` is made when the bookmark is made, stays when it
 /// is edited, moved or exported, and is the same on every server that has it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Uid(String);
 
 impl Uid {

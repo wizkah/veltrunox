@@ -10,6 +10,7 @@ mod playback;
 mod reason;
 mod recording;
 mod stems;
+mod sync;
 mod tempo_pitch;
 mod units;
 mod waveform;
@@ -43,6 +44,11 @@ pub use reason::{Reason, Refusal};
 pub use recording::{InvalidRecording, Recording, RecordingId, RecordingTitle};
 pub use stems::{
     MAX_STEMS, Section, SplitModel, StemChannel, StemMix, StemName, StemSource, section_regions,
+};
+pub use sync::{
+    Change, ChangeTimes, ClockOffset, Conflict, ConflictRef, Effect, ItemAction, MergeContext,
+    MergePlan, RecordingAction, RecordingPlan, RecordingState, Removals, Side, SideRecording,
+    StemSetAction, SyncLabel, SyncRegion, SyncSettings, plan_library, plan_recording, removals,
 };
 pub use tempo_pitch::{Bpm, TargetSpeed, pitch_shift_semitones, speed_for_target_tempo};
 pub use units::{InvalidValue, KeyShift, Millis, Speed, TimeRange, TuningHz, Volume};

@@ -4,6 +4,12 @@ mod accounts;
 mod convert;
 mod models;
 mod stems;
+mod sync_state;
+
+pub use sync_state::{
+    RecordingStateDto, SYNC_STATE_VERSION, SyncLabelDto, SyncRegionDto, SyncSettingsDto,
+    SyncStateError, recording_state_from_dto, recording_state_to_dto,
+};
 
 pub use models::{
     GRAPHICS_CARD_PATH, GraphicsCardDto, MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto,
