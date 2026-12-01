@@ -315,6 +315,61 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Eine uid gehört schon zu einem Lesezeichen einer anderen Aufnahme.',
     'A uid already belongs to a bookmark of another recording.',
   ),
+  'peer_unreachable' => tr(
+    'Der andere Server ist nicht erreichbar. Adresse und Netz prüfen.',
+    'The other server cannot be reached. Check the address and the network.',
+  ),
+  'peer_certificate' => tr(
+    'Dem Zertifikat des anderen Servers wird nicht vertraut. Das Zertifikat '
+        'seiner Zertifizierungsstelle lässt sich hinzufügen.',
+    'The certificate of the other server is not trusted. The certificate of '
+        'its certificate authority can be added.',
+  ),
+  'peer_sign_in_refused' => tr(
+    'Der andere Server lehnt das Token ab.',
+    'The other server refuses the token.',
+  ),
+  'peer_not_allowed' => tr(
+    'Mit diesem Token darf nicht abgeglichen werden. Es braucht die '
+        'Reichweite „Bibliothek abgleichen“.',
+    'This token may not sync. It needs the reach “Library sync”.',
+  ),
+  'peer_too_old' => tr(
+    'Der andere Server kann noch nicht abgleichen.',
+    'The other server cannot sync yet.',
+  ),
+  'peer_version' => tr(
+    'Der andere Server spricht eine andere Version des Abgleichs.',
+    'The other server speaks another version of the sync.',
+  ),
+  'peer_config_invalid' => tr(
+    'Name, Adresse oder Token sind nicht brauchbar.',
+    'The name, address or token is not usable.',
+  ),
+  'peer_refused' => tr(
+    'Der andere Server hat die Anfrage abgelehnt.',
+    'The other server refused the request.',
+  ),
+  'sync_not_set_up' => tr(
+    'Es ist noch kein anderer Server eingerichtet.',
+    'No other server is set up yet.',
+  ),
+  'sync_with_itself' => tr(
+    'Ein Server kann nicht mit sich selbst abgleichen.',
+    'A server cannot sync with itself.',
+  ),
+  'sync_busy' => tr(
+    'Es läuft schon ein Abgleich.',
+    'A sync is running already.',
+  ),
+  'sync_no_preview' => tr(
+    'Es gibt keine Vorschau, die ausgeführt werden könnte.',
+    'There is no preview to run.',
+  ),
+  'sync_conflict_unknown' => tr(
+    'Diesen Konflikt gibt es in der Vorschau nicht (mehr).',
+    'The preview has no such conflict (any more).',
+  ),
   'import_malformed' => tr(
     'Die Datei ließ sich nicht lesen.',
     'The file could not be read.',

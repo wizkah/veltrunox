@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Library sync interface (ADR-019): admins find a section "Sync" in the settings (German: "Abgleich") to set up the other server, compare the libraries, decide conflicts, run the sync and follow it. The token dialog offers the reach "Library sync" to admins.
 - Running a sync (ADR-019): a server can be set up with one peer (address, sync token, optional certificate authority file) and compare and sync its library with the peer's, one recording after the other, with a preview first and conflicts left for a person to decide. There is no interface for it yet.
 - Sync endpoints (ADR-019): a server with the new right to sync (an admin, or a token of the new reach "sync") answers `/api/v1/sync/…` with its library, audio and stem sets and sets a recording to a given state; `POST /api/v1/recordings` also checks an optional `x-content-sha256`.
 - Library sync between two servers (ADR-019, accepted): architecture, design specification and decision are written; the sync itself is not built yet. Groundwork in the database (migrations 11 and 12): labels and regions get a `uid`, a recording keeps the time its playback settings last changed, deletions leave tombstones, and the store can remember other servers and the state after a sync. Labels and regions also remember when they last changed. Labels, regions and the bookmark files carry the `uid` (JSON export and import, CSV column `uid`, MCP tools); entries that name a stored bookmark by id keep its `uid`. Otherwise nothing changes for users.

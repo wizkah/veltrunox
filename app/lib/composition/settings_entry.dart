@@ -10,6 +10,8 @@ import '../features/models/models_texts.dart';
 import '../features/server_sharing/sharing_controller.dart';
 import '../features/server_sharing/sharing_panel.dart';
 import '../features/server_sharing/sharing_texts.dart';
+import '../features/sync/sync_section.dart';
+import '../features/sync/sync_texts.dart';
 import '../features/users/users_dialog.dart';
 import 'settings_button.dart';
 import 'settings_dialog.dart';
@@ -24,10 +26,11 @@ class SettingsEntry extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final server = ref.watch(sharingSourceProvider) != null;
     final mayManage = ref.watch(rightsProvider)?.canManageModels ?? false;
+    final maySync = ref.watch(rightsProvider)?.canSyncLibrary ?? false;
     final models = ref.watch(modelsOfferedProvider(mayManage)).value ?? false;
     final card =
         ref.watch(graphicsCardOfferedProvider(mayManage)).value ?? false;
-    if (!server && !models && !card) return const SizedBox.shrink();
+    if (!server && !models && !card && !maySync) return const SizedBox.shrink();
     return SettingsButton(
       onPressed: () => SettingsDialog.show(
         context,
@@ -44,6 +47,7 @@ class SettingsEntry extends ConsumerWidget {
               title: ModelsTexts.graphicsCardTitle,
               content: const GraphicsCardPanel(),
             ),
+          if (maySync) (title: SyncTexts.title, content: const SyncSection()),
           if (models)
             (
               title: ModelsTexts.title,
