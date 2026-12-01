@@ -561,3 +561,14 @@ Environment: as above, RTX 4080 laptop (12 GB), ONNX Runtime 1.32.0 built for CU
 - With no card visible, and with NVIDIA's libraries missing, the analyzer said so and split on the processor.
 
 Limits: `scripts/fetch-cuda.sh` was not run, so its download and layout are untested; one card; a card with less memory, Linux and a split through the server were not tried.
+
+## Windows build and analysis through the server (2026-12-01)
+
+Environment: Windows 11 x64, the same machine. ONNX Runtime fetched with `scripts/fetch-onnxruntime.sh windows` (checksum passed), web app and Windows application built with it.
+
+- The built application has `onnxruntime`, `openvino`, the graphs and the analyzer beside it. It started with an empty data directory and connected to its own server.
+- A release build of the headless server with the analyzer and libraries from that application folder, on localhost with an empty data directory: `models download structure` fetched the eight files from the original source (checksums passed).
+- Over HTTP: a recording of 268 s uploaded, its Demucs 4 stem package imported, regions created in 68 s. Analyzer and Python found the same tempo, beats, downbeats and sections from these stems; the 13 regions are those sections with their ends moved to the nearest downbeat.
+- Over HTTP: a short excerpt split with `vocals` into `vocals` and `other` in 50 s. Its weights were placed in the data directory by hand, not downloaded.
+
+Limits: the interface of the application was not operated, and no split or region was started from it; no download of a RoFormer or Demucs model through the product; the Linux package of ONNX Runtime and `scripts/fetch-cuda.sh` were not fetched or run; nothing listened to.
