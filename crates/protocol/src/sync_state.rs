@@ -188,6 +188,10 @@ pub const SYNC_FORMAT_VERSION: u32 = 1;
 /// The library of the server as a sync compares it (`GET`, `SyncManifestDto`).
 pub const SYNC_MANIFEST_PATH: &str = "/api/v1/sync/manifest";
 /// The initiator tells that a sync is complete (`POST`, `SyncDoneDto`).
+/// The audio file of a recording by the hash of its content (`GET`; the file name, percent-encoded,
+/// comes back in `FILE_NAME_HEADER`). To add a recording to a server, a sync sends the file to
+/// `RECORDINGS_PATH` with `FILE_NAME_HEADER` and `CONTENT_HASH_HEADER`.
+pub const SYNC_AUDIO_PATH: &str = "/api/v1/sync/audio/{hash}";
 pub const SYNC_DONE_PATH: &str = "/api/v1/sync/done";
 
 /// Server times (milliseconds since 1970) of the changes and deletions of one recording.

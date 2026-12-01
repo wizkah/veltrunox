@@ -25,7 +25,8 @@ use std::{
 use tokio::io::AsyncWriteExt;
 use veltrunox_core::{Capability, Reason, RecordingTitle};
 use veltrunox_protocol::{
-    FILE_NAME_HEADER, UPLOAD_ID_HEADER, UPLOAD_ID_MAX_LENGTH, UploadedRecordingDto,
+    CONTENT_HASH_HEADER, FILE_NAME_HEADER, UPLOAD_ID_HEADER, UPLOAD_ID_MAX_LENGTH,
+    UploadedRecordingDto,
 };
 use veltrunox_server_app::{MediaCatalog, PlaybackBroadcast, StorageError};
 
@@ -160,6 +161,15 @@ pub(crate) async fn upload(
     let mut temporary = TemporaryFile(Some(store.temporary_path(extension.as_deref())));
     let progress = upload_id.as_deref().map(|id| (app.hub.as_ref(), id));
     let hash = receive(body, &store, temporary.path(), progress, app.card_use()).await?;
+    if let Some(expected) = expected_hash_of(&headers)? {
+        if expected != hash {
+            return Err(refused(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "hash_mismatch",
+                "the file is not the one the sender meant to send",
+            ));
+        }
+    }
 
     let probed = temporary.path().to_owned();
     let checked = blocking(move || {
@@ -302,6 +312,30 @@ pub(crate) async fn write_paced(
         tokio::time::sleep(pacer.flushed(Instant::now())).await;
     }
     Ok(())
+}
+
+/// The optional hash the sender expects the file to have; one that is no SHA-256 is refused.
+fn expected_hash_of(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    let Some(value) = headers.get(CONTENT_HASH_HEADER) else {
+        return Ok(None);
+    };
+    value
+        .to_str()
+        .ok()
+        .filter(|hash| is_sha256(hash))
+        .map(|hash| Some(hash.to_ascii_lowercase()))
+        .ok_or_else(|| {
+            refused(
+                StatusCode::BAD_REQUEST,
+                "hash_invalid",
+                "the content hash is not a SHA-256",
+            )
+        })
+}
+
+/// Whether the text is a SHA-256 in hexadecimal digits.
+pub(crate) fn is_sha256(text: &str) -> bool {
+    text.len() == 64 && text.chars().all(|digit| digit.is_ascii_hexdigit())
 }
 
 /// The optional upload id; a malformed one is refused rather than ignored.

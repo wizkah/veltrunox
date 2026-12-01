@@ -7,11 +7,11 @@ mod stems;
 mod sync_state;
 
 pub use sync_state::{
-    ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_DONE_PATH, SYNC_FORMAT_VERSION,
-    SYNC_MANIFEST_PATH, SYNC_STATE_VERSION, SyncDoneDto, SyncLabelDto, SyncManifestDto,
-    SyncRecordingDto, SyncRegionDto, SyncSettingsDto, SyncStateError, change_times_from_dto,
-    change_times_to_dto, recording_state_from_dto, recording_state_to_dto, sync_recording_from_dto,
-    sync_recording_to_dto,
+    ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DONE_PATH,
+    SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_STATE_VERSION, SyncDoneDto, SyncLabelDto,
+    SyncManifestDto, SyncRecordingDto, SyncRegionDto, SyncSettingsDto, SyncStateError,
+    change_times_from_dto, change_times_to_dto, recording_state_from_dto, recording_state_to_dto,
+    sync_recording_from_dto, sync_recording_to_dto,
 };
 
 pub use models::{
@@ -96,6 +96,11 @@ pub const UPLOAD_ID_HEADER: &str = "x-upload-id";
 
 /// Longest accepted upload id.
 pub const UPLOAD_ID_MAX_LENGTH: usize = 64;
+
+/// Optional header of an upload: the SHA-256 of the file, hex encoded. An upload whose audio has
+/// another hash is refused (`hash_mismatch`); a sync sends it to be sure what arrived is what
+/// it meant to send.
+pub const CONTENT_HASH_HEADER: &str = "x-content-sha256";
 
 /// Path to start the analysis of one recording again; `{id}` is the recording id.
 pub const ANALYSIS_PATH: &str = "/api/v1/recordings/{id}/analysis";
