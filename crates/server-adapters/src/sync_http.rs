@@ -17,10 +17,11 @@ use axum::{
     routing::{get, post},
 };
 use tokio::io::AsyncReadExt;
-use veltrunox_core::{Capability, Reason};
+use veltrunox_core::{Capability, Reason, StemSource};
 use veltrunox_protocol::{
-    DeletedRecordingDto, FILE_NAME_HEADER, SYNC_AUDIO_PATH, SYNC_DONE_PATH, SYNC_FORMAT_VERSION,
-    SYNC_MANIFEST_PATH, SyncDoneDto, SyncManifestDto, sync_recording_to_dto,
+    DeletedRecordingDto, FILE_NAME_HEADER, PackageRecordingDto, SYNC_AUDIO_PATH, SYNC_DONE_PATH,
+    SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH, SYNC_STEMS_PATH, SyncDoneDto,
+    SyncManifestDto, SyncRecordingDto, sync_recording_to_dto,
 };
 use veltrunox_server_app::Counterpart;
 
@@ -31,6 +32,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(SYNC_MANIFEST_PATH, get(manifest))
         .route(SYNC_AUDIO_PATH, get(audio))
+        .route(SYNC_RECORDING_PATH, get(recording))
+        .route(SYNC_STEMS_PATH, get(stems))
         .route(SYNC_DONE_PATH, post(done))
 }
 
@@ -133,28 +136,112 @@ async fn audio(
         Some(extension) => format!("{}.{extension}", title.as_str()),
         None => title.as_str().to_owned(),
     };
-    let stream = futures_util::stream::unfold(file, |mut file| async move {
+    Ok(file_response(
+        file,
+        length,
+        (),
+        "application/octet-stream",
+        &name,
+    ))
+}
+
+/// Streams the file; `keep` lives until the last byte was sent (a temporary file, for one).
+fn file_response(
+    file: tokio::fs::File,
+    length: u64,
+    keep: impl Send + 'static,
+    content_type: &'static str,
+    name: &str,
+) -> Response {
+    let stream = futures_util::stream::unfold((file, keep), |(mut file, keep)| async move {
         let mut buffer = vec![0_u8; 1 << 16];
         match file.read(&mut buffer).await {
             Ok(0) => None,
             Ok(read) => {
                 buffer.truncate(read);
-                Some((Ok::<_, std::io::Error>(Bytes::from(buffer)), file))
+                Some((Ok::<_, std::io::Error>(Bytes::from(buffer)), (file, keep)))
             }
-            Err(error) => Some((Err(error), file)),
+            Err(error) => Some((Err(error), (file, keep))),
         }
     });
     let mut response = Response::new(Body::from_stream(stream));
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/octet-stream"),
-    );
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-    if let Ok(value) = HeaderValue::from_str(&percent_encode(&name)) {
+    if let Ok(value) = HeaderValue::from_str(&percent_encode(name)) {
         headers.insert(FILE_NAME_HEADER, value);
     }
-    Ok(response)
+    response
+}
+
+/// One recording of the library with its state and times.
+async fn recording(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path(hash): Path<String>,
+) -> Result<Json<SyncRecordingDto>, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    let sync = app.sync.clone();
+    let library = blocking(move || sync.library().map_err(|_| ApiError::Internal)).await?;
+    let side = library.recordings.get(&hash).ok_or(ApiError::NotFound)?;
+    sync_recording_to_dto(&hash, side)
+        .map(Json)
+        .ok_or(ApiError::NotFound)
+}
+
+/// One stem set of the recording as a package, the one that `STEM_PACKAGES_PATH` takes in.
+async fn stems(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path((hash, source)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    if !is_sha256(&hash) {
+        return Err(ApiError::NotFound);
+    }
+    let source = StemSource::new(&source).map_err(|_| ApiError::NotFound)?;
+    let store = app.stem_store.clone().ok_or_else(|| {
+        ApiError::Refused(
+            StatusCode::SERVICE_UNAVAILABLE,
+            Reason::coded("stems_unavailable", "stems are not set up on this server"),
+        )
+    })?;
+    let written = blocking(move || {
+        let hash = hash.to_ascii_lowercase();
+        let found = app
+            .media
+            .recording_by_hash(&hash)
+            .map_err(|_| ApiError::Internal)?
+            .ok_or(ApiError::NotFound)?;
+        // Held so that no replaced file is swept away while the package is written.
+        let _guard = store.lock();
+        let set = app
+            .stem_repository
+            .stem_set_of(found.id, &source)
+            .map_err(|_| ApiError::Internal)?
+            .filter(|set| !set.stems.is_empty())
+            .ok_or(ApiError::NotFound)?;
+        let written = store.write(
+            PackageRecordingDto {
+                content_hash: hash,
+                title: found.title.as_str().to_owned(),
+            },
+            &set,
+        )?;
+        Ok(written)
+    })
+    .await?;
+    let file = tokio::fs::File::open(written.path())
+        .await
+        .map_err(|_| ApiError::Internal)?;
+    let length = file.metadata().await.map_err(|_| ApiError::Internal)?.len();
+    Ok(file_response(
+        file,
+        length,
+        written,
+        "application/zip",
+        "stems.zip",
+    ))
 }
 
 /// Encodes everything but letters, digits and `-_.~` as `%XX` over the UTF-8 bytes.

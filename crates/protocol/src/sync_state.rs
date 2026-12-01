@@ -192,6 +192,11 @@ pub const SYNC_MANIFEST_PATH: &str = "/api/v1/sync/manifest";
 /// comes back in `FILE_NAME_HEADER`). To add a recording to a server, a sync sends the file to
 /// `RECORDINGS_PATH` with `FILE_NAME_HEADER` and `CONTENT_HASH_HEADER`.
 pub const SYNC_AUDIO_PATH: &str = "/api/v1/sync/audio/{hash}";
+/// One recording of the manifest by the hash of its audio (`GET`, `SyncRecordingDto`).
+pub const SYNC_RECORDING_PATH: &str = "/api/v1/sync/recordings/{hash}";
+/// One stem set of a recording as a package (`GET`, a ZIP file); `{source}` names the set. A
+/// package is added to a server by `STEM_PACKAGES_PATH`, which finds the recording by its hash.
+pub const SYNC_STEMS_PATH: &str = "/api/v1/sync/stems/{hash}/{source}";
 pub const SYNC_DONE_PATH: &str = "/api/v1/sync/done";
 
 /// Server times (milliseconds since 1970) of the changes and deletions of one recording.
