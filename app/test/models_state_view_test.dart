@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/features/models/model_models.dart';
-import 'package:veltrunox_app/features/models/models_controller.dart';
 import 'package:veltrunox_app/features/models/models_source.dart';
 import 'package:veltrunox_app/features/models/models_state_view.dart';
 import 'package:veltrunox_app/features/models/models_texts.dart';
