@@ -591,3 +591,13 @@ Environment: Ubuntu 26.04 in WSL2 on the same machine, the RTX 4080 visible to i
 - The server of the release downloaded the structure model from its original source.
 
 Limits: the OpenVINO archive had been downloaded before; the release was not installed with `install.sh`; nothing listened to; no real Linux machine without WSL.
+
+## Graphics card through the server, and the settings (2026-12-01)
+
+Environment: as for Linux above; release builds of server and analyzer with an empty data directory; the Demucs 4 weights placed by hand.
+
+- `models download cuda` fetched the eight packages (1562 MB, checksums passed) in 266 s and unpacked them to 2.4 GB.
+- Over HTTP the recording of 268 s was split with Demucs 4 with the switch on in 18 s (largest graphics memory 5.5 GB) and with it off in 44 s (no graphics memory). Deleting the download left the card not ready.
+- On Windows the web interface of a test server was looked at in a browser: the gear appears for the admin, the settings show “Graphics card” with the switch disabled while the libraries are missing, and “Models” with `mel4`.
+
+Limits: the libraries were not downloaded by the product on Windows; the switch and the downloads were not operated in the interface; the desktop application was not operated.
