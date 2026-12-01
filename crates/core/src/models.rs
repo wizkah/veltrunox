@@ -1,6 +1,7 @@
 //! The catalogue of the models the server can download for the analysis (ADR-018): where
 //! each comes from, how large it is, its checksum and the terms its source states.
 
+use crate::graphics_card::{GRAPHICS_CARD_COMPLETE, GRAPHICS_CARD_ID, libraries};
 use crate::stems::SplitModel;
 
 /// The weights file of a model of one file, within the folder of the model.
@@ -23,6 +24,8 @@ const STRUCTURE_FILES: [&str; 8] = [
 pub enum CatalogueModel {
     Split(SplitModel),
     Structure,
+    /// Not a network: what Demucs needs on an `NVIDIA` card.
+    GraphicsCard,
 }
 
 impl CatalogueModel {
@@ -30,7 +33,7 @@ impl CatalogueModel {
         SplitModel::ALL
             .into_iter()
             .map(Self::Split)
-            .chain([Self::Structure])
+            .chain([Self::Structure, Self::GraphicsCard])
     }
 
     /// Its name in requests, for the analysis program and of its folder.
@@ -38,6 +41,7 @@ impl CatalogueModel {
         match self {
             Self::Split(model) => model.id(),
             Self::Structure => STRUCTURE_ID,
+            Self::GraphicsCard => GRAPHICS_CARD_ID,
         }
     }
 
@@ -45,11 +49,13 @@ impl CatalogueModel {
         Self::all().find(|model| model.id() == id)
     }
 
-    /// The files within its folder that make it up, with `/` between folder and name.
+    /// The files within its folder that show it is there, with `/` between folder and
+    /// name.
     pub const fn files(self) -> &'static [&'static str] {
         match self {
             Self::Split(_) => &[MODEL_FILE],
             Self::Structure => &STRUCTURE_FILES,
+            Self::GraphicsCard => &[GRAPHICS_CARD_COMPLETE],
         }
     }
 
@@ -57,7 +63,7 @@ impl CatalogueModel {
     pub const fn fits_in(self, memory_bytes: u64) -> bool {
         match self {
             Self::Split(model) => model.fits_in(memory_bytes),
-            Self::Structure => true,
+            Self::Structure | Self::GraphicsCard => true,
         }
     }
 }
@@ -81,6 +87,8 @@ pub enum ModelTerms {
     Mit,
     /// Creative Commons Attribution-NonCommercial-ShareAlike 4.0.
     CcByNcSa,
+    /// `NVIDIA`'s own terms for its libraries.
+    Nvidia,
 }
 
 impl ModelTerms {
@@ -92,6 +100,7 @@ impl ModelTerms {
             Self::Unknown => "unknown",
             Self::Mit => "mit",
             Self::CcByNcSa => "cc_by_nc_sa",
+            Self::Nvidia => "nvidia",
         }
     }
 }
@@ -99,7 +108,8 @@ impl ModelTerms {
 /// One file of a model at its original source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelFile {
-    /// Within the folder of the model, one of `CatalogueModel::files`.
+    /// Within the folder of the model: one of `CatalogueModel::files`, or a package that
+    /// is unpacked and then removed.
     pub name: &'static str,
     pub url: String,
     pub bytes: u64,
@@ -255,5 +265,6 @@ pub fn model_catalogue() -> Vec<ModelEntry> {
             ModelTerms::Mit,
         ),
         structure(),
+        libraries(),
     ]
 }

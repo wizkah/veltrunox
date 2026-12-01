@@ -280,7 +280,10 @@ mod tests {
     #[test]
     fn the_catalogue_offers_the_files_the_recipes_were_made_from() {
         let graphs = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphs");
-        for entry in veltrunox_core::model_catalogue() {
+        let networks = veltrunox_core::model_catalogue()
+            .into_iter()
+            .filter(|entry| entry.model != veltrunox_core::CatalogueModel::GraphicsCard);
+        for entry in networks {
             for (fold, file) in entry.files.iter().enumerate() {
                 // One recipe per file; a model of one file has one of the plain name.
                 let name = if entry.files.len() == 1 {

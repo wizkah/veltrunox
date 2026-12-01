@@ -98,7 +98,7 @@ async fn server(offered: ModelEntry) -> Server {
             Some((program.as_path(), models.as_path())),
             None,
         )))
-        .with_models(vec![offered], &models);
+        .with_models(vec![offered], &models, false);
     let url = serve(router(app)).await;
     Server {
         link: HttpServerLink::with_token(&url, None),
@@ -268,7 +268,11 @@ async fn a_model_that_a_splitting_job_needs_is_not_deleted() {
             .unwrap(),
         )
         .with_stem_analysis(Arc::new(Busy(std::sync::Mutex::new(waiting))))
-        .with_models(vec![entry("http://127.0.0.1:9".to_owned(), 1)], &models);
+        .with_models(
+            vec![entry("http://127.0.0.1:9".to_owned(), 1)],
+            &models,
+            false,
+        );
     let link = HttpServerLink::with_token(&serve(router(app)).await, None);
     link.request_stem_analysis(RecordingId::new(1), SPLIT)
         .await

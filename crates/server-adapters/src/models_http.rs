@@ -10,12 +10,13 @@ use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use std::sync::Arc;
 use veltrunox_core::{Capability, CatalogueModel, Reason, Refusal};
 use veltrunox_protocol::{
-    MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto, ModelListDto, ModelStateDto,
+    GRAPHICS_CARD_PATH, GraphicsCardDto, MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto,
+    ModelListDto, ModelStateDto, UseGraphicsCardDto,
 };
 use veltrunox_server_app::{DownloadFailure, ModelError, ModelState, ModelStatus};
 
@@ -24,6 +25,21 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(MODELS_PATH, get(list))
         .route(MODEL_PATH, delete(remove))
         .route(MODEL_DOWNLOAD_PATH, post(download).delete(cancel))
+        .route(GRAPHICS_CARD_PATH, put(use_graphics_card))
+}
+
+async fn use_graphics_card(
+    State(app): State<AppState>,
+    caller: Caller,
+    Json(body): Json<UseGraphicsCardDto>,
+) -> Result<StatusCode, ApiError> {
+    caller.require(Capability::ManageModels)?;
+    let models = models_of(&app)?;
+    blocking(move || {
+        models.service.set_graphics_card_enabled(body.enabled)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 impl From<ModelError> for ApiError {
@@ -62,12 +78,16 @@ async fn list(State(app): State<AppState>, caller: Caller) -> Result<Json<ModelL
         return Ok(Json(ModelListDto {
             available: false,
             models: Vec::new(),
+            graphics_card: None,
         }));
     };
     blocking(move || {
         Ok(Json(ModelListDto {
             available: true,
             models: models.service.list().into_iter().map(model_dto).collect(),
+            graphics_card: models
+                .graphics_card()
+                .map(|(enabled, ready)| GraphicsCardDto { enabled, ready }),
         }))
     })
     .await

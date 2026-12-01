@@ -4,6 +4,7 @@
 pub mod config;
 mod core;
 pub mod embedded;
+mod graphics_card;
 mod serve;
 mod tls;
 mod web;

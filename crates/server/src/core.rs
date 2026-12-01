@@ -1,8 +1,8 @@
 //! Wires the adapters to one running core: library, playback, analysis, accounts.
 
-use crate::config::Config;
+use crate::{config::Config, graphics_card};
 use std::{error::Error, path::PathBuf, sync::Arc};
-use veltrunox_core::{ModelEntry, RecordingTitle, model_catalogue};
+use veltrunox_core::{CatalogueModel, ModelEntry, RecordingTitle, model_catalogue};
 use veltrunox_server_adapters::{
     AppState, Argon2Hasher, AudioFiles, AudioPlayback, ChosenSeparator, ProgramSeparator,
     RandomTokens, SqliteStore, StemStore, SystemClock, SystemWallClock, UnpackedCache, UploadStore,
@@ -106,7 +106,9 @@ pub fn start_core(config: &Config, seed: Seed) -> Result<AppState, Box<dyn Error
     let app = if downloadable.is_empty() {
         app
     } else {
-        app.with_models(downloadable, &config.model_directory())
+        let card =
+            delivered_analyzer(config).is_some_and(|program| graphics_card::delivered(&program));
+        app.with_models(downloadable, &config.model_directory(), card)
     };
     watch_end(&app);
     queue_pending_analyses(&app);
@@ -128,7 +130,10 @@ pub fn downloadable_models(config: &Config) -> Vec<ModelEntry> {
     let memory = physical_memory();
     model_catalogue()
         .into_iter()
-        .filter(|entry| ChosenSeparator::has_graph(&program, entry.model))
+        .filter(|entry| match entry.model {
+            CatalogueModel::GraphicsCard => graphics_card::usable(memory),
+            model => ChosenSeparator::has_graph(&program, model),
+        })
         .filter(|entry| entry.model.fits_in(memory))
         .collect()
 }

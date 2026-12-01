@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use veltrunox_core::GRAPHICS_CARD_VARIABLE;
 
 /// The folder of `OpenVINO`'s libraries beside the program.
 const OPENVINO: &str = "openvino";
@@ -46,6 +47,16 @@ fn searched_first(delivered: &[PathBuf], before: Option<OsString>) -> Option<OsS
     env::join_paths(folders).ok()
 }
 
+/// The folder with what the graphics card needs: the one that is named, none for an empty
+/// name, else `delivered`.
+fn graphics_card_libraries(named: Option<OsString>, delivered: PathBuf) -> PathBuf {
+    match named {
+        // No file lies in the folder without a name.
+        Some(folder) => PathBuf::from(folder),
+        None => delivered,
+    }
+}
+
 /// Lets the process of `command` find what lies beside `program`. Without such a delivery
 /// the system finds the runtime as it does otherwise. With `graphics`, and a folder `cuda`
 /// beside the program, the process is told to try the graphics card with what lies there.
@@ -64,8 +75,8 @@ pub fn add_delivered(command: &mut Command, program: &Path, graphics: bool) {
         return;
     }
     let mut folders = Vec::new();
-    let cuda = beside(CUDA);
-    if graphics && cuda.join(CUDA_ONNX_RUNTIME).is_file() {
+    let cuda = graphics_card_libraries(env::var_os(GRAPHICS_CARD_VARIABLE), beside(CUDA));
+    if graphics && !cuda.as_os_str().is_empty() && cuda.join(CUDA_ONNX_RUNTIME).is_file() {
         command
             .env(ONNX_RUNTIME, cuda.join(CUDA_ONNX_RUNTIME))
             .env(WITH_CUDA, "1");
@@ -85,6 +96,15 @@ pub fn add_delivered(command: &mut Command, program: &Path, graphics: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_named_folder_wins_and_an_empty_name_means_none() {
+        let delivered = PathBuf::from("beside");
+        let named = |name: &str| graphics_card_libraries(Some(name.into()), delivered.clone());
+        assert_eq!(graphics_card_libraries(None, delivered.clone()), delivered);
+        assert_eq!(named("data"), PathBuf::from("data"));
+        assert!(named("").as_os_str().is_empty());
+    }
 
     #[cfg(not(target_os = "macos"))]
     #[test]

@@ -1,6 +1,7 @@
 //! Stem analysis jobs (ADR-015): the external program and the queue that runs one job at a
 //! time and imports what it wrote.
 
+use crate::model_files::graphics_card_folder;
 use crate::stem_package::{StemStore, read_structure};
 use crate::unpacked::UnpackQueue;
 use std::{
@@ -13,6 +14,7 @@ use std::{
     thread,
     time::Duration,
 };
+use veltrunox_core::GRAPHICS_CARD_VARIABLE;
 use veltrunox_core::{CatalogueModel, RecordingId, SplitModel};
 use veltrunox_server_app::{
     MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository, StemRepository,
@@ -121,6 +123,9 @@ impl StemSeparator for ProgramSeparator {
         }
         if let Some(models) = &self.models {
             command.arg("--models").arg(models);
+            if let Some(folder) = graphics_card_folder(models) {
+                command.env(GRAPHICS_CARD_VARIABLE, folder);
+            }
         }
         self.run(command, report)
     }
@@ -408,13 +413,18 @@ impl StemJobs {
 
     /// Whether a job that splits with the model waits or runs.
     pub fn uses(&self, model: CatalogueModel) -> bool {
-        let task = match model {
-            CatalogueModel::Split(model) => StemTask::Split(model),
-            CatalogueModel::Structure => StemTask::Regions,
+        // Of the networks only Demucs uses the graphics card.
+        let needs = |task: StemTask| match model {
+            CatalogueModel::Split(model) => task == StemTask::Split(model),
+            CatalogueModel::Structure => task == StemTask::Regions,
+            CatalogueModel::GraphicsCard => matches!(
+                task,
+                StemTask::Split(SplitModel::DemucsFour | SplitModel::DemucsSix)
+            ),
         };
         lock(&self.states)
             .values()
-            .any(|job| job.task == task && !matches!(job.state, JobState::Failed(_)))
+            .any(|job| needs(job.task) && !matches!(job.state, JobState::Failed(_)))
     }
 
     /// Queues the job unless one for the recording waits or runs already.

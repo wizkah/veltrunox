@@ -9,6 +9,8 @@ pub struct Models {
     pub(crate) service: Arc<ModelService>,
     files: Arc<ModelFiles>,
     broadcast: Arc<dyn PlaybackBroadcast>,
+    /// Whether the libraries of the graphics card came with the program.
+    delivered_card: bool,
 }
 
 impl Models {
@@ -16,6 +18,7 @@ impl Models {
         entries: Vec<ModelEntry>,
         files: ModelFiles,
         broadcast: Arc<dyn PlaybackBroadcast>,
+        delivered_card: bool,
     ) -> Self {
         files.remove_leftovers();
         let files = Arc::new(files);
@@ -23,7 +26,23 @@ impl Models {
             service: Arc::new(ModelService::new(entries, files.clone())),
             files,
             broadcast,
+            delivered_card,
         }
+    }
+
+    /// The switch of the graphics card, if there is a card to switch: whether it is on,
+    /// and whether its libraries are there.
+    pub(crate) fn graphics_card(&self) -> Option<(bool, bool)> {
+        let installed = self.service.graphics_card_installed();
+        let offered = self
+            .service
+            .list()
+            .iter()
+            .any(|status| status.entry.model == CatalogueModel::GraphicsCard);
+        (offered || self.delivered_card).then(|| {
+            let ready = installed || self.delivered_card;
+            (self.service.graphics_card_enabled(), ready)
+        })
     }
 
     /// Starts the download of a model; it runs on after this returns.

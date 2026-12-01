@@ -6,7 +6,8 @@ mod models;
 mod stems;
 
 pub use models::{
-    MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto, ModelListDto, ModelStateDto,
+    GRAPHICS_CARD_PATH, GraphicsCardDto, MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto,
+    ModelListDto, ModelStateDto, UseGraphicsCardDto,
 };
 
 pub use stems::{

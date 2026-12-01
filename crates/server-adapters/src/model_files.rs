@@ -1,6 +1,8 @@
 //! The models of the analysis on disk, a folder per model, and fetching them from their
 //! source (ADR-018). A model is there once its file is complete and has the right checksum.
 
+mod unpack;
+
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -10,8 +12,24 @@ use std::{
     time::Duration,
 };
 pub use veltrunox_core::MODEL_FILE;
-use veltrunox_core::{CatalogueModel, ModelFile};
+use veltrunox_core::{CatalogueModel, GRAPHICS_CARD_LIBRARIES, ModelFile};
 use veltrunox_server_app::{Download, DownloadFailure, ModelStore, StorageError};
+
+/// Present while the graphics card is to be left alone.
+const GRAPHICS_CARD_OFF: &str = "graphics-card-off";
+
+/// What the analysis program is told about the graphics card, with the models in
+/// `directory`: an empty path to leave it alone, `None` to use what lies beside the
+/// program.
+pub(crate) fn graphics_card_folder(directory: &Path) -> Option<PathBuf> {
+    if directory.join(GRAPHICS_CARD_OFF).is_file() {
+        return Some(PathBuf::new());
+    }
+    let files = ModelFiles::new(directory);
+    files
+        .is_installed(CatalogueModel::GraphicsCard)
+        .then(|| files.file(CatalogueModel::GraphicsCard, GRAPHICS_CARD_LIBRARIES))
+}
 
 /// Ends the name of a file that is still being written.
 const PARTIAL: &str = "part";
@@ -44,6 +62,10 @@ impl ModelFiles {
     /// Removes what downloads left behind that did not come to an end, as when the program
     /// was ended during one.
     pub fn remove_leftovers(&self) {
+        // Packages and half unpacked libraries are of no use.
+        if !self.is_installed(CatalogueModel::GraphicsCard) {
+            let _ = fs::remove_dir_all(self.folder(CatalogueModel::GraphicsCard));
+        }
         for model in CatalogueModel::all() {
             for name in model.files() {
                 let file = self.file(model, name);
@@ -89,6 +111,9 @@ impl ModelFiles {
             }
             before += file.bytes;
         }
+        if outcome.is_ok() && model == CatalogueModel::GraphicsCard {
+            outcome = unpack::libraries(download, &self.folder(model));
+        }
         if outcome.is_err() {
             // The model was not there before, or nothing would have been fetched.
             let _ = fs::remove_dir_all(self.folder(model));
@@ -112,6 +137,23 @@ impl ModelStore for ModelFiles {
             }
             _ => Ok(()),
         }
+    }
+
+    fn graphics_card_enabled(&self) -> bool {
+        !self.directory.join(GRAPHICS_CARD_OFF).is_file()
+    }
+
+    fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), StorageError> {
+        let marker = self.directory.join(GRAPHICS_CARD_OFF);
+        let written = if enabled {
+            match fs::remove_file(marker) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            }
+        } else {
+            fs::create_dir_all(&self.directory).and_then(|()| fs::write(marker, []))
+        };
+        written.map_err(|error| StorageError(error.to_string()))
     }
 }
 
@@ -186,4 +228,44 @@ fn receive(
     }
     unless_cancelled(download)?;
     file.sync_all().map_err(storage_failure)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_card_is_used_where_its_libraries_are_unless_switched_off() {
+        let directory = tempfile::tempdir().unwrap();
+        let models = directory.path();
+        let files = ModelFiles::new(models);
+        // Nothing said: what lies beside the program counts.
+        assert!(files.graphics_card_enabled());
+        assert_eq!(graphics_card_folder(models), None);
+
+        let libraries = models.join("cuda/libraries");
+        fs::create_dir_all(&libraries).unwrap();
+        fs::write(libraries.join("complete"), []).unwrap();
+        assert_eq!(graphics_card_folder(models), Some(libraries.clone()));
+
+        files.set_graphics_card_enabled(false).unwrap();
+        assert!(!files.graphics_card_enabled());
+        assert_eq!(graphics_card_folder(models), Some(PathBuf::new()));
+
+        files.set_graphics_card_enabled(true).unwrap();
+        files.set_graphics_card_enabled(true).unwrap();
+        assert_eq!(graphics_card_folder(models), Some(libraries));
+    }
+
+    #[test]
+    fn libraries_that_were_not_unpacked_to_the_end_are_removed() {
+        let directory = tempfile::tempdir().unwrap();
+        let half = directory.path().join("cuda/libraries");
+        fs::create_dir_all(&half).unwrap();
+        fs::write(half.join("one.dll"), []).unwrap();
+
+        ModelFiles::new(directory.path()).remove_leftovers();
+
+        assert!(!directory.path().join("cuda").exists());
+    }
 }

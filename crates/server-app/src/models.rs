@@ -121,6 +121,20 @@ impl ModelService {
         }
     }
 
+    pub fn graphics_card_enabled(&self) -> bool {
+        self.store.graphics_card_enabled()
+    }
+
+    /// Whether the graphics card is used from the next job on.
+    pub fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), ModelError> {
+        Ok(self.store.set_graphics_card_enabled(enabled)?)
+    }
+
+    /// Whether its libraries have been downloaded.
+    pub fn graphics_card_installed(&self) -> bool {
+        self.store.is_installed(CatalogueModel::GraphicsCard)
+    }
+
     /// Accepts the download of a model that is neither installed nor on its way.
     pub fn start(&self, model: CatalogueModel) -> Result<Download, ModelError> {
         let entry = self.entry(model)?.clone();
@@ -213,6 +227,14 @@ mod tests {
 
         fn delete(&self, model: CatalogueModel) -> Result<(), StorageError> {
             self.0.lock().unwrap().remove(&model);
+            Ok(())
+        }
+
+        fn graphics_card_enabled(&self) -> bool {
+            true
+        }
+
+        fn set_graphics_card_enabled(&self, _: bool) -> Result<(), StorageError> {
             Ok(())
         }
     }

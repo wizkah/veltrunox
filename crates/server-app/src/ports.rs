@@ -110,6 +110,9 @@ pub trait ModelStore: Send + Sync {
     fn is_installed(&self, model: CatalogueModel) -> bool;
     /// Removes the model with everything made from it; fine if it is not there.
     fn delete(&self, model: CatalogueModel) -> Result<(), StorageError>;
+    /// Whether the graphics card is to be used where it can be; so until switched off.
+    fn graphics_card_enabled(&self) -> bool;
+    fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), StorageError>;
 }
 
 /// Port: separates an audio file into stems and finds the structure of a recording from its

@@ -228,11 +228,19 @@ impl AppState {
     }
 
     /// Downloads the models of `entries` into `directory` and deletes them there.
-    pub fn with_models(mut self, entries: Vec<ModelEntry>, directory: &Path) -> Self {
+    /// `delivered_card` says that the libraries of the graphics card came with the
+    /// program.
+    pub fn with_models(
+        mut self,
+        entries: Vec<ModelEntry>,
+        directory: &Path,
+        delivered_card: bool,
+    ) -> Self {
         self.models = Some(Arc::new(Models::new(
             entries,
             ModelFiles::new(directory),
             self.hub.clone(),
+            delivered_card,
         )));
         self
     }
