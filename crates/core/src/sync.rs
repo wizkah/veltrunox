@@ -761,9 +761,65 @@ pub fn resulting_states(
             }
         }
     }
-    keep_a_selection(&mut local_after, local);
-    keep_a_selection(&mut remote_after, remote);
+    fix_selection(&mut local_after, local);
+    fix_selection(&mut remote_after, remote);
     (local_after, remote_after)
+}
+
+/// The state both sides agree on after a sync, to be kept as its base. What the two sides have
+/// in common is taken as it is. What still differs (a conflict nobody decided, a stem set that
+/// differs, a change that could not be made) keeps what the earlier base said, or is left out,
+/// so that the next merge finds it again. Without an earlier base and with a difference in the
+/// title or the settings, there is no base to keep.
+pub fn agreed_state(
+    before: Option<&RecordingState>,
+    local: &RecordingState,
+    remote: &RecordingState,
+) -> Option<RecordingState> {
+    if local == remote {
+        return Some(local.clone());
+    }
+    fn items<K: Ord + Clone, T: PartialEq + Clone>(
+        before: Option<&BTreeMap<K, T>>,
+        local: &BTreeMap<K, T>,
+        remote: &BTreeMap<K, T>,
+    ) -> BTreeMap<K, T> {
+        let keys: BTreeSet<&K> = local
+            .keys()
+            .chain(remote.keys())
+            .chain(before.into_iter().flat_map(BTreeMap::keys))
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| {
+                let agreed = match (local.get(key), remote.get(key)) {
+                    (Some(l), Some(r)) if l == r => Some(l),
+                    _ => before.and_then(|before| before.get(key)),
+                };
+                agreed.map(|value| (key.clone(), value.clone()))
+            })
+            .collect()
+    }
+    let title = if local.title == remote.title {
+        local.title.clone()
+    } else {
+        before?.title.clone()
+    };
+    let settings = if local.settings == remote.settings {
+        local.settings.clone()
+    } else {
+        before?.settings.clone()
+    };
+    Some(RecordingState {
+        title,
+        settings,
+        labels: items(before.map(|b| &b.labels), &local.labels, &remote.labels),
+        regions: items(before.map(|b| &b.regions), &local.regions, &remote.regions),
+        stem_sets: items(
+            before.map(|b| &b.stem_sets),
+            &local.stem_sets,
+            &remote.stem_sets,
+        ),
+    })
 }
 
 /// The side an effect changes.
@@ -776,7 +832,7 @@ fn effect_side<T>(effect: &Effect<T>) -> Side {
 
 /// With stem sets, one of them is selected: the one the state names, else the one the side had,
 /// else the first. Without any, none is.
-fn keep_a_selection(state: &mut RecordingState, before: &RecordingState) {
+pub fn fix_selection(state: &mut RecordingState, before: &RecordingState) {
     let valid = |source: &Option<StemSource>| {
         source
             .as_ref()
@@ -1623,5 +1679,85 @@ mod resulting_tests {
         let plan = plan_of(None, &broken, &other);
         let (after, _) = resulting_states(&broken, &other, &plan);
         assert_eq!(after.settings.selected_stems, None);
+    }
+}
+
+#[cfg(test)]
+mod agreed_tests {
+    use super::*;
+
+    fn uid(text: &str) -> Uid {
+        Uid::new(text).unwrap()
+    }
+
+    fn state(title: &str) -> RecordingState {
+        RecordingState {
+            title: RecordingTitle::new(title).unwrap(),
+            settings: SyncSettings {
+                playback: PlaybackSettings::default(),
+                selected_stems: None,
+            },
+            labels: BTreeMap::new(),
+            regions: BTreeMap::new(),
+            stem_sets: BTreeMap::new(),
+        }
+    }
+
+    fn label(at: u64) -> SyncLabel {
+        SyncLabel {
+            name: BookmarkName::new("L").unwrap(),
+            position: Millis::new(at),
+        }
+    }
+
+    #[test]
+    fn equal_sides_are_the_new_base() {
+        let both = state("Song");
+        assert_eq!(agreed_state(None, &both, &both), Some(both));
+    }
+
+    #[test]
+    fn what_still_differs_keeps_the_old_base_or_stays_out() {
+        let mut before = state("Song");
+        before.labels.insert(uid("a"), label(1));
+        before.labels.insert(uid("gone"), label(2));
+
+        let mut local = before.clone();
+        local.labels.insert(uid("a"), label(5)); // undecided conflict
+        local.labels.insert(uid("mine"), label(7)); // agreed below
+        local.labels.remove(&uid("gone")); // not removed on the other side yet
+        let mut remote = before.clone();
+        remote.labels.insert(uid("a"), label(9));
+        remote.labels.insert(uid("mine"), label(7));
+
+        let agreed = agreed_state(Some(&before), &local, &remote).unwrap();
+        assert_eq!(
+            agreed.labels[&uid("a")],
+            label(1),
+            "the conflict stays open"
+        );
+        assert_eq!(agreed.labels[&uid("mine")], label(7));
+        assert_eq!(
+            agreed.labels[&uid("gone")],
+            label(2),
+            "the removal is still to do"
+        );
+    }
+
+    #[test]
+    fn an_item_only_one_side_has_and_no_base_knows_stays_out() {
+        let before = state("Song");
+        let mut local = before.clone();
+        local.labels.insert(uid("new"), label(3));
+        let agreed = agreed_state(Some(&before), &local, &before).unwrap();
+        assert!(agreed.labels.is_empty());
+    }
+
+    #[test]
+    fn different_titles_without_a_base_leave_no_base() {
+        assert_eq!(agreed_state(None, &state("A"), &state("B")), None);
+        let before = state("Old");
+        let agreed = agreed_state(Some(&before), &state("A"), &state("B")).unwrap();
+        assert_eq!(agreed.title.as_str(), "Old");
     }
 }

@@ -258,6 +258,16 @@ impl SyncStateRepository for SqliteStore {
         transaction.commit().map_err(storage)
     }
 
+    fn ensure_counterpart(&self, instance_id: &str, name: &str) -> Result<(), StorageError> {
+        self.connection()
+            .execute(
+                "INSERT OR IGNORE INTO sync_counterparts (instance_id, name, synced_until_ms) \n                 VALUES (?1, ?2, 0)",
+                params![instance_id, name],
+            )
+            .map_err(storage)?;
+        Ok(())
+    }
+
     fn forget_counterpart(&self, instance_id: &str) -> Result<bool, StorageError> {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;

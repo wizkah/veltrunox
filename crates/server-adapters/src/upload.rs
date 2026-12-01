@@ -23,7 +23,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::io::AsyncWriteExt;
-use veltrunox_core::{Capability, Reason, RecordingTitle};
+use veltrunox_core::{Capability, Reason, Recording, RecordingTitle};
 use veltrunox_protocol::{
     CONTENT_HASH_HEADER, FILE_NAME_HEADER, UPLOAD_ID_HEADER, UPLOAD_ID_MAX_LENGTH,
     UploadedRecordingDto,
@@ -85,7 +85,7 @@ impl UploadStore {
         Ok(removed)
     }
 
-    fn temporary_path(&self, extension: Option<&str>) -> PathBuf {
+    pub(crate) fn temporary_path(&self, extension: Option<&str>) -> PathBuf {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -100,7 +100,7 @@ impl UploadStore {
         })
     }
 
-    fn final_path(&self, hash: &str, extension: Option<&str>) -> PathBuf {
+    pub(crate) fn final_path(&self, hash: &str, extension: Option<&str>) -> PathBuf {
         self.directory.join(match extension {
             Some(extension) => format!("{hash}.{extension}"),
             None => hash.to_owned(),
@@ -109,14 +109,14 @@ impl UploadStore {
 }
 
 /// Removes the file when dropped, unless it was handed over to the store.
-struct TemporaryFile(Option<PathBuf>);
+pub(crate) struct TemporaryFile(pub(crate) Option<PathBuf>);
 
 impl TemporaryFile {
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         self.0.as_deref().unwrap_or(Path::new(""))
     }
 
-    fn keep(&mut self) {
+    pub(crate) fn keep(&mut self) {
         self.0 = None;
     }
 }
@@ -158,7 +158,7 @@ pub(crate) async fn upload(
         return Err(too_large(store.max_bytes));
     }
 
-    let mut temporary = TemporaryFile(Some(store.temporary_path(extension.as_deref())));
+    let temporary = TemporaryFile(Some(store.temporary_path(extension.as_deref())));
     let progress = upload_id.as_deref().map(|id| (app.hub.as_ref(), id));
     let hash = receive(body, &store, temporary.path(), progress, app.card_use()).await?;
     if expected_hash_of(&headers)?.is_some_and(|expected| expected != hash) {
@@ -169,53 +169,13 @@ pub(crate) async fn upload(
         ));
     }
 
-    let probed = temporary.path().to_owned();
-    let checked = blocking(move || {
-        probe_file(&probed).map_err(|error| {
-            refused(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "audio_unsupported",
-                &format!("this is not audio the server can read: {error}"),
-            )
+    let (recording, existing) = {
+        let app = app.clone();
+        blocking(move || {
+            add_audio_file(&app, &store, temporary, title, extension.as_deref(), &hash)
         })
-    })
-    .await;
-    checked?;
-
-    let catalog = app.media.clone();
-    let final_path = store.final_path(&hash, extension.as_deref());
-    let source = temporary.path().to_owned();
-    let (recording, existing) = blocking(move || {
-        if let Some(known) = catalog
-            .recording_by_hash(&hash)
-            .map_err(|_| ApiError::Internal)?
-        {
-            return Ok((known, true));
-        }
-        fs::rename(&source, &final_path).map_err(|_| ApiError::Internal)?;
-        match catalog
-            .add_media(title, &final_path, &hash)
-            .map_err(|_| ApiError::Internal)?
-        {
-            Some(added) => Ok((added, false)),
-            // Another upload of the same audio finished first and owns the file now.
-            None => catalog
-                .recording_by_hash(&hash)
-                .map_err(|_| ApiError::Internal)?
-                .map(|known| (known, true))
-                .ok_or(ApiError::Internal),
-        }
-    })
-    .await?;
-    if !existing {
-        // The file now lives in the store; a duplicate's temporary file is removed on drop.
-        temporary.keep();
-        app.hub.library_changed();
-        app.analysis_queue.enqueue(recording.id);
-        if let Some(unpacker) = &app.unpacker {
-            unpacker.enqueue(recording.id);
-        }
-    }
+        .await?
+    };
     let status = if existing {
         StatusCode::OK
     } else {
@@ -229,6 +189,58 @@ pub(crate) async fn upload(
             existing,
         }),
     ))
+}
+
+/// Checks that the server can read the audio file, and makes a recording of it unless one with
+/// the same audio exists. The file goes into the store, or is removed. Blocking.
+pub(crate) fn add_audio_file(
+    app: &AppState,
+    store: &UploadStore,
+    mut temporary: TemporaryFile,
+    title: RecordingTitle,
+    extension: Option<&str>,
+    hash: &str,
+) -> Result<(Recording, bool), ApiError> {
+    probe_file(temporary.path()).map_err(|error| {
+        refused(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "audio_unsupported",
+            &format!("this is not audio the server can read: {error}"),
+        )
+    })?;
+    let catalog = app.media.clone();
+    if let Some(known) = catalog
+        .recording_by_hash(hash)
+        .map_err(|_| ApiError::Internal)?
+    {
+        return Ok((known, true));
+    }
+    let final_path = store.final_path(hash, extension);
+    fs::rename(temporary.path(), &final_path).map_err(|_| ApiError::Internal)?;
+    let (recording, existing) = match catalog
+        .add_media(title, &final_path, hash)
+        .map_err(|_| ApiError::Internal)?
+    {
+        Some(added) => (added, false),
+        // Another upload of the same audio finished first and owns the file now.
+        None => (
+            catalog
+                .recording_by_hash(hash)
+                .map_err(|_| ApiError::Internal)?
+                .ok_or(ApiError::Internal)?,
+            true,
+        ),
+    };
+    if !existing {
+        // The file now lives in the store; a duplicate's temporary file is removed on drop.
+        temporary.keep();
+        app.hub.library_changed();
+        app.analysis_queue.enqueue(recording.id);
+        if let Some(unpacker) = &app.unpacker {
+            unpacker.enqueue(recording.id);
+        }
+    }
+    Ok((recording, existing))
 }
 
 fn too_large(limit: u64) -> ApiError {

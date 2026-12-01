@@ -32,6 +32,8 @@ pub struct AppState {
     pub stem_repository: Arc<dyn StemRepository>,
     /// What a library sync reads of this server.
     pub sync: Arc<SyncService>,
+    /// What a library sync remembers; its peer, counterparts and bases.
+    pub sync_state: Arc<dyn SyncStateRepository>,
     /// `None` takes and gives no stem packages.
     pub stem_store: Option<Arc<StemStore>>,
     /// `None` cannot analyse: no program is configured.
@@ -163,6 +165,7 @@ impl AppState {
             recordings: store.clone(),
             media: store.clone(),
             stem_repository: store.clone(),
+            sync_state: store.clone(),
             sync: Arc::new(SyncService::new(
                 store.clone(),
                 store.clone(),

@@ -168,9 +168,19 @@ impl SyncService {
         Ok(Some(SideRecording::present(state, times)))
     }
 
+    /// The time of this server, on the clock that stamps its changes.
+    pub fn server_time_ms(&self) -> Result<u64, StorageError> {
+        self.state.server_time_ms()
+    }
+
     /// The identity of this server.
     pub fn instance_id(&self) -> Result<String, StorageError> {
         self.state.instance_id()
+    }
+
+    /// Knows the counterpart before the sync with it is complete; see `SyncStateRepository`.
+    pub fn ensure_counterpart(&self, instance_id: &str, name: &str) -> Result<(), StorageError> {
+        self.state.ensure_counterpart(instance_id, name)
     }
 
     /// Notes that a sync with the counterpart is complete; see `SyncStateRepository`.

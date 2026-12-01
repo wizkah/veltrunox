@@ -86,22 +86,7 @@ async fn import_package(
     let received = store.temporary_file("zip");
     receive(body, received.path(), store.max_bytes(), app.card_use()).await?;
     blocking(move || {
-        let package = store.read(received.path())?;
-        let imported = {
-            let _guard = store.lock();
-            let set = store.keep(&package)?;
-            app.stems
-                .install(&package.content_hash, &set, &package.structure)
-        };
-        // Replaced stems, or the files of a refused package, are not referred to any more.
-        let _ = store.sweep(app.stem_repository.as_ref());
-        let imported = imported?;
-        if let Some(unpacker) = &app.unpacker {
-            unpacker.enqueue(imported.recording.id);
-        }
-        app.playback
-            .reload_mix(imported.recording.id)
-            .map_err(|_| ApiError::Internal)?;
+        let imported = install_package(&app, &store, received.path())?;
         Ok(Json(ImportedStemsDto {
             recording: imported.recording.id.value(),
             title: imported.recording.title.as_str().to_owned(),
@@ -110,6 +95,31 @@ async fn import_package(
         }))
     })
     .await
+}
+
+/// Gives the recording the package names the stem set in it. Blocking.
+pub(crate) fn install_package(
+    app: &AppState,
+    store: &StemStore,
+    file: &std::path::Path,
+) -> Result<veltrunox_server_app::ImportedStems, ApiError> {
+    let package = store.read(file)?;
+    let imported = {
+        let _guard = store.lock();
+        let set = store.keep(&package)?;
+        app.stems
+            .install(&package.content_hash, &set, &package.structure)
+    };
+    // Replaced stems, or the files of a refused package, are not referred to any more.
+    let _ = store.sweep(app.stem_repository.as_ref());
+    let imported = imported?;
+    if let Some(unpacker) = &app.unpacker {
+        unpacker.enqueue(imported.recording.id);
+    }
+    app.playback
+        .reload_mix(imported.recording.id)
+        .map_err(|_| ApiError::Internal)?;
+    Ok(imported)
 }
 
 async fn receive(

@@ -28,6 +28,7 @@ mod stem_package;
 mod stems_http;
 mod stems_store;
 mod sync_http;
+mod sync_run;
 mod sync_state;
 mod tokens_http;
 mod unpacked;
@@ -52,5 +53,8 @@ pub use sqlite::SqliteStore;
 pub use state::AppState;
 pub use stem_analysis::{ChosenSeparator, ProgramSeparator, physical_memory};
 pub use stem_package::StemStore;
+pub use sync_run::{
+    ItemReport, Outcome, PlanItem, Preview, Progress, Report, RunControl, SyncError, preview, run,
+};
 pub use unpacked::{UnpackQueue, UnpackedCache};
 pub use upload::UploadStore;

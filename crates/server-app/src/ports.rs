@@ -425,6 +425,10 @@ pub trait SyncStateRepository: Send + Sync {
     /// Notes a completed sync with the counterpart and removes the tombstones that every
     /// known counterpart has now covered.
     fn record_sync(&self, counterpart: &Counterpart) -> Result<(), StorageError>;
+    /// Knows the counterpart before a first sync with it is complete, so that the state of
+    /// its recordings can be kept as the sync goes on. It has covered nothing yet
+    /// (`synced_until_ms` 0), which also keeps tombstones until it has.
+    fn ensure_counterpart(&self, instance_id: &str, name: &str) -> Result<(), StorageError>;
     /// Forgets the counterpart and the state kept for it, and removes the tombstones nobody
     /// needs any more; `false` if it was not known.
     fn forget_counterpart(&self, instance_id: &str) -> Result<bool, StorageError>;

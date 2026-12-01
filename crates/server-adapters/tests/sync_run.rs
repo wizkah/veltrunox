@@ -1,0 +1,494 @@
+//! A library sync between two real servers (ADR-019): the one that runs it and its peer.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use reqwest::{Client, Method, StatusCode};
+use serde_json::{Value, json};
+use std::io::{Cursor, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+use veltrunox_protocol::{SyncManifestDto, SyncRecordingDto};
+use veltrunox_server_adapters::{
+    AppState, Argon2Hasher, Outcome, RandomTokens, RunControl, SqliteStore, StemStore, SystemClock,
+    SystemWallClock, UploadStore, preview, router, run,
+};
+use veltrunox_server_app::{AccountService, ApiTokenService, PeerConfig, SyncStateRepository};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+const LOW: &[u8] = include_bytes!("fixtures/stem-110.ogg");
+const HIGH: &[u8] = include_bytes!("fixtures/stem-880.ogg");
+const RATE: u32 = 22_050;
+const PASSWORD: &str = "correct horse battery";
+
+/// Two seconds of a tone as mono 16-bit WAV; `hertz` makes the audio, and so the recording, differ.
+fn wav(hertz: f64) -> Vec<u8> {
+    let frames = RATE * 2;
+    let data = frames * 2;
+    let mut bytes = Vec::new();
+    bytes.extend(b"RIFF");
+    bytes.extend((36 + data).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16_u32.to_le_bytes());
+    bytes.extend(1_u16.to_le_bytes());
+    bytes.extend(1_u16.to_le_bytes());
+    bytes.extend(RATE.to_le_bytes());
+    bytes.extend((RATE * 2).to_le_bytes());
+    bytes.extend(2_u16.to_le_bytes());
+    bytes.extend(16_u16.to_le_bytes());
+    bytes.extend(b"data");
+    bytes.extend(data.to_le_bytes());
+    for frame in 0..frames {
+        let time = f64::from(frame) / f64::from(RATE);
+        let sample = (0.3 * (2.0 * std::f64::consts::PI * hertz * time).sin() * 32767.0) as i16;
+        bytes.extend(sample.to_le_bytes());
+    }
+    bytes
+}
+
+fn package(hash: &str) -> Vec<u8> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default();
+    for (file, bytes) in [("stems/a.ogg", LOW), ("stems/b.ogg", HIGH)] {
+        writer.start_file(file, options).unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    let manifest = json!({
+        "format_version": 1,
+        "recording": {"content_hash": hash, "title": "song"},
+        "stems": [
+            {"name": "bass", "file": "stems/a.ogg"},
+            {"name": "other", "file": "stems/b.ogg"},
+        ],
+        "analysis": {"downbeats_ms": [0, 1000], "sections": []},
+    });
+    writer.start_file("manifest.json", options).unwrap();
+    writer.write_all(manifest.to_string().as_bytes()).unwrap();
+    writer.finish().unwrap().into_inner()
+}
+
+struct Node {
+    url: String,
+    app: AppState,
+    store: Arc<SqliteStore>,
+    root: PathBuf,
+    /// The admin's token on a server that asks for one.
+    token: Option<String>,
+}
+
+async fn node(name: &str, secured: bool) -> Node {
+    let root = std::env::temp_dir().join(format!("veltrunox-run-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let store = Arc::new(SqliteStore::in_memory().unwrap());
+    let mut app = AppState::new(store.clone(), Arc::new(SystemClock::new()))
+        .with_uploads(UploadStore::open(&root.join("media"), 8 << 20, store.as_ref()).unwrap())
+        .with_stems(StemStore::open(&root.join("stems"), 8 << 20, store.as_ref()).unwrap());
+    if secured {
+        let accounts = Arc::new(
+            AccountService::new(
+                store.clone(),
+                store.clone(),
+                Arc::new(Argon2Hasher::new()),
+                Arc::new(RandomTokens),
+                Arc::new(SystemWallClock),
+            )
+            .unwrap(),
+        );
+        let tokens = Arc::new(ApiTokenService::new(
+            store.clone(),
+            Arc::new(RandomTokens),
+            Arc::new(SystemWallClock),
+        ));
+        app = app.with_accounts(accounts).with_api_tokens(tokens);
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let served = app.clone();
+    tokio::spawn(async move { axum::serve(listener, router(served)).await.unwrap() });
+    let mut node = Node {
+        url,
+        app,
+        store,
+        root,
+        token: None,
+    };
+    if secured {
+        let session = node
+            .call(
+                Method::POST,
+                "/api/v1/setup",
+                json!({"user_name": "root", "password": PASSWORD}),
+            )
+            .await
+            .1;
+        node.token = Some(session["token"].as_str().unwrap().to_owned());
+    }
+    node
+}
+
+impl Node {
+    async fn call(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+        let mut request = Client::new().request(method, format!("{}{path}", self.url));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        let response = if body.is_null() {
+            request.send().await
+        } else {
+            request.json(&body).send().await
+        }
+        .unwrap();
+        let status = response.status();
+        let text = response.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
+    async fn upload(&self, title: &str, audio: Vec<u8>) -> u64 {
+        let mut request = Client::new()
+            .post(format!("{}/api/v1/recordings", self.url))
+            .header("x-file-name", format!("{title}.wav"))
+            .body(audio);
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await.unwrap();
+        assert!(response.status().is_success());
+        let body: Value = response.json().await.unwrap();
+        body["id"].as_u64().unwrap()
+    }
+
+    async fn import_stems(&self, hash: &str) {
+        let mut request = Client::new()
+            .post(format!("{}/api/v1/stem-packages", self.url))
+            .body(package(hash));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        assert_eq!(request.send().await.unwrap().status(), StatusCode::OK);
+    }
+
+    /// The library as the manifest shows it: what the sync compares.
+    async fn manifest(&self) -> SyncManifestDto {
+        let mut request = Client::new().get(format!("{}/api/v1/sync/manifest", self.url));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        request.send().await.unwrap().json().await.unwrap()
+    }
+
+    async fn recording(&self, hash: &str) -> Option<SyncRecordingDto> {
+        self.manifest()
+            .await
+            .recordings
+            .into_iter()
+            .find(|recording| recording.hash == hash)
+    }
+
+    fn hashes(manifest: &SyncManifestDto) -> Vec<String> {
+        manifest.recordings.iter().map(|r| r.hash.clone()).collect()
+    }
+
+    async fn bookmarks(&self, id: u64) -> Value {
+        self.call(
+            Method::GET,
+            &format!("/api/v1/recordings/{id}/bookmarks"),
+            Value::Null,
+        )
+        .await
+        .1
+    }
+}
+
+/// A peer that asks for a sync token, and an initiator that has it. Returns the two.
+async fn pair(name: &str) -> (Node, Node) {
+    let local = node(&format!("{name}-local"), false).await;
+    let peer = node(&format!("{name}-peer"), true).await;
+    let (_, created) = peer
+        .call(
+            Method::POST,
+            "/api/v1/tokens",
+            json!({"name": "sync", "scope": "sync"}),
+        )
+        .await;
+    local
+        .store
+        .save_peer_config(&PeerConfig {
+            name: "Peer".into(),
+            url: peer.url.clone(),
+            token: created["token"].as_str().unwrap().to_owned(),
+            ca_file: None,
+        })
+        .unwrap();
+    (local, peer)
+}
+
+/// Runs a sync with the conflicts as the preview preselects them.
+async fn sync(local: &Node) -> (veltrunox_server_adapters::Report, usize) {
+    let app = local.app.clone();
+    tokio::task::spawn_blocking(move || {
+        let found = preview(&app).unwrap();
+        let count = found.items.len();
+        (run(&app, &found, &RunControl::default()).unwrap(), count)
+    })
+    .await
+    .unwrap()
+}
+
+fn assert_done(report: &veltrunox_server_adapters::Report) {
+    for item in &report.items {
+        assert_eq!(item.outcome, Outcome::Done, "{}", item.title);
+    }
+    assert!(report.completed, "{report:?}");
+}
+
+#[tokio::test]
+async fn two_libraries_become_one_and_stay_so() {
+    let (local, peer) = pair("first").await;
+    let mine = wav(440.0);
+    let yours = wav(220.0);
+    let mine_id = local.upload("Mine", mine).await;
+    let yours_id = peer.upload("Yours", yours).await;
+    let mine_hash = local.manifest().await.recordings[0].hash.clone();
+    let yours_hash = peer.manifest().await.recordings[0].hash.clone();
+    local.import_stems(&mine_hash).await;
+    local
+        .call(
+            Method::POST,
+            &format!("/api/v1/recordings/{mine_id}/labels"),
+            json!({"name": "Verse", "position_ms": 300}),
+        )
+        .await;
+    peer.call(
+        Method::POST,
+        &format!("/api/v1/recordings/{yours_id}/regions"),
+        json!({"name": "Chorus", "range": {"start_ms": 100, "end_ms": 900}}),
+    )
+    .await;
+
+    let (report, count) = sync(&local).await;
+    assert_eq!(count, 2);
+    assert_done(&report);
+
+    // Both have both recordings, in the same state, with the same identities.
+    let (here, there) = (local.manifest().await, peer.manifest().await);
+    let mut hashes = Node::hashes(&here);
+    hashes.sort();
+    let mut expected = vec![mine_hash.clone(), yours_hash.clone()];
+    expected.sort();
+    assert_eq!(hashes, expected);
+    assert_eq!(Node::hashes(&there).len(), 2);
+    for hash in [&mine_hash, &yours_hash] {
+        let (a, b) = (
+            local.recording(hash).await.unwrap(),
+            peer.recording(hash).await.unwrap(),
+        );
+        assert_eq!(a.state, b.state, "{hash}");
+    }
+    let state = local.recording(&mine_hash).await.unwrap().state;
+    assert_eq!(state.labels.len(), 1);
+    assert_eq!(state.stem_sets.len(), 1, "the stems came along");
+    assert_eq!(state.settings.selected_stems.as_deref(), Some("imported"));
+
+    // Each side knows the other now, and nothing is left to do.
+    assert_eq!(local.store.counterparts().unwrap().len(), 1);
+    assert_eq!(peer.store.counterparts().unwrap().len(), 1);
+    let (report, count) = sync(&local).await;
+    assert_eq!(count, 0, "{report:?}");
+    assert_done(&report);
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
+
+#[tokio::test]
+async fn later_changes_and_deletions_travel_both_ways() {
+    let (local, peer) = pair("later").await;
+    let a = local.upload("A", wav(300.0)).await;
+    let b = peer.upload("B", wav(500.0)).await;
+    let a_hash = local.manifest().await.recordings[0].hash.clone();
+    let b_hash = peer.manifest().await.recordings[0].hash.clone();
+    let (_, label) = local
+        .call(
+            Method::POST,
+            &format!("/api/v1/recordings/{a}/labels"),
+            json!({"name": "One", "position_ms": 100}),
+        )
+        .await;
+    assert_done(&sync(&local).await.0);
+
+    // The label is renamed here; the other recording is deleted on the peer and its title changed
+    // here, which counts as a change and cancels the deletion.
+    local
+        .call(
+            Method::PUT,
+            &format!("/api/v1/labels/{}", label["id"]),
+            json!({"expected_version": label["version"], "name": "Uno", "position_ms": 100}),
+        )
+        .await;
+    let (report, count) = sync(&local).await;
+    assert_eq!(count, 1, "{report:?}");
+    assert_done(&report);
+    let named = |node: &Node| {
+        let hash = a_hash.clone();
+        let node_url = node.url.clone();
+        let token = node.token.clone();
+        async move {
+            let mut request = Client::new().get(format!("{node_url}/api/v1/sync/manifest"));
+            if let Some(token) = token {
+                request = request.bearer_auth(token);
+            }
+            let manifest: SyncManifestDto = request.send().await.unwrap().json().await.unwrap();
+            manifest
+                .recordings
+                .into_iter()
+                .find(|recording| recording.hash == hash)
+                .unwrap()
+                .state
+                .labels
+                .values()
+                .map(|label| label.name.clone())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(named(&peer).await, ["Uno"]);
+    assert_eq!(named(&local).await, ["Uno"]);
+
+    // A deletion that nobody changed in the meantime is carried over.
+    let (status, _) = peer
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/recordings/{b}"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (report, count) = sync(&local).await;
+    assert_eq!(count, 1, "{report:?}");
+    assert_done(&report);
+    assert!(local.recording(&b_hash).await.is_none());
+    assert!(peer.recording(&b_hash).await.is_none());
+    assert_eq!(local.recording(&a_hash).await.unwrap().state.title, "A");
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
+
+#[tokio::test]
+async fn a_change_on_each_side_to_the_same_item_is_left_for_the_person_to_decide() {
+    let (local, peer) = pair("conflict").await;
+    let id = local.upload("C", wav(350.0)).await;
+    let hash = local.manifest().await.recordings[0].hash.clone();
+    let (_, label) = local
+        .call(
+            Method::POST,
+            &format!("/api/v1/recordings/{id}/labels"),
+            json!({"name": "Start", "position_ms": 100}),
+        )
+        .await;
+    assert_done(&sync(&local).await.0);
+
+    // Both rename the label within the uncertainty of the clocks.
+    local
+        .call(
+            Method::PUT,
+            &format!("/api/v1/labels/{}", label["id"]),
+            json!({"expected_version": label["version"], "name": "Here", "position_ms": 100}),
+        )
+        .await;
+    let on_peer = peer.bookmarks(1).await;
+    peer.call(
+        Method::PUT,
+        &format!("/api/v1/labels/{}", on_peer["labels"][0]["id"]),
+        json!({
+            "expected_version": on_peer["labels"][0]["version"],
+            "name": "There", "position_ms": 100
+        }),
+    )
+    .await;
+
+    let app = local.app.clone();
+    let (undecided, report) = tokio::task::spawn_blocking(move || {
+        let mut found = preview(&app).unwrap();
+        let undecided = found.undecided_count();
+        // Left as it is, the sync changes nothing about the label.
+        let report = run(&app, &found, &RunControl::default()).unwrap();
+        // Choosing this server's name makes the second run carry it over.
+        for item in &mut found.items {
+            if let veltrunox_core::RecordingAction::Merge(plan) = &mut item.action {
+                plan.for_each_conflict(|conflict| {
+                    if let veltrunox_core::ConflictRef::Label(_, conflict) = conflict {
+                        conflict.choose(veltrunox_core::Side::Local);
+                    }
+                });
+            }
+        }
+        (undecided, (report, found))
+    })
+    .await
+    .unwrap();
+    assert_eq!(undecided, 1);
+    let (first_report, decided) = report;
+    assert_done(&first_report);
+    let label_of = |dto: &SyncRecordingDto| dto.state.labels.values().next().unwrap().name.clone();
+    assert_eq!(label_of(&local.recording(&hash).await.unwrap()), "Here");
+    assert_eq!(label_of(&peer.recording(&hash).await.unwrap()), "There");
+
+    let app = local.app.clone();
+    let second = tokio::task::spawn_blocking(move || {
+        // The state the preview saw is still the state, so the decided plan applies.
+        run(&app, &decided, &RunControl::default()).unwrap()
+    })
+    .await
+    .unwrap();
+    assert_done(&second);
+    assert_eq!(label_of(&peer.recording(&hash).await.unwrap()), "Here");
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}
+
+#[tokio::test]
+async fn a_sync_that_is_stopped_is_not_complete_and_a_peer_that_is_not_there_is_reported() {
+    let (local, peer) = pair("stop").await;
+    local.upload("S", wav(330.0)).await;
+    let app = local.app.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        let found = preview(&app).unwrap();
+        let control = RunControl::default();
+        control.cancel();
+        run(&app, &found, &control).unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(report.cancelled);
+    assert!(!report.completed);
+    assert!(matches!(report.items[0].outcome, Outcome::Skipped(_)));
+    assert!(peer.manifest().await.recordings.is_empty());
+    // The peer is known, but nothing is covered yet.
+    assert!(
+        local
+            .store
+            .counterparts()
+            .unwrap()
+            .iter()
+            .all(|counterpart| counterpart.synced_until_ms == 0)
+    );
+
+    // A peer that has gone away is an error of the preview.
+    local
+        .store
+        .save_peer_config(&PeerConfig {
+            name: "Gone".into(),
+            url: "http://127.0.0.1:1".into(),
+            token: "vxt_x".into(),
+            ca_file: None,
+        })
+        .unwrap();
+    let app = local.app.clone();
+    let error = tokio::task::spawn_blocking(move || preview(&app).unwrap_err())
+        .await
+        .unwrap();
+    assert!(error.to_string().contains("cannot be reached"), "{error}");
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}

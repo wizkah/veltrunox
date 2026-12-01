@@ -249,6 +249,17 @@ async fn stems(
     ))
 }
 
+/// What went wrong, in a line, for the report of a sync.
+pub(crate) fn describe(error: &ApiError) -> String {
+    match error {
+        ApiError::Refused(status, reason) => format!("{status}: {}", reason.message),
+        ApiError::NotFound => "not found".to_owned(),
+        ApiError::Invalid(error) => error.to_string(),
+        ApiError::Bookmark(error) => error.to_string(),
+        _ => "failed".to_owned(),
+    }
+}
+
 fn changed_meanwhile() -> ApiError {
     ApiError::Refused(
         StatusCode::CONFLICT,
@@ -271,7 +282,7 @@ fn read_state(dto: &veltrunox_protocol::RecordingStateDto) -> Result<RecordingSt
 }
 
 /// The recording with this hash and its state now; 404 if there is none.
-fn current(
+pub(crate) fn current(
     app: &AppState,
     hash: &str,
 ) -> Result<(veltrunox_core::RecordingId, RecordingState), ApiError> {
@@ -302,7 +313,7 @@ async fn apply(
 
 /// One write after the other, each of them a valid state of its own; one that fails leaves what
 /// the ones before it did, and the next sync starts from there.
-fn apply_state(
+pub(crate) fn apply_state(
     app: &AppState,
     hash: &str,
     expected: &RecordingState,

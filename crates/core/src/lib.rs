@@ -48,8 +48,8 @@ pub use stems::{
 pub use sync::{
     Change, ChangeTimes, ClockOffset, Conflict, ConflictRef, Effect, ItemAction, MergeContext,
     MergePlan, RecordingAction, RecordingPlan, RecordingState, Removals, Side, SideRecording,
-    StemSetAction, SyncLabel, SyncRegion, SyncSettings, plan_library, plan_recording, removals,
-    resulting_states,
+    StemSetAction, SyncLabel, SyncRegion, SyncSettings, agreed_state, fix_selection, plan_library,
+    plan_recording, removals, resulting_states,
 };
 pub use tempo_pitch::{Bpm, TargetSpeed, pitch_shift_semitones, speed_for_target_tempo};
 pub use units::{InvalidValue, KeyShift, Millis, Speed, TimeRange, TuningHz, Volume};
