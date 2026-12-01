@@ -6,6 +6,7 @@ use crate::model_files::ModelFiles;
 use crate::paced::CardUse;
 use crate::stem_analysis::{JobContext, StemJobs};
 use crate::stem_package::StemStore;
+use crate::sync_run::SyncSession;
 use crate::unpacked::{UnpackQueue, UnpackedCache};
 use crate::upload::UploadStore;
 use std::path::Path;
@@ -34,6 +35,8 @@ pub struct AppState {
     pub sync: Arc<SyncService>,
     /// What a library sync remembers; its peer, counterparts and bases.
     pub sync_state: Arc<dyn SyncStateRepository>,
+    /// The sync with the peer that is being looked at or runs.
+    pub sync_session: Arc<SyncSession>,
     /// `None` takes and gives no stem packages.
     pub stem_store: Option<Arc<StemStore>>,
     /// `None` cannot analyse: no program is configured.
@@ -166,6 +169,7 @@ impl AppState {
             media: store.clone(),
             stem_repository: store.clone(),
             sync_state: store.clone(),
+            sync_session: Arc::default(),
             sync: Arc::new(SyncService::new(
                 store.clone(),
                 store.clone(),

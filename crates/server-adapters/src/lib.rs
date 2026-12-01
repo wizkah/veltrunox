@@ -54,7 +54,8 @@ pub use state::AppState;
 pub use stem_analysis::{ChosenSeparator, ProgramSeparator, physical_memory};
 pub use stem_package::StemStore;
 pub use sync_run::{
-    ItemReport, Outcome, PlanItem, Preview, Progress, Report, RunControl, SyncError, preview, run,
+    ItemReport, Outcome, PlanItem, Preview, Progress, Report, RunControl, SessionStatus, SyncError,
+    SyncSession, preview, run,
 };
 pub use unpacked::{UnpackQueue, UnpackedCache};
 pub use upload::UploadStore;

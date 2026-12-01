@@ -492,3 +492,42 @@ async fn a_sync_that_is_stopped_is_not_complete_and_a_peer_that_is_not_there_is_
     let _ = std::fs::remove_dir_all(&local.root);
     let _ = std::fs::remove_dir_all(&peer.root);
 }
+
+#[tokio::test]
+async fn the_session_keeps_one_preview_and_runs_one_sync_at_a_time() {
+    use veltrunox_server_adapters::SyncError;
+    let (local, peer) = pair("session").await;
+    local.upload("Sess", wav(410.0)).await;
+    let app = local.app.clone();
+    let status = tokio::task::spawn_blocking(move || {
+        let session = app.sync_session.clone();
+        assert!(matches!(session.start(&app), Err(SyncError::NoPreview)));
+        session.preview(&app).unwrap();
+        assert!(session.status().has_preview);
+        assert_eq!(session.with_preview(|found| found.items.len()), Some(1));
+
+        session.start(&app).unwrap();
+        // While it runs, neither another preview nor another run is taken.
+        assert!(matches!(session.preview(&app), Err(SyncError::Busy)));
+        assert!(matches!(session.start(&app), Err(SyncError::Busy)));
+        let started = std::time::Instant::now();
+        loop {
+            let status = session.status();
+            if !status.running && status.last.is_some() {
+                break status;
+            }
+            assert!(started.elapsed().as_secs() < 30, "the sync does not end");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!status.has_preview);
+    let report = status.last.unwrap().unwrap();
+    assert_done(&report);
+    assert_eq!(status.progress.total, 0, "nothing is running any more");
+    assert_eq!(peer.manifest().await.recordings.len(), 1);
+
+    let _ = std::fs::remove_dir_all(&local.root);
+    let _ = std::fs::remove_dir_all(&peer.root);
+}

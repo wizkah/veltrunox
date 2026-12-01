@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use veltrunox_core::{
     Change, ClockOffset, Effect, MergeContext, MergePlan, RecordingAction, RecordingPlan,
     RecordingState, RecordingTitle, Removals, Side, SideRecording, StemSource, agreed_state,
@@ -34,6 +34,10 @@ pub enum SyncError {
     Peer(#[from] PeerError),
     #[error("the library cannot be read: {0}")]
     Storage(String),
+    #[error("a sync is running")]
+    Busy,
+    #[error("there is no preview to run")]
+    NoPreview,
 }
 
 impl From<StorageError> for SyncError {
@@ -656,4 +660,100 @@ fn merge(app: &AppState, link: &PeerLink, item: &PlanItem, plan: &MergePlan) -> 
         .map_err(text)?;
     }
     Ok(())
+}
+
+/// A sync that is being looked at or is running on this server: one at a time. The preview is
+/// kept until it is run, so that conflicts can be decided in between.
+#[derive(Default)]
+pub struct SyncSession {
+    inner: Mutex<SessionState>,
+}
+
+#[derive(Default)]
+struct SessionState {
+    preview: Option<Preview>,
+    running: Option<Arc<RunControl>>,
+    /// How the last run ended.
+    last: Option<Result<Report, String>>,
+}
+
+/// What the interface shows of the session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionStatus {
+    pub running: bool,
+    pub progress: Progress,
+    pub has_preview: bool,
+    pub last: Option<Result<Report, String>>,
+}
+
+impl SyncSession {
+    fn lock(&self) -> std::sync::MutexGuard<'_, SessionState> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Reads both libraries and keeps what a sync would do, replacing an earlier preview.
+    /// Blocking.
+    pub fn preview(&self, app: &AppState) -> Result<(), SyncError> {
+        if self.lock().running.is_some() {
+            return Err(SyncError::Busy);
+        }
+        let found = preview(app)?;
+        let mut state = self.lock();
+        if state.running.is_some() {
+            return Err(SyncError::Busy);
+        }
+        state.preview = Some(found);
+        state.last = None;
+        Ok(())
+    }
+
+    /// Looks at the kept preview, or changes it (to decide conflicts).
+    pub fn with_preview<R>(&self, work: impl FnOnce(&mut Preview) -> R) -> Option<R> {
+        self.lock().preview.as_mut().map(work)
+    }
+
+    /// Runs the kept preview on a thread of its own.
+    pub fn start(&self, app: &AppState) -> Result<(), SyncError> {
+        let mut state = self.lock();
+        if state.running.is_some() {
+            return Err(SyncError::Busy);
+        }
+        let found = state.preview.take().ok_or(SyncError::NoPreview)?;
+        let control = Arc::new(RunControl::default());
+        state.running = Some(control.clone());
+        state.last = None;
+        drop(state);
+        let app = app.clone();
+        let session = app.sync_session.clone();
+        std::thread::spawn(move || {
+            let outcome = run(&app, &found, &control).map_err(|error| error.to_string());
+            let mut state = session.lock();
+            state.running = None;
+            state.last = Some(outcome);
+        });
+        Ok(())
+    }
+
+    /// Stops the running sync after the recording it is at.
+    pub fn cancel(&self) {
+        if let Some(control) = &self.lock().running {
+            control.cancel();
+        }
+    }
+
+    pub fn status(&self) -> SessionStatus {
+        let state = self.lock();
+        SessionStatus {
+            running: state.running.is_some(),
+            progress: state
+                .running
+                .as_ref()
+                .map(|control| control.progress())
+                .unwrap_or_default(),
+            has_preview: state.preview.is_some(),
+            last: state.last.clone(),
+        }
+    }
 }
