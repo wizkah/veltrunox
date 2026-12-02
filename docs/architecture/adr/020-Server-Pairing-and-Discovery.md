@@ -1,6 +1,6 @@
 # ADR-020 – Pairing and discovery of servers for the library sync
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Date:** 2026-12-02  
 **Amends:** ADR-019 (how a server gets to know its peer; one peer becomes several)
 
@@ -41,4 +41,4 @@ The intended use is a hub with spokes: the headless server (for example on a Ras
 - On Windows the first use of mDNS may raise the firewall prompt; where multicast does not get through, the address is entered by hand.
 - The first contact is protected by the person's comparison of the fingerprint, not by anything automatic. A person who accepts without comparing accepts the risk of a first contact over an untrusted network.
 - The password of an admin of the peer passes through the initiating server once. Over plain HTTP that is in the clear, which is why it needs the deliberate confirmation.
-- Architecture, requirements and the design specification need changes for this; they are made on the owner's instruction.
+- Architecture, requirements and the design specification are changed for this together with this ADR.

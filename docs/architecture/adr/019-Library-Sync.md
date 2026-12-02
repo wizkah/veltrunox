@@ -1,6 +1,6 @@
 # ADR-019 – Library sync between two servers
 
-**Status:** Accepted  
+**Status:** Accepted, amended by ADR-020 (peers are found and paired instead of set up by hand; several peers; only the desktop application starts a sync)  
 **Date:** 2026-12-01
 
 ## Context
@@ -18,7 +18,7 @@ What the stores offer today:
 
 ## Decision
 
-**Model.** Two-way merge between a *local* server and one configured *peer*. Either server can be the initiator; the initiator reads the peer's state through the peer's HTTP API, decides what changes where, and applies its own part directly and the peer's part through the API. The peer needs no knowledge of the initiator. The merge is a three-way merge against a stored *base*, so that "changed on one side" can be told from "missing on one side".
+**Model.** Two-way merge between a *local* server and one configured *peer* (ADR-020: one of several peers, one at a time). Either server can be the initiator (ADR-020: the protocol stays symmetric, but only the desktop application starts a sync); the initiator reads the peer's state through the peer's HTTP API, decides what changes where, and applies its own part directly and the peer's part through the API. The peer needs no knowledge of the initiator. The merge is a three-way merge against a stored *base*, so that "changed on one side" can be told from "missing on one side".
 
 **What is synced.**
 - Recordings, matched by content hash. A recording missing on one side is transferred with its audio file, title and playback settings.
@@ -55,9 +55,9 @@ Transfers stream audio and packages, check the SHA-256 of what arrived against t
 
 **Peer API.** Under `/api/v1/sync/` on the peer: manifest (recordings with hash, title, settings and change time, bookmark `uid`s with content, stem set summaries, tombstones), audio by hash (read, and write for a missing hash), stem package by (hash, source) (read and write), and the apply operations for bookmarks, settings and deletions (all-or-nothing per recording, with expected versions). Every operation checks the capability of its caller on the server like any other endpoint.
 
-**Access.** A new API-token scope `Sync` (ADR-013) carries the capabilities to read, edit bookmarks, upload and manage recordings; it never carries user administration or model management. An admin signed in with a password creates it on the peer, as for other tokens; other users cannot, because a token never exceeds its owner's rights. The initiator stores the peer's address and token in its own settings, never in logs or in an exported configuration. Transport follows ADR-008: sync with a peer outside a trusted network requires HTTPS with a certificate the initiator trusts (the peer's CA can be given for a peer, as the MCP program does).
+**Access.** A new API-token scope `Sync` (ADR-013) carries the capabilities to read, edit bookmarks, upload and manage recordings; it never carries user administration or model management. An admin signed in with a password creates it on the peer, as for other tokens; other users cannot, because a token never exceeds its owner's rights. The initiator stores the peer's address and token in its own settings, never in logs or in an exported configuration. Transport follows ADR-008: sync with a peer outside a trusted network requires HTTPS with a certificate the initiator trusts (the peer's CA can be given for a peer, as the MCP program does). *Superseded by ADR-020:* the token is made by the pairing with an admin sign-in, and the peer's certificate authority is accepted by its fingerprint, not given by hand.
 
-**Start.** By hand, from a section of the settings of the application and the web interface (admin and the local owner of the desktop application only): set up the peer, preview, apply. Automatic or scheduled runs are a later step, not part of this ADR. The behaviour is described in the design specification.
+**Start.** By hand, from a section of the settings of the application and the web interface (admin and the local owner of the desktop application only): set up the peer, preview, apply. *Superseded by ADR-020:* only the desktop application sets up peers and starts a sync; the web interface of a headless server lists the servers that have synced with it. Automatic or scheduled runs are a later step, not part of this ADR. The behaviour is described in the design specification.
 
 ## Alternatives considered
 
