@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'api.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `catalogue_model_of`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `model_item`, `model_of`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
+// These functions are ignored because they are not marked as `pub`: `access`, `action_failure`, `bookmark_name`, `catalogue_model_of`, `channel_access`, `forward`, `from_state`, `into_intent`, `invalid`, `link`, `model_item`, `model_of`, `progress_parts`, `range_of`, `send_intent`, `set_access`, `signed_in`, `target_tempo`, `tuning_in_range`, `view`, `waveform_data`, `with_channel`, `with_scrub`, `write_failure`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Access`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
@@ -1180,6 +1180,15 @@ class RecordingItem {
   /// The estimated values; only set once the analysis is done.
   final AnalysisValues? analysis;
 
+  /// Where splitting it into stems stands; never `Done`.
+  final AnalysisState splitState;
+
+  /// How far splitting has come, 0 to 100; only meaningful in the state `Running`.
+  final int splitPercent;
+
+  /// Why splitting failed; only set in the state `Failed`.
+  final String? splitFailure;
+
   const RecordingItem({
     required this.id,
     required this.title,
@@ -1189,6 +1198,9 @@ class RecordingItem {
     required this.analysisPercent,
     this.analysisFailure,
     this.analysis,
+    required this.splitState,
+    required this.splitPercent,
+    this.splitFailure,
   });
 
   @override
@@ -1200,7 +1212,10 @@ class RecordingItem {
       analysisState.hashCode ^
       analysisPercent.hashCode ^
       analysisFailure.hashCode ^
-      analysis.hashCode;
+      analysis.hashCode ^
+      splitState.hashCode ^
+      splitPercent.hashCode ^
+      splitFailure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1214,7 +1229,10 @@ class RecordingItem {
           analysisState == other.analysisState &&
           analysisPercent == other.analysisPercent &&
           analysisFailure == other.analysisFailure &&
-          analysis == other.analysis;
+          analysis == other.analysis &&
+          splitState == other.splitState &&
+          splitPercent == other.splitPercent &&
+          splitFailure == other.splitFailure;
 }
 
 /// A named span of a recording.

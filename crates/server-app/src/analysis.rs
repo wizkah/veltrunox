@@ -132,6 +132,7 @@ impl AnalysisService {
                 LibraryEntry {
                     // Stems are not the analysis' business; the list adds them.
                     has_stems: false,
+                    split_progress: AnalysisProgress::None,
                     length: lengths.get(&recording.id).copied(),
                     recording,
                     analysis: AnalysisInfo {

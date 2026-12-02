@@ -505,9 +505,10 @@ pub struct AnalysisResultDto {
     pub tempo_confidence: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AnalysisProgressDto {
+    #[default]
     None,
     Queued,
     Running {
@@ -562,6 +563,15 @@ pub struct RecordingSummaryDto {
     pub analysis: Option<AnalysisResultDto>,
     #[serde(default)]
     pub has_stems: bool,
+    /// Where splitting it into stems stands; left out while nothing is planned.
+    #[serde(default, skip_serializing_if = "AnalysisProgressDto::is_none")]
+    pub split_progress: AnalysisProgressDto,
+}
+
+impl AnalysisProgressDto {
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -587,6 +597,7 @@ mod tests {
         let list = RecordingListDto {
             recordings: vec![RecordingSummaryDto {
                 has_stems: false,
+                split_progress: AnalysisProgressDto::None,
                 id: 1,
                 title: "Intro".into(),
                 length_ms: Some(61_000),

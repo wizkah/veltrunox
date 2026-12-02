@@ -3207,6 +3207,9 @@ impl SseDecode for crate::api::RecordingItem {
         let mut var_analysisPercent = <u8>::sse_decode(deserializer);
         let mut var_analysisFailure = <Option<String>>::sse_decode(deserializer);
         let mut var_analysis = <Option<crate::api::AnalysisValues>>::sse_decode(deserializer);
+        let mut var_splitState = <crate::api::AnalysisState>::sse_decode(deserializer);
+        let mut var_splitPercent = <u8>::sse_decode(deserializer);
+        let mut var_splitFailure = <Option<String>>::sse_decode(deserializer);
         return crate::api::RecordingItem {
             id: var_id,
             title: var_title,
@@ -3216,6 +3219,9 @@ impl SseDecode for crate::api::RecordingItem {
             analysis_percent: var_analysisPercent,
             analysis_failure: var_analysisFailure,
             analysis: var_analysis,
+            split_state: var_splitState,
+            split_percent: var_splitPercent,
+            split_failure: var_splitFailure,
         };
     }
 }
@@ -4246,6 +4252,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::RecordingItem {
             self.analysis_percent.into_into_dart().into_dart(),
             self.analysis_failure.into_into_dart().into_dart(),
             self.analysis.into_into_dart().into_dart(),
+            self.split_state.into_into_dart().into_dart(),
+            self.split_percent.into_into_dart().into_dart(),
+            self.split_failure.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5344,6 +5353,9 @@ impl SseEncode for crate::api::RecordingItem {
         <u8>::sse_encode(self.analysis_percent, serializer);
         <Option<String>>::sse_encode(self.analysis_failure, serializer);
         <Option<crate::api::AnalysisValues>>::sse_encode(self.analysis, serializer);
+        <crate::api::AnalysisState>::sse_encode(self.split_state, serializer);
+        <u8>::sse_encode(self.split_percent, serializer);
+        <Option<String>>::sse_encode(self.split_failure, serializer);
     }
 }
 

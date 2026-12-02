@@ -363,7 +363,8 @@ pub(crate) struct JobContext {
     pub unpacker: Option<Arc<UnpackQueue>>,
 }
 
-type States = Arc<Mutex<HashMap<RecordingId, Job>>>;
+/// The jobs of each recording in the order they were queued, with at most one failure.
+type States = Arc<Mutex<HashMap<RecordingId, Vec<Job>>>>;
 
 pub struct StemJobs {
     separator: Arc<dyn StemSeparator>,
@@ -381,21 +382,27 @@ impl StemJobs {
         let worker = separator.clone();
         thread::spawn(move || {
             for (id, task) in waiting {
-                let running = |percent| Job {
-                    task,
-                    state: JobState::Running(percent),
+                let report = |percent| {
+                    set(
+                        &shared,
+                        &context,
+                        id,
+                        task,
+                        Some(JobState::Running(percent)),
+                    )
                 };
-                set(&shared, &context, id, Some(running(0)));
-                let report = |percent| set(&shared, &context, id, Some(running(percent)));
+                report(0);
                 let outcome = match task {
                     StemTask::Split(model) => split(&*worker, &context, id, model, &report),
                     StemTask::Regions => create_regions(&*worker, &context, id, &report),
                 };
-                let failed = outcome.err().map(|code| Job {
+                set(
+                    &shared,
+                    &context,
+                    id,
                     task,
-                    state: JobState::Failed(code),
-                });
-                set(&shared, &context, id, failed);
+                    outcome.err().map(JobState::Failed),
+                );
             }
         });
         Self {
@@ -424,47 +431,86 @@ impl StemJobs {
         };
         lock(&self.states)
             .values()
+            .flatten()
             .any(|job| needs(job.task) && !matches!(job.state, JobState::Failed(_)))
     }
 
-    /// Queues the job unless one for the recording waits or runs already.
+    /// Queues the job behind the others of the recording, unless the same one waits or runs
+    /// already. A failure reported for the recording before is forgotten.
     pub fn enqueue(&self, id: RecordingId, task: StemTask) {
         {
             let mut states = lock(&self.states);
-            if matches!(
-                states.get(&id),
-                Some(Job {
-                    state: JobState::Queued | JobState::Running(_),
-                    ..
-                })
-            ) {
+            let jobs = states.entry(id).or_default();
+            if jobs
+                .iter()
+                .any(|job| job.task == task && !matches!(job.state, JobState::Failed(_)))
+            {
                 return;
             }
-            let queued = Job {
+            jobs.retain(|job| !matches!(job.state, JobState::Failed(_)));
+            jobs.push(Job {
                 task,
                 state: JobState::Queued,
-            };
-            states.insert(id, queued);
+            });
         }
         self.broadcast.library_changed();
         // The thread only ends with the server.
         let _ = self.queue.send((id, task));
     }
 
+    /// The job of the recording to show: the running one, else the next waiting one, else
+    /// the last failure.
     pub fn state(&self, id: RecordingId) -> Option<Job> {
-        lock(&self.states).get(&id).cloned()
+        self.shown(id, |_| true)
+    }
+
+    /// The splitting job of the recording to show, chosen as in [`Self::state`].
+    pub fn split_state(&self, id: RecordingId) -> Option<JobState> {
+        self.shown(id, |task| matches!(task, StemTask::Split(_)))
+            .map(|job| job.state)
+    }
+
+    fn shown(&self, id: RecordingId, of: impl Fn(StemTask) -> bool) -> Option<Job> {
+        let states = lock(&self.states);
+        let jobs: Vec<&Job> = states.get(&id)?.iter().filter(|job| of(job.task)).collect();
+        let first = |wanted: fn(&JobState) -> bool| jobs.iter().find(|job| wanted(&job.state));
+        first(|state| matches!(state, JobState::Running(_)))
+            .or_else(|| first(|state| matches!(state, JobState::Queued)))
+            .or_else(|| first(|state| matches!(state, JobState::Failed(_))))
+            .map(|job| (*job).clone())
     }
 }
 
-fn lock(states: &States) -> std::sync::MutexGuard<'_, HashMap<RecordingId, Job>> {
+fn lock(states: &States) -> std::sync::MutexGuard<'_, HashMap<RecordingId, Vec<Job>>> {
     states.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn set(states: &States, context: &JobContext, id: RecordingId, state: Option<Job>) {
-    match state {
-        Some(state) => lock(states).insert(id, state),
-        None => lock(states).remove(&id),
-    };
+/// Gives the job its new state, or removes it once it is done.
+fn set(
+    states: &States,
+    context: &JobContext,
+    id: RecordingId,
+    task: StemTask,
+    state: Option<JobState>,
+) {
+    {
+        let mut states = lock(states);
+        let jobs = states.entry(id).or_default();
+        let current = jobs
+            .iter()
+            .position(|job| job.task == task && !matches!(job.state, JobState::Failed(_)));
+        match (current, state) {
+            (Some(index), Some(state)) => jobs[index].state = state,
+            (Some(index), None) => {
+                jobs.remove(index);
+            }
+            (None, Some(state)) => jobs.push(Job { task, state }),
+            (None, None) => {}
+        }
+        if jobs.is_empty() {
+            states.remove(&id);
+        }
+    }
     context.broadcast.library_changed();
 }
 

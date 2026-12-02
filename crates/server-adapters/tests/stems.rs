@@ -55,9 +55,12 @@ async fn server(name: &str) -> Server {
     server_with(name, None).await
 }
 
-/// Writes the package it was prepared with, as the analysis program would.
+/// Writes the package it was prepared with, as the analysis program would. While a test
+/// sets [`Prepared::hold`], splitting waits.
+#[derive(Default)]
 struct Prepared {
     package: std::sync::Mutex<Vec<u8>>,
+    hold: std::sync::atomic::AtomicBool,
 }
 
 impl StemSeparator for Prepared {
@@ -78,6 +81,9 @@ impl StemSeparator for Prepared {
         report: &dyn Fn(u8),
     ) -> Result<(), String> {
         report(50);
+        while self.hold.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let bytes = self.package.lock().unwrap().clone();
         if bytes.is_empty() {
             return Err("nothing prepared".to_owned());
@@ -337,9 +343,7 @@ async fn the_client_adapter_imports_lists_exports_and_removes() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_analysis_job_gives_the_recording_what_the_program_wrote() {
-    let separator = Arc::new(Prepared {
-        package: Default::default(),
-    });
+    let separator = Arc::new(Prepared::default());
     let server = server_with("analysis", Some(separator.clone())).await;
     *separator.package.lock().unwrap() = two_stems(&server.hash);
     let link = HttpServerLink::new(&server.url);
@@ -377,6 +381,44 @@ async fn an_analysis_job_gives_the_recording_what_the_program_wrote() {
     assert_eq!(failed.stems.len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn splits_with_several_models_wait_in_turn_and_show_in_the_list() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("queued", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let listed = format!("{}/api/v1/recordings", server.url);
+    let progress = || async {
+        json_of(&get(listed.clone()).await.1)["recordings"][0]["split_progress"].clone()
+    };
+    assert_eq!(progress().await, Value::Null);
+
+    separator
+        .hold
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    for model in [
+        SplitModel::DemucsFour,
+        SplitModel::RoformerFour,
+        SplitModel::DemucsFour,
+    ] {
+        link.request_stem_analysis(id, model).await.unwrap();
+    }
+    assert!(matches!(
+        progress().await["state"].as_str(),
+        Some("queued" | "running")
+    ));
+    *separator.package.lock().unwrap() = two_stems(&server.hash);
+    separator
+        .hold
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+
+    assert_eq!(wait_for_job(&link, id).await.job, StemJob::None);
+    let mut sets = link.fetch_stems(id).await.unwrap().sets;
+    sets.sort();
+    assert_eq!(sets, ["bs4", "demucs4"]);
+    assert_eq!(progress().await, Value::Null);
+}
+
 async fn wait_for_job(link: &HttpServerLink, id: RecordingId) -> StemOverview {
     for _ in 0..500 {
         let overview = link.fetch_stems(id).await.unwrap();
@@ -390,9 +432,7 @@ async fn wait_for_job(link: &HttpServerLink, id: RecordingId) -> StemOverview {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn regions_come_from_the_stored_structure_or_else_from_the_program() {
-    let separator = Arc::new(Prepared {
-        package: Default::default(),
-    });
+    let separator = Arc::new(Prepared::default());
     let server = server_with("regions", Some(separator)).await;
     let link = HttpServerLink::new(&server.url);
     let id = RecordingId::new(server.id);

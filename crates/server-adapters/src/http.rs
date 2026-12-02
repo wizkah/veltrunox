@@ -6,6 +6,7 @@ use crate::{
     events::events,
     exchange_http, models_http,
     state::AppState,
+    stem_analysis::{JobState, StemJobs},
     stems_http, tokens_http,
     upload::upload,
 };
@@ -18,8 +19,8 @@ use axum::{
 };
 use veltrunox_core::RecordingTitle;
 use veltrunox_core::{
-    BookmarkId, BookmarkName, Capability, InvalidValue, Millis, Reason, RecordingId, Refusal,
-    Version,
+    AnalysisProgress, BookmarkId, BookmarkName, Capability, InvalidValue, Millis, Reason,
+    RecordingId, Refusal, Version,
 };
 use veltrunox_protocol::{
     ANALYSIS_PATH, BOOKMARKS_PATH, BookmarksDto, ConflictDto, EVENTS_PATH, ExpectedVersionQuery,
@@ -155,6 +156,7 @@ async fn recordings(
             .map_err(|_| ApiError::Internal)?;
         for entry in &mut entries {
             entry.has_stems = split.contains(&entry.recording.id);
+            entry.split_progress = split_progress(app.stem_jobs.as_deref(), entry.recording.id);
         }
         Ok(entries)
     })
@@ -162,6 +164,16 @@ async fn recordings(
     Ok(Json(RecordingListDto {
         recordings: entries.iter().map(library_entry_to_dto).collect(),
     }))
+}
+
+/// Where splitting the recording stands, for the list.
+fn split_progress(jobs: Option<&StemJobs>, id: RecordingId) -> AnalysisProgress {
+    match jobs.and_then(|jobs| jobs.split_state(id)) {
+        None => AnalysisProgress::None,
+        Some(JobState::Queued) => AnalysisProgress::Queued,
+        Some(JobState::Running(percent)) => AnalysisProgress::Running(percent),
+        Some(JobState::Failed(code)) => AnalysisProgress::Failed(code.to_owned()),
+    }
 }
 
 async fn rename_recording(

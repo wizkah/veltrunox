@@ -94,6 +94,8 @@ pub struct LibraryEntry {
     pub analysis: AnalysisInfo,
     /// Whether the recording has been split into stems.
     pub has_stems: bool,
+    /// Where splitting it into stems stands; never `Done`, a finished job is `None`.
+    pub split_progress: AnalysisProgress,
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ class RecordingSummary {
     this.lengthMs,
     this.analysis = const AnalysisInfo(),
     this.hasStems = false,
+    this.split = const AnalysisInfo(),
   });
 
   final int id;
@@ -19,4 +20,8 @@ class RecordingSummary {
 
   /// Whether it has been split into stems.
   final bool hasStems;
+
+  /// Where splitting it into stems stands; it carries no values and is never
+  /// [AnalysisStatus.done].
+  final AnalysisInfo split;
 }

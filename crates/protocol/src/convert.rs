@@ -86,21 +86,34 @@ pub fn analysis_from_dto(dto: &AnalysisResultDto) -> Result<RecordingAnalysis, I
     })
 }
 
+fn progress_to_dto(progress: &AnalysisProgress) -> AnalysisProgressDto {
+    match progress {
+        AnalysisProgress::None => AnalysisProgressDto::None,
+        AnalysisProgress::Queued => AnalysisProgressDto::Queued,
+        AnalysisProgress::Running(percent) => AnalysisProgressDto::Running { percent: *percent },
+        AnalysisProgress::Failed(code) => AnalysisProgressDto::Failed { code: code.clone() },
+        AnalysisProgress::Done => AnalysisProgressDto::Done,
+    }
+}
+
+fn progress_from_dto(dto: &AnalysisProgressDto) -> AnalysisProgress {
+    match dto {
+        AnalysisProgressDto::None => AnalysisProgress::None,
+        AnalysisProgressDto::Queued => AnalysisProgress::Queued,
+        AnalysisProgressDto::Running { percent } => AnalysisProgress::Running((*percent).min(100)),
+        AnalysisProgressDto::Failed { code } => AnalysisProgress::Failed(code.clone()),
+        AnalysisProgressDto::Done => AnalysisProgress::Done,
+    }
+}
+
 pub fn library_entry_to_dto(entry: &LibraryEntry) -> RecordingSummaryDto {
     RecordingSummaryDto {
         has_stems: entry.has_stems,
         id: entry.recording.id.value(),
         title: entry.recording.title.as_str().to_owned(),
         length_ms: entry.length.map(Millis::value),
-        analysis_progress: match &entry.analysis.progress {
-            AnalysisProgress::None => AnalysisProgressDto::None,
-            AnalysisProgress::Queued => AnalysisProgressDto::Queued,
-            AnalysisProgress::Running(percent) => {
-                AnalysisProgressDto::Running { percent: *percent }
-            }
-            AnalysisProgress::Failed(code) => AnalysisProgressDto::Failed { code: code.clone() },
-            AnalysisProgress::Done => AnalysisProgressDto::Done,
-        },
+        analysis_progress: progress_to_dto(&entry.analysis.progress),
+        split_progress: progress_to_dto(&entry.split_progress),
         analysis: entry.analysis.result.as_ref().map(analysis_to_dto),
     }
 }
@@ -116,21 +129,14 @@ pub enum InvalidEntry {
 pub fn library_entry_from_dto(dto: &RecordingSummaryDto) -> Result<LibraryEntry, InvalidEntry> {
     Ok(LibraryEntry {
         has_stems: dto.has_stems,
+        split_progress: progress_from_dto(&dto.split_progress),
         recording: Recording {
             id: RecordingId::new(dto.id),
             title: RecordingTitle::new(&dto.title)?,
         },
         length: dto.length_ms.map(Millis::position).transpose()?,
         analysis: AnalysisInfo {
-            progress: match &dto.analysis_progress {
-                AnalysisProgressDto::None => AnalysisProgress::None,
-                AnalysisProgressDto::Queued => AnalysisProgress::Queued,
-                AnalysisProgressDto::Running { percent } => {
-                    AnalysisProgress::Running((*percent).min(100))
-                }
-                AnalysisProgressDto::Failed { code } => AnalysisProgress::Failed(code.clone()),
-                AnalysisProgressDto::Done => AnalysisProgress::Done,
-            },
+            progress: progress_from_dto(&dto.analysis_progress),
             result: dto.analysis.as_ref().map(analysis_from_dto).transpose()?,
         },
     })
@@ -515,6 +521,7 @@ mod tests {
     fn a_library_entry_round_trips_through_its_wire_form() {
         let entry = LibraryEntry {
             has_stems: true,
+            split_progress: AnalysisProgress::Running(40),
             recording: Recording {
                 id: RecordingId::new(7),
                 title: RecordingTitle::new("Intro").unwrap(),
@@ -543,6 +550,7 @@ mod tests {
     fn invalid_analysis_values_are_refused() {
         let mut dto = library_entry_to_dto(&LibraryEntry {
             has_stems: false,
+            split_progress: AnalysisProgress::None,
             recording: Recording {
                 id: RecordingId::new(1),
                 title: RecordingTitle::new("x").unwrap(),

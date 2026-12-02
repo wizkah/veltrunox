@@ -3,13 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/tokens/app_colors.dart';
 import '../../design/tokens/app_geometry.dart';
 
-/// A pending analysis: its state in words and a bar below. The bar shows the
+/// A pending analysis or split: its state in words and a bar below. The bar shows the
 /// reported share while the analysis runs, and runs indeterminately while it
 /// waits in the queue, so no progress is pretended.
 class AnalysisProgress extends StatelessWidget {
-  const AnalysisProgress({required this.label, this.share, super.key});
+  const AnalysisProgress({
+    required this.label,
+    this.share,
+    this.icon = Icons.graphic_eq,
+    super.key,
+  });
 
   final String label;
+
+  /// Says which work it is.
+  final IconData icon;
 
   /// 0 to 1; `null` while no progress is known.
   final double? share;
@@ -27,11 +35,7 @@ class AnalysisProgress extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.graphic_eq,
-              size: AppSpace.s4,
-              color: AppColors.accent,
-            ),
+            Icon(icon, size: AppSpace.s4, color: AppColors.accent),
             const SizedBox(width: AppSpace.s2),
             Flexible(child: Text(label)),
           ],
