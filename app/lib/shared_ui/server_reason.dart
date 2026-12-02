@@ -342,8 +342,30 @@ String? _text(ServerReason reason) => switch (reason.code) {
         'comparing the fingerprint.',
   ),
   'peer_sign_in_refused' => tr(
-    'Der andere Server lehnt das Token ab.',
-    'The other server refuses the token.',
+    'Der andere Server lehnt den Zugang ab; vielleicht wurde er dort '
+        'widerrufen. Erneut koppeln.',
+    'The other server refuses the access; it may have been revoked there. '
+        'Pair again.',
+  ),
+  'peer_password_refused' => tr(
+    'Benutzername oder Passwort werden vom anderen Server abgelehnt.',
+    'The other server refuses the user name or password.',
+  ),
+  'peer_not_admin' => tr(
+    'Dieses Konto ist auf dem anderen Server kein Admin. Koppeln geht nur '
+        'mit einem Admin-Konto.',
+    'This account is not an admin on the other server. Pairing needs an '
+        'admin account.',
+  ),
+  'peer_too_many_attempts' => tr(
+    'Zu viele Anmeldeversuche beim anderen Server. Bitte etwas warten.',
+    'Too many sign-in attempts at the other server. Please wait a little.',
+  ),
+  'peer_plain_not_confirmed' => tr(
+    'Die Verbindung ist unverschlüsselt. Koppeln geht erst nach '
+        'ausdrücklicher Bestätigung.',
+    'The connection is not encrypted. Pairing needs an explicit '
+        'confirmation.',
   ),
   'peer_not_allowed' => tr(
     'Mit diesem Token darf nicht abgeglichen werden. Es braucht die '

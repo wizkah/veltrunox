@@ -20,8 +20,8 @@ pub use analysis::{
     RecordingAnalysis,
 };
 pub use auth::{
-    ApiTokenId, Capability, InvalidUser, PasswordPolicy, Role, TokenName, TokenScope, UserId,
-    UserName,
+    ApiTokenId, Capability, InvalidUser, MAX_TOKEN_NAME_CHARS, PasswordPolicy, Role, TokenName,
+    TokenScope, UserId, UserName,
 };
 pub use bookmark::{
     BookmarkId, BookmarkName, Bookmarks, EntryRef, Label, NewBookmarks, NewLabel, NewRegion,

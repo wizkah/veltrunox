@@ -10,9 +10,10 @@ use tempfile::TempDir;
 use veltrunox_server::config::{Config, TlsMode};
 use veltrunox_server::{listen, open_store, prepare_tls};
 use veltrunox_server_adapters::{
-    AppState, PeerError, PeerLink, SystemClock, Transport, certificate_fingerprint, probe, router,
+    AdminSignIn, AppState, Argon2Hasher, Consent, PeerError, PeerLink, RandomTokens, SystemClock,
+    SystemWallClock, Transport, certificate_fingerprint, pair, probe, router,
 };
-use veltrunox_server_app::PeerConfig;
+use veltrunox_server_app::{AccountService, ApiTokenService, PeerConfig};
 
 /// A running server; it stops when this is dropped.
 struct Running {
@@ -32,6 +33,16 @@ impl Running {
 }
 
 fn start(data: TempDir, tls: TlsMode, files: Option<(&Path, &Path)>) -> Running {
+    start_with(data, tls, files, false)
+}
+
+/// With `accounts`, the server asks for sign-in and checks rights.
+fn start_with(
+    data: TempDir,
+    tls: TlsMode,
+    files: Option<(&Path, &Path)>,
+    accounts: bool,
+) -> Running {
     let config = Config {
         data_dir: data.path().to_owned(),
         tls,
@@ -45,7 +56,24 @@ fn start(data: TempDir, tls: TlsMode, files: Option<(&Path, &Path)>) -> Running 
         .build()
         .unwrap();
     let store = open_store(&config).unwrap();
-    let app = runtime.block_on(async { AppState::new(store, Arc::new(SystemClock::new())) });
+    let app = runtime.block_on(async {
+        let app = AppState::new(store.clone(), Arc::new(SystemClock::new()));
+        if !accounts {
+            return app;
+        }
+        let wall_clock = Arc::new(SystemWallClock);
+        let account_service = AccountService::new(
+            store.clone(),
+            store.clone(),
+            Arc::new(Argon2Hasher::new()),
+            Arc::new(RandomTokens),
+            wall_clock.clone(),
+        )
+        .unwrap();
+        let tokens = ApiTokenService::new(store, Arc::new(RandomTokens), wall_clock);
+        app.with_accounts(Arc::new(account_service))
+            .with_api_tokens(Arc::new(tokens))
+    });
     let tls = prepare_tls(&config).unwrap();
     let entered = runtime.enter();
     let (address, serving) = listen("127.0.0.1:0", router(app), tls).unwrap();
@@ -179,4 +207,67 @@ fn nobody_listening_is_unreachable() {
     drop(server);
     let found = probe(&url);
     assert!(matches!(found, Err(PeerError::Unreachable(_))), "{found:?}");
+}
+
+const ADMIN_PASSWORD: &str = "pairing over https";
+
+/// A server with its own authority, sign-in and a first admin "root".
+fn with_own_authority_and_admin() -> Running {
+    let server = start_with(TempDir::new().unwrap(), TlsMode::LocalCa, None, true);
+    let client = reqwest::blocking::Client::builder()
+        .add_root_certificate(
+            reqwest::Certificate::from_pem(server.authority_pem().as_bytes()).unwrap(),
+        )
+        .build()
+        .unwrap();
+    let response = client
+        .post(format!("{}/api/v1/setup", server.url("https", "localhost")))
+        .json(&serde_json::json!({"user_name": "root", "password": ADMIN_PASSWORD}))
+        .send()
+        .unwrap();
+    assert_eq!(response.status(), reqwest::StatusCode::CREATED);
+    server
+}
+
+const ROOT: AdminSignIn<'static> = AdminSignIn {
+    user_name: "root",
+    password: ADMIN_PASSWORD,
+};
+
+#[test]
+fn pairing_keeps_the_accepted_authority_and_a_token_that_works() {
+    let server = with_own_authority_and_admin();
+    let found = probe(&server.url("https", "localhost")).unwrap();
+    let Transport::Untrusted(offered) = &found.transport else {
+        panic!("expected an untrusted authority");
+    };
+    let consent = Consent {
+        fingerprint: Some(&offered.fingerprint.to_lowercase()),
+        plain: false,
+    };
+    let config = pair(&found, consent, &ROOT, "test").unwrap();
+    assert_eq!(
+        config.ca_pem.as_deref().map(str::trim),
+        Some(server.authority_pem().trim())
+    );
+    assert_eq!(config.url, server.url("https", "localhost"));
+    let manifest = PeerLink::new(&config).unwrap().manifest().unwrap();
+    assert_eq!(manifest.instance_id, found.identity.instance_id);
+}
+
+#[test]
+fn pairing_with_another_fingerprint_than_the_one_offered_is_refused() {
+    let server = with_own_authority_and_admin();
+    let other = with_own_authority();
+    let found = probe(&server.url("https", "localhost")).unwrap();
+    let wrong = certificate_fingerprint(&other.authority_pem()).unwrap();
+    let consent = Consent {
+        fingerprint: Some(&wrong),
+        plain: false,
+    };
+    let refused = pair(&found, consent, &ROOT, "test");
+    assert!(
+        matches!(refused, Err(PeerError::CertificateChanged)),
+        "{refused:?}"
+    );
 }

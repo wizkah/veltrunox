@@ -20,6 +20,7 @@ mod model_files;
 mod models_http;
 mod paced;
 mod peer_link;
+mod peer_pairing;
 mod peer_trust;
 mod security;
 mod sqlite;
@@ -50,6 +51,7 @@ pub use http::router;
 pub use import::{ImportError, import_directory};
 pub use model_files::{MODEL_FILE, ModelFiles};
 pub use peer_link::{PeerError, PeerLink};
+pub use peer_pairing::{AdminSignIn, Consent, pair};
 pub use peer_trust::{
     OfferedAuthority, Probe, Transport, certificate_fingerprint, normalise_address, probe,
 };

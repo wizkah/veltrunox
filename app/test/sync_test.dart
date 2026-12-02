@@ -82,7 +82,13 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Token'), 'vxt_x');
     await tester.tap(find.text('Prüfen und speichern'));
     await tester.pumpAndSettle();
-    expect(find.text('Der andere Server lehnt das Token ab.'), findsOneWidget);
+    expect(
+      find.text(
+        'Der andere Server lehnt den Zugang ab; vielleicht wurde er dort '
+        'widerrufen. Erneut koppeln.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Anderer Server'), findsOneWidget);
 
     await tester.tap(find.text('Prüfen und speichern'));

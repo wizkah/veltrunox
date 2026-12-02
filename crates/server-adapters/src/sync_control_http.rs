@@ -6,6 +6,7 @@ use crate::{
     access::Caller,
     http::{ApiError, blocking},
     peer_link::{PeerError, PeerLink},
+    peer_pairing::{self, AdminSignIn, Consent},
     peer_trust::{self, Transport},
     state::AppState,
     sync_run::{Outcome, PlanItem, Preview, Report, SyncError, own_name},
@@ -22,11 +23,12 @@ use veltrunox_core::{
 };
 use veltrunox_protocol::{
     ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, ItemReportDto, LastRunDto,
-    OutcomeDto, PeerDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto, PreviewKindDto,
-    ProbeDto, ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH,
-    SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_FORMAT_VERSION, SYNC_IDENTITY_PATH,
-    SYNC_PEER_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_STATUS_PATH,
-    ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto, TransportDto,
+    OutcomeDto, PairRequestDto, PeerDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto,
+    PreviewKindDto, ProbeDto, ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH,
+    SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_FORMAT_VERSION,
+    SYNC_IDENTITY_PATH, SYNC_PAIR_PATH, SYNC_PEER_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH,
+    SYNC_RUN_PATH, SYNC_STATUS_PATH, ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto,
+    TransportDto,
 };
 use veltrunox_server_app::PeerConfig;
 
@@ -42,6 +44,7 @@ pub fn routes() -> Router<AppState> {
         .route(SYNC_COUNTERPART_PATH, delete(forget))
         .route(SYNC_IDENTITY_PATH, get(identity))
         .route(SYNC_PROBE_PATH, post(probe))
+        .route(SYNC_PAIR_PATH, post(pair))
 }
 
 fn refused(status: StatusCode, code: &str, message: &str) -> ApiError {
@@ -55,6 +58,10 @@ fn peer_refusal(error: &PeerError) -> ApiError {
         PeerError::CertificateWrongName => (StatusCode::BAD_GATEWAY, "peer_certificate_name"),
         PeerError::CertificateChanged => (StatusCode::BAD_GATEWAY, "peer_certificate_changed"),
         PeerError::SignInRefused => (StatusCode::BAD_REQUEST, "peer_sign_in_refused"),
+        PeerError::PasswordRefused => (StatusCode::BAD_REQUEST, "peer_password_refused"),
+        PeerError::NotAdmin => (StatusCode::BAD_REQUEST, "peer_not_admin"),
+        PeerError::TooManyAttempts(_) => (StatusCode::BAD_REQUEST, "peer_too_many_attempts"),
+        PeerError::PlainNotConfirmed => (StatusCode::BAD_REQUEST, "peer_plain_not_confirmed"),
         PeerError::NotAllowed => (StatusCode::BAD_REQUEST, "peer_not_allowed"),
         PeerError::TooOld => (StatusCode::BAD_GATEWAY, "peer_too_old"),
         PeerError::OtherVersion(..) => (StatusCode::BAD_GATEWAY, "peer_version"),
@@ -192,6 +199,46 @@ async fn probe(
                     fingerprint: authority.fingerprint,
                 },
             },
+        }))
+    })
+    .await
+}
+
+/// Pairs with a server: checks it again, compares with what the person accepted, signs in with
+/// the admin account given, makes a sync token there and keeps the server as the peer with that
+/// token. The password is used for this one sign-in only. Nothing is kept on a failure.
+async fn pair(
+    State(app): State<AppState>,
+    caller: Caller,
+    Json(body): Json<PairRequestDto>,
+) -> Result<Json<PeerDto>, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    blocking(move || {
+        if app.sync_session.status().running {
+            return Err(sync_refusal(&SyncError::Busy));
+        }
+        let found = peer_trust::probe(&body.url).map_err(|error| peer_refusal(&error))?;
+        let own = app.sync.instance_id().map_err(|_| ApiError::Internal)?;
+        if found.identity.instance_id == own {
+            return Err(sync_refusal(&SyncError::Itself));
+        }
+        let consent = Consent {
+            fingerprint: body.fingerprint.as_deref(),
+            plain: body.allow_plain,
+        };
+        let admin = AdminSignIn {
+            user_name: &body.user_name,
+            password: &body.password,
+        };
+        let config = peer_pairing::pair(&found, consent, &admin, &own_name())
+            .map_err(|error| peer_refusal(&error))?;
+        app.sync_state
+            .save_peer_config(&config)
+            .map_err(|_| ApiError::Internal)?;
+        Ok(Json(PeerDto {
+            name: config.name,
+            url: config.url,
+            has_certificate: config.ca_pem.is_some(),
         }))
     })
     .await

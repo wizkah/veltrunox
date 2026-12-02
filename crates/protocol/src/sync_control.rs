@@ -25,6 +25,9 @@ pub const SYNC_COUNTERPART_PATH: &str = "/api/v1/sync/counterparts/{id}";
 pub const SYNC_IDENTITY_PATH: &str = "/api/v1/sync/identity";
 /// `POST` (`ProbeRequestDto`): checks a server before pairing with it (answer: `ProbeDto`).
 pub const SYNC_PROBE_PATH: &str = "/api/v1/sync/probe";
+/// `POST` (`PairRequestDto`): pairs with a server by an admin sign-in there and keeps it as the
+/// peer (answer: `PeerDto`).
+pub const SYNC_PAIR_PATH: &str = "/api/v1/sync/pair";
 /// Public `GET`: the certificate authority of a server that runs one of its own
 /// (`TlsAuthorityDto`); not found on a server without one (ADR-020).
 pub const TLS_CA_PATH: &str = "/api/v1/tls/ca";
@@ -65,6 +68,34 @@ pub enum TransportDto {
         authority_name: String,
         fingerprint: String,
     },
+}
+
+/// The pairing with a server the probe found. The password is used for one sign-in at that
+/// server and is never kept.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairRequestDto {
+    pub url: String,
+    /// The fingerprint the person compared and accepted, for a server with its own authority.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
+    /// The person confirmed that a plain HTTP connection carries everything readable.
+    #[serde(default)]
+    pub allow_plain: bool,
+    pub user_name: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for PairRequestDto {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PairRequestDto")
+            .field("url", &self.url)
+            .field("fingerprint", &self.fingerprint)
+            .field("allow_plain", &self.allow_plain)
+            .field("user_name", &self.user_name)
+            .field("password", &"…")
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -35,6 +35,14 @@ pub enum PeerError {
     CertificateChanged,
     #[error("the peer does not accept the sync token")]
     SignInRefused,
+    #[error("the peer refuses the user name or password")]
+    PasswordRefused,
+    #[error("the account is not an admin of the peer")]
+    NotAdmin,
+    #[error("too many sign-in attempts at the peer; try again in {0} seconds")]
+    TooManyAttempts(u64),
+    #[error("an unencrypted connection was not confirmed")]
+    PlainNotConfirmed,
     #[error("the sync token is not allowed to do this")]
     NotAllowed,
     #[error("the peer does not take part in a sync; it may be too old")]
