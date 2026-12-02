@@ -67,6 +67,7 @@ fn config(url: &str, token: &str) -> PeerConfig {
         url: url.into(),
         token: token.into(),
         ca_pem: None,
+        allow_plain: true,
     }
 }
 

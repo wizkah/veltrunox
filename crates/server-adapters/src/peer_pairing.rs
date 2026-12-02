@@ -49,6 +49,7 @@ pub fn pair(
         url: found.url.clone(),
         token: made?,
         ca_pem: authority,
+        allow_plain: found.transport == Transport::Plain,
     })
 }
 

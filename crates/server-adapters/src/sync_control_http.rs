@@ -30,7 +30,10 @@ use veltrunox_protocol::{
     SYNC_RUN_PATH, SYNC_STATUS_PATH, ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto,
     TransportDto,
 };
-use veltrunox_server_app::PeerConfig;
+use veltrunox_protocol::{
+    PeerEntryDto, PeerListDto, PreviewRequestDto, SYNC_PEER_ITEM_PATH, SYNC_PEERS_PATH,
+};
+use veltrunox_server_app::{Peer, PeerConfig};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -45,6 +48,8 @@ pub fn routes() -> Router<AppState> {
         .route(SYNC_IDENTITY_PATH, get(identity))
         .route(SYNC_PROBE_PATH, post(probe))
         .route(SYNC_PAIR_PATH, post(pair))
+        .route(SYNC_PEERS_PATH, get(peers))
+        .route(SYNC_PEER_ITEM_PATH, delete(remove_peer))
 }
 
 fn refused(status: StatusCode, code: &str, message: &str) -> ApiError {
@@ -87,6 +92,16 @@ fn sync_refusal(error: &SyncError) -> ApiError {
             "a server cannot sync with itself",
         ),
         SyncError::Busy => refused(StatusCode::CONFLICT, "sync_busy", "a sync is running"),
+        SyncError::UnknownPeer => refused(
+            StatusCode::NOT_FOUND,
+            "sync_unknown_peer",
+            "this server does not know that peer",
+        ),
+        SyncError::OtherServer => refused(
+            StatusCode::CONFLICT,
+            "sync_peer_changed",
+            "the server at the address of the peer is another one; pair again",
+        ),
         SyncError::NoPreview => refused(
             StatusCode::CONFLICT,
             "sync_no_preview",
@@ -97,23 +112,87 @@ fn sync_refusal(error: &SyncError) -> ApiError {
     }
 }
 
+fn storage_failed<E>(_: E) -> ApiError {
+    ApiError::Internal
+}
+
+fn entry_to_dto(peer: &Peer) -> PeerEntryDto {
+    PeerEntryDto {
+        id: peer.id,
+        name: peer.config.name.clone(),
+        url: peer.config.url.clone(),
+        has_certificate: peer.config.ca_pem.is_some(),
+        allow_plain: peer.config.allow_plain,
+        last_sync_ms: peer.last_sync_ms,
+    }
+}
+
+/// The servers this one syncs with.
+async fn peers(State(app): State<AppState>, caller: Caller) -> Result<Json<PeerListDto>, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    let peers = blocking(move || app.peers.peers().map_err(storage_failed)).await?;
+    Ok(Json(PeerListDto {
+        peers: peers.iter().map(entry_to_dto).collect(),
+    }))
+}
+
+/// Removes a peer together with the state kept for it: a later sync with it starts as a first
+/// one. Its token on the other server stays until it is revoked there.
+async fn remove_peer(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path(id): Path<u64>,
+) -> Result<StatusCode, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    blocking(move || remove(&app, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn remove(app: &AppState, id: u64) -> Result<(), ApiError> {
+    let peer = app
+        .peers
+        .peer(id)
+        .map_err(storage_failed)?
+        .ok_or_else(|| sync_refusal(&SyncError::UnknownPeer))?;
+    app.sync_session
+        .forget_peer(id)
+        .map_err(|error| sync_refusal(&error))?;
+    app.peers.remove_peer(id).map_err(storage_failed)?;
+    if let Some(instance_id) = &peer.instance_id {
+        app.sync_state
+            .forget_counterpart(instance_id)
+            .map_err(storage_failed)?;
+    }
+    Ok(())
+}
+
+/// The first peer, for the interface that knows only one.
+fn first_peer(app: &AppState) -> Result<Option<Peer>, ApiError> {
+    Ok(app
+        .peers
+        .peers()
+        .map_err(storage_failed)?
+        .into_iter()
+        .next())
+}
+
 async fn peer(
     State(app): State<AppState>,
     caller: Caller,
 ) -> Result<Json<PeerStatusDto>, ApiError> {
     caller.require(Capability::SyncLibrary)?;
-    let config =
-        blocking(move || app.sync_state.peer_config().map_err(|_| ApiError::Internal)).await?;
+    let first = blocking(move || first_peer(&app)).await?;
     Ok(Json(PeerStatusDto {
-        peer: config.map(|config| PeerDto {
-            name: config.name,
-            url: config.url,
-            has_certificate: config.ca_pem.is_some(),
+        peer: first.map(|peer| PeerDto {
+            name: peer.config.name,
+            url: peer.config.url,
+            has_certificate: peer.config.ca_pem.is_some(),
         }),
     }))
 }
 
-/// Sets the peer up once it has answered with the token. Nothing is kept before.
+/// Adds a peer with a token made by hand once it has answered with the token. Nothing is kept
+/// before. A plain HTTP address counts as confirmed: it was typed in on purpose.
 async fn set_peer(
     State(app): State<AppState>,
     caller: Caller,
@@ -128,22 +207,24 @@ async fn set_peer(
             "the name must have 1 to 64 characters",
         ));
     }
+    let url = body.url.trim().to_owned();
     let config = PeerConfig {
         name,
-        url: body.url.trim().to_owned(),
+        allow_plain: url.starts_with("http://"),
+        url,
         token: body.token.trim().to_owned(),
         ca_pem: body.ca_pem.filter(|pem| !pem.trim().is_empty()),
     };
     blocking(move || {
         let link = PeerLink::new(&config).map_err(|error| peer_refusal(&error))?;
         let manifest = link.manifest().map_err(|error| peer_refusal(&error))?;
-        let own = app.sync.instance_id().map_err(|_| ApiError::Internal)?;
+        let own = app.sync.instance_id().map_err(storage_failed)?;
         if manifest.instance_id == own {
             return Err(sync_refusal(&SyncError::Itself));
         }
-        app.sync_state
-            .save_peer_config(&config)
-            .map_err(|_| ApiError::Internal)
+        app.peers
+            .save_peer(Some(&manifest.instance_id), &config)
+            .map_err(storage_failed)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -151,13 +232,9 @@ async fn set_peer(
 
 async fn clear_peer(State(app): State<AppState>, caller: Caller) -> Result<StatusCode, ApiError> {
     caller.require(Capability::SyncLibrary)?;
-    blocking(move || {
-        if app.sync_session.status().running {
-            return Err(sync_refusal(&SyncError::Busy));
-        }
-        app.sync_state
-            .clear_peer_config()
-            .map_err(|_| ApiError::Internal)
+    blocking(move || match first_peer(&app)? {
+        Some(peer) => remove(&app, peer.id),
+        None => Ok(()),
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -166,8 +243,7 @@ async fn clear_peer(State(app): State<AppState>, caller: Caller) -> Result<Statu
 /// Who this server is. Public: a server that wants to pair learns it before anybody signs in;
 /// the same is announced on the network (ADR-020).
 async fn identity(State(app): State<AppState>) -> Result<Json<ServerIdentityDto>, ApiError> {
-    let instance_id =
-        blocking(move || app.sync.instance_id().map_err(|_| ApiError::Internal)).await?;
+    let instance_id = blocking(move || app.sync.instance_id().map_err(storage_failed)).await?;
     Ok(Json(ServerIdentityDto {
         instance_id,
         name: own_name(),
@@ -184,7 +260,7 @@ async fn probe(
     caller.require(Capability::SyncLibrary)?;
     blocking(move || {
         let found = peer_trust::probe(&body.url).map_err(|error| peer_refusal(&error))?;
-        let own = app.sync.instance_id().map_err(|_| ApiError::Internal)?;
+        let own = app.sync.instance_id().map_err(storage_failed)?;
         if found.identity.instance_id == own {
             return Err(sync_refusal(&SyncError::Itself));
         }
@@ -205,20 +281,21 @@ async fn probe(
 }
 
 /// Pairs with a server: checks it again, compares with what the person accepted, signs in with
-/// the admin account given, makes a sync token there and keeps the server as the peer with that
-/// token. The password is used for this one sign-in only. Nothing is kept on a failure.
+/// the admin account given, makes a sync token there and keeps the server as a peer with that
+/// token, or updates the peer it already is. The password is used for this one sign-in only.
+/// Nothing is kept on a failure.
 async fn pair(
     State(app): State<AppState>,
     caller: Caller,
     Json(body): Json<PairRequestDto>,
-) -> Result<Json<PeerDto>, ApiError> {
+) -> Result<Json<PeerEntryDto>, ApiError> {
     caller.require(Capability::SyncLibrary)?;
     blocking(move || {
         if app.sync_session.status().running {
             return Err(sync_refusal(&SyncError::Busy));
         }
         let found = peer_trust::probe(&body.url).map_err(|error| peer_refusal(&error))?;
-        let own = app.sync.instance_id().map_err(|_| ApiError::Internal)?;
+        let own = app.sync.instance_id().map_err(storage_failed)?;
         if found.identity.instance_id == own {
             return Err(sync_refusal(&SyncError::Itself));
         }
@@ -232,27 +309,35 @@ async fn pair(
         };
         let config = peer_pairing::pair(&found, consent, &admin, &own_name())
             .map_err(|error| peer_refusal(&error))?;
-        app.sync_state
-            .save_peer_config(&config)
-            .map_err(|_| ApiError::Internal)?;
-        Ok(Json(PeerDto {
-            name: config.name,
-            url: config.url,
-            has_certificate: config.ca_pem.is_some(),
-        }))
+        let id = app
+            .peers
+            .save_peer(Some(&found.identity.instance_id), &config)
+            .map_err(storage_failed)?;
+        let saved = app
+            .peers
+            .peer(id)
+            .map_err(storage_failed)?
+            .ok_or(ApiError::Internal)?;
+        Ok(Json(entry_to_dto(&saved)))
     })
     .await
 }
 
-/// Reads both libraries and keeps what a sync would do.
+/// Reads both libraries and keeps what a sync with the peer would do. Without a body, the only
+/// peer is meant.
 async fn make_preview(
     State(app): State<AppState>,
     caller: Caller,
+    body: Option<Json<PreviewRequestDto>>,
 ) -> Result<Json<PreviewDto>, ApiError> {
     caller.require(Capability::SyncLibrary)?;
     blocking(move || {
+        let peer_id = match body {
+            Some(Json(request)) => request.peer_id,
+            None => only_peer(&app)?,
+        };
         app.sync_session
-            .preview(&app)
+            .preview(&app, peer_id)
             .map_err(|error| sync_refusal(&error))?;
         app.sync_session
             .with_preview(|preview| preview_to_dto(preview))
@@ -260,6 +345,19 @@ async fn make_preview(
             .ok_or(ApiError::Internal)
     })
     .await
+}
+
+fn only_peer(app: &AppState) -> Result<u64, ApiError> {
+    let peers = app.peers.peers().map_err(storage_failed)?;
+    match peers.as_slice() {
+        [] => Err(sync_refusal(&SyncError::NotConfigured)),
+        [peer] => Ok(peer.id),
+        _ => Err(refused(
+            StatusCode::BAD_REQUEST,
+            "sync_peer_missing",
+            "several peers are known; name the one to compare with",
+        )),
+    }
 }
 
 async fn kept_preview(
@@ -370,6 +468,7 @@ async fn status(
             current: status.progress.current,
         },
         has_preview: status.has_preview,
+        peer_id: status.peer_id,
         last: status.last.map(|last| match last {
             Ok(report) => LastRunDto {
                 report: Some(report_to_dto(&report)),
@@ -598,6 +697,7 @@ fn effect_side<T>(effect: &Effect<T>) -> Side {
 fn preview_to_dto(preview: &Preview) -> PreviewDto {
     let removals = preview.removals();
     PreviewDto {
+        peer_id: preview.peer_id,
         peer_name: preview.peer.name.clone(),
         first_sync: preview.first_sync,
         clock_offset_ms: preview.clock.offset_ms(),

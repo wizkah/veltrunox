@@ -7,12 +7,11 @@ use crate::sqlite::{SqliteStore, sql_int, storage, unsigned};
 use rusqlite::{OptionalExtension, params};
 use veltrunox_core::{BookmarkId, RecordingId, Uid};
 use veltrunox_server_app::{
-    BookmarkTimes, Counterpart, PeerConfig, StorageError, SyncStateRepository, Tombstone,
-    TombstoneKind,
+    BookmarkTimes, Counterpart, Peer, PeerConfig, PeerRepository, StorageError,
+    SyncStateRepository, Tombstone, TombstoneKind,
 };
 
 const INSTANCE_KEY: &str = "sync_instance_id";
-const PEER_KEY: &str = "sync_peer";
 
 fn parse_kind(name: &str) -> Result<TombstoneKind, StorageError> {
     match name {
@@ -28,56 +27,147 @@ fn parse_kind(name: &str) -> Result<TombstoneKind, StorageError> {
 const PURGE: &str = "DELETE FROM tombstones WHERE deleted_ms <= COALESCE(\
     (SELECT MIN(synced_until_ms) FROM sync_counterparts), 9223372036854775807)";
 
-impl SyncStateRepository for SqliteStore {
-    fn peer_config(&self) -> Result<Option<PeerConfig>, StorageError> {
-        let stored: Option<String> = self
-            .connection()
+const PEER_COLUMNS: &str = "p.id, p.instance_id, p.name, p.url, p.token, p.ca_pem, p.allow_plain, \
+    (SELECT c.synced_until_ms FROM sync_counterparts c \
+        WHERE c.instance_id = p.instance_id AND c.synced_until_ms > 0)";
+
+fn peer_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Peer)> {
+    let id: i64 = row.get(0)?;
+    let last: Option<i64> = row.get(7)?;
+    Ok((
+        id,
+        Peer {
+            id: 0,
+            instance_id: row.get(1)?,
+            config: PeerConfig {
+                name: row.get(2)?,
+                url: row.get(3)?,
+                token: row.get(4)?,
+                ca_pem: row.get(5)?,
+                allow_plain: row.get(6)?,
+            },
+            last_sync_ms: last.and_then(|value| u64::try_from(value).ok()),
+        },
+    ))
+}
+
+fn with_id((id, peer): (i64, Peer)) -> Result<Peer, StorageError> {
+    Ok(Peer {
+        id: unsigned(id)?,
+        ..peer
+    })
+}
+
+impl PeerRepository for SqliteStore {
+    fn peers(&self) -> Result<Vec<Peer>, StorageError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(&format!(
+                "SELECT {PEER_COLUMNS} FROM sync_peers p ORDER BY p.name, p.id"
+            ))
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([], peer_row)
+            .map_err(storage)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(storage)?;
+        rows.into_iter().map(with_id).collect()
+    }
+
+    fn peer(&self, id: u64) -> Result<Option<Peer>, StorageError> {
+        self.connection()
             .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                params![PEER_KEY],
-                |row| row.get(0),
+                &format!("SELECT {PEER_COLUMNS} FROM sync_peers p WHERE p.id = ?1"),
+                params![sql_int(id)?],
+                peer_row,
             )
             .optional()
-            .map_err(storage)?;
-        let Some(text) = stored else {
-            return Ok(None);
-        };
-        let value: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|error| crate::sqlite::corrupt("sync peer", error))?;
-        let field = |name: &str| value[name].as_str().map(str::to_owned);
-        let missing = || crate::sqlite::corrupt("sync peer", "a field is missing");
-        Ok(Some(PeerConfig {
-            name: field("name").ok_or_else(missing)?,
-            url: field("url").ok_or_else(missing)?,
-            token: field("token").ok_or_else(missing)?,
-            ca_pem: field("ca_pem"),
-        }))
+            .map_err(storage)?
+            .map(with_id)
+            .transpose()
     }
 
-    fn save_peer_config(&self, config: &PeerConfig) -> Result<(), StorageError> {
-        let text = serde_json::json!({
-            "name": config.name,
-            "url": config.url,
-            "token": config.token,
-            "ca_pem": config.ca_pem,
-        })
-        .to_string();
+    fn save_peer(
+        &self,
+        instance_id: Option<&str>,
+        config: &PeerConfig,
+    ) -> Result<u64, StorageError> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(storage)?;
+        let known: Option<i64> = match instance_id {
+            Some(instance) => transaction
+                .query_row(
+                    "SELECT id FROM sync_peers WHERE instance_id = ?1",
+                    params![instance],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage)?,
+            None => None,
+        };
+        let id = match known {
+            Some(id) => {
+                transaction
+                    .execute(
+                        "UPDATE sync_peers SET name = ?2, url = ?3, token = ?4, ca_pem = ?5, \
+                         allow_plain = ?6 WHERE id = ?1",
+                        params![
+                            id,
+                            config.name,
+                            config.url,
+                            config.token,
+                            config.ca_pem,
+                            config.allow_plain
+                        ],
+                    )
+                    .map_err(storage)?;
+                id
+            }
+            None => {
+                transaction
+                    .execute(
+                        "INSERT INTO sync_peers (instance_id, name, url, token, ca_pem, allow_plain) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        params![
+                            instance_id,
+                            config.name,
+                            config.url,
+                            config.token,
+                            config.ca_pem,
+                            config.allow_plain
+                        ],
+                    )
+                    .map_err(storage)?;
+                transaction.last_insert_rowid()
+            }
+        };
+        transaction.commit().map_err(storage)?;
+        unsigned(id)
+    }
+
+    fn set_peer_instance(&self, id: u64, instance_id: &str) -> Result<(), StorageError> {
         self.connection()
             .execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2) \n                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![PEER_KEY, text],
+                "UPDATE sync_peers SET instance_id = ?2 WHERE id = ?1",
+                params![sql_int(id)?, instance_id],
             )
             .map_err(storage)?;
         Ok(())
     }
 
-    fn clear_peer_config(&self) -> Result<(), StorageError> {
-        self.connection()
-            .execute("DELETE FROM settings WHERE key = ?1", params![PEER_KEY])
+    fn remove_peer(&self, id: u64) -> Result<bool, StorageError> {
+        let removed = self
+            .connection()
+            .execute(
+                "DELETE FROM sync_peers WHERE id = ?1",
+                params![sql_int(id)?],
+            )
             .map_err(storage)?;
-        Ok(())
+        Ok(removed > 0)
     }
+}
 
+impl SyncStateRepository for SqliteStore {
     fn delete_sync_base(
         &self,
         instance_id: &str,
@@ -726,28 +816,79 @@ mod tests {
     }
 
     #[test]
-    fn the_peer_is_kept_replaced_and_cleared_and_never_shown_with_its_token() {
+    fn peers_are_kept_by_identity_and_never_shown_with_their_token() {
         let (store, ..) = store();
-        assert_eq!(store.peer_config().unwrap(), None);
-        let config = PeerConfig {
+        assert!(store.peers().unwrap().is_empty());
+        let pi = PeerConfig {
             name: "Pi".into(),
             url: "https://pinsplayer.local".into(),
             token: "vxt_secret".into(),
             ca_pem: Some("-----BEGIN CERTIFICATE-----".into()),
+            allow_plain: false,
         };
-        store.save_peer_config(&config).unwrap();
-        assert_eq!(store.peer_config().unwrap(), Some(config.clone()));
-        assert!(!format!("{config:?}").contains("vxt_secret"));
-
-        let other = PeerConfig {
+        let studio = PeerConfig {
+            name: "Studio".into(),
+            url: "http://studio:8080".into(),
+            token: "vxt_other".into(),
             ca_pem: None,
-            name: "Other".into(),
-            ..config
+            allow_plain: true,
         };
-        store.save_peer_config(&other).unwrap();
-        assert_eq!(store.peer_config().unwrap(), Some(other));
-        store.clear_peer_config().unwrap();
-        assert_eq!(store.peer_config().unwrap(), None);
+        let first = store.save_peer(Some("pi"), &pi).unwrap();
+        let second = store.save_peer(Some("studio"), &studio).unwrap();
+        assert_ne!(first, second);
+        assert!(!format!("{pi:?}").contains("vxt_secret"));
+        let listed = store.peers().unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].config, pi);
+        assert_eq!(listed[1].config, studio);
+        assert_eq!(listed[0].last_sync_ms, None);
+
+        // Pairing the same server again updates its entry.
+        let renewed = PeerConfig {
+            token: "vxt_new".into(),
+            url: "https://10.0.0.5".into(),
+            ..pi.clone()
+        };
+        assert_eq!(store.save_peer(Some("pi"), &renewed).unwrap(), first);
+        assert_eq!(store.peer(first).unwrap().unwrap().config, renewed);
+
+        // The last sync is the one the counterpart of the same identity completed.
+        store.ensure_counterpart("pi", "Pi").unwrap();
+        assert_eq!(store.peer(first).unwrap().unwrap().last_sync_ms, None);
+        store
+            .record_sync(&Counterpart {
+                instance_id: "pi".into(),
+                name: "Pi".into(),
+                synced_until_ms: 500,
+            })
+            .unwrap();
+        assert_eq!(store.peer(first).unwrap().unwrap().last_sync_ms, Some(500));
+
+        assert!(store.remove_peer(first).unwrap());
+        assert!(!store.remove_peer(first).unwrap());
+        assert_eq!(store.peer(first).unwrap(), None);
+        assert_eq!(store.peers().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_peer_without_identity_learns_it_later() {
+        let (store, ..) = store();
+        let config = PeerConfig {
+            name: "Pi".into(),
+            url: "http://pi".into(),
+            token: "t".into(),
+            ca_pem: None,
+            allow_plain: true,
+        };
+        let id = store.save_peer(None, &config).unwrap();
+        // Without identity nothing is matched: a second one is another entry.
+        assert_ne!(store.save_peer(None, &config).unwrap(), id);
+        store.set_peer_instance(id, "pi").unwrap();
+        assert_eq!(
+            store.peer(id).unwrap().unwrap().instance_id.as_deref(),
+            Some("pi")
+        );
+        assert_eq!(store.save_peer(Some("pi"), &config).unwrap(), id);
     }
 
     #[test]

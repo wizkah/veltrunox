@@ -14,9 +14,9 @@ use std::sync::Arc;
 use veltrunox_core::{ModelEntry, PlaybackState, Volume};
 use veltrunox_server_app::{
     AccountService, AnalysisRepository, AnalysisService, ApiTokenService, BookmarkRepository,
-    BookmarkService, Clock, MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository,
-    StemRepository, StemSeparator, StemService, SyncService, SyncStateRepository,
-    WaveformRepository,
+    BookmarkService, Clock, MediaCatalog, PeerRepository, PlaybackBroadcast, PlaybackService,
+    RecordingRepository, StemRepository, StemSeparator, StemService, SyncService,
+    SyncStateRepository, WaveformRepository,
 };
 
 /// Everything the endpoints share.
@@ -33,8 +33,10 @@ pub struct AppState {
     pub stem_repository: Arc<dyn StemRepository>,
     /// What a library sync reads of this server.
     pub sync: Arc<SyncService>,
-    /// What a library sync remembers; its peer, counterparts and bases.
+    /// What a library sync remembers: counterparts, bases and tombstones.
     pub sync_state: Arc<dyn SyncStateRepository>,
+    /// The servers this one syncs with.
+    pub peers: Arc<dyn PeerRepository>,
     /// The sync with the peer that is being looked at or runs.
     pub sync_session: Arc<SyncSession>,
     /// `None` takes and gives no stem packages.
@@ -71,6 +73,7 @@ impl AppState {
             + MediaCatalog
             + StemRepository
             + SyncStateRepository
+            + PeerRepository
             + 'static,
     {
         Self::build(
@@ -98,6 +101,7 @@ impl AppState {
             + MediaCatalog
             + StemRepository
             + SyncStateRepository
+            + PeerRepository
             + 'static,
     {
         Self::build(store, clock, volume, Some(start_audio))
@@ -117,6 +121,7 @@ impl AppState {
             + MediaCatalog
             + StemRepository
             + SyncStateRepository
+            + PeerRepository
             + 'static,
     {
         let lengths = Arc::new(LengthCache::new(store.clone()));
@@ -169,6 +174,7 @@ impl AppState {
             media: store.clone(),
             stem_repository: store.clone(),
             sync_state: store.clone(),
+            peers: store.clone(),
             sync_session: Arc::default(),
             sync: Arc::new(SyncService::new(
                 store.clone(),

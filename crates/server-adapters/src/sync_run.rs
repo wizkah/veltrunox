@@ -28,6 +28,11 @@ use veltrunox_server_app::{Counterpart, PeerConfig, PlaybackBroadcast, StorageEr
 pub enum SyncError {
     #[error("no other server is set up")]
     NotConfigured,
+    #[error("this server does not know that peer")]
+    UnknownPeer,
+    /// The address of the peer now leads to another server than the one paired.
+    #[error("the server at the address of the peer is another one")]
+    OtherServer,
     #[error("a server cannot sync with itself")]
     Itself,
     #[error(transparent)]
@@ -60,6 +65,7 @@ pub struct PlanItem {
 /// be decided before the sync is run.
 #[derive(Debug, Clone)]
 pub struct Preview {
+    pub peer_id: u64,
     pub peer: PeerConfig,
     pub peer_instance: String,
     /// No sync with this peer has been completed before.
@@ -174,12 +180,16 @@ fn sides(
 }
 
 /// Reads both libraries and works out what a sync would do. Nothing is written. Blocking.
-pub fn preview(app: &AppState) -> Result<Preview, SyncError> {
-    let peer = app
-        .sync_state
-        .peer_config()?
-        .ok_or(SyncError::NotConfigured)?;
+pub fn preview(app: &AppState, peer_id: u64) -> Result<Preview, SyncError> {
+    let known = app.peers.peer(peer_id)?.ok_or(SyncError::UnknownPeer)?;
+    let peer = known.config;
     let link = PeerLink::new(&peer)?;
+    // Asked without the token, so the token never reaches a server other than the paired one.
+    if let Some(paired) = &known.instance_id
+        && link.identity()?.instance_id != *paired
+    {
+        return Err(SyncError::OtherServer);
+    }
     let sent = app.sync.server_time_ms()?;
     let manifest = link.manifest()?;
     let received = app.sync.server_time_ms()?;
@@ -189,6 +199,13 @@ pub fn preview(app: &AppState) -> Result<Preview, SyncError> {
     let library = app.sync.library()?;
     if library.instance_id == manifest.instance_id {
         return Err(SyncError::Itself);
+    }
+    match &known.instance_id {
+        Some(paired) if *paired != manifest.instance_id => return Err(SyncError::OtherServer),
+        Some(_) => {}
+        None => app
+            .peers
+            .set_peer_instance(peer_id, &manifest.instance_id)?,
     }
     let first_sync = !app.sync_state.counterparts()?.iter().any(|counterpart| {
         counterpart.instance_id == manifest.instance_id && counterpart.synced_until_ms > 0
@@ -254,6 +271,7 @@ pub fn preview(app: &AppState) -> Result<Preview, SyncError> {
         })
         .count();
     Ok(Preview {
+        peer_id,
         peer: peer.clone(),
         peer_instance: manifest.instance_id,
         first_sync,
@@ -673,6 +691,8 @@ pub struct SyncSession {
 struct SessionState {
     preview: Option<Preview>,
     running: Option<Arc<RunControl>>,
+    /// The peer of the kept preview, of the running sync, or of the last run.
+    peer_id: Option<u64>,
     /// How the last run ended.
     last: Option<Result<Report, String>>,
 }
@@ -683,6 +703,8 @@ pub struct SessionStatus {
     pub running: bool,
     pub progress: Progress,
     pub has_preview: bool,
+    /// The peer the preview, the run or the last run is about.
+    pub peer_id: Option<u64>,
     pub last: Option<Result<Report, String>>,
 }
 
@@ -693,18 +715,19 @@ impl SyncSession {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Reads both libraries and keeps what a sync would do, replacing an earlier preview.
-    /// Blocking.
-    pub fn preview(&self, app: &AppState) -> Result<(), SyncError> {
+    /// Reads both libraries and keeps what a sync with the peer would do, replacing an earlier
+    /// preview. Blocking.
+    pub fn preview(&self, app: &AppState, peer_id: u64) -> Result<(), SyncError> {
         if self.lock().running.is_some() {
             return Err(SyncError::Busy);
         }
-        let found = preview(app)?;
+        let found = preview(app, peer_id)?;
         let mut state = self.lock();
         if state.running.is_some() {
             return Err(SyncError::Busy);
         }
         state.preview = Some(found);
+        state.peer_id = Some(peer_id);
         state.last = None;
         Ok(())
     }
@@ -723,6 +746,7 @@ impl SyncSession {
         let found = state.preview.take().ok_or(SyncError::NoPreview)?;
         let control = Arc::new(RunControl::default());
         state.running = Some(control.clone());
+        state.peer_id = Some(found.peer_id);
         state.last = None;
         drop(state);
         let app = app.clone();
@@ -743,6 +767,21 @@ impl SyncSession {
         }
     }
 
+    /// Lets go of everything about a peer that is removed; refused while it syncs.
+    pub fn forget_peer(&self, peer_id: u64) -> Result<(), SyncError> {
+        let mut state = self.lock();
+        if state.peer_id != Some(peer_id) {
+            return Ok(());
+        }
+        if state.running.is_some() {
+            return Err(SyncError::Busy);
+        }
+        state.preview = None;
+        state.peer_id = None;
+        state.last = None;
+        Ok(())
+    }
+
     pub fn status(&self) -> SessionStatus {
         let state = self.lock();
         SessionStatus {
@@ -753,6 +792,7 @@ impl SyncSession {
                 .map(|control| control.progress())
                 .unwrap_or_default(),
             has_preview: state.preview.is_some(),
+            peer_id: state.peer_id,
             last: state.last.clone(),
         }
     }

@@ -1,14 +1,19 @@
-//! What the interface of a server needs to run a library sync with its peer (ADR-019): set the
-//! peer up, look at the preview and decide conflicts, run the sync and follow it.
+//! What the interface of a server needs to run a library sync with its peers (ADR-019, ADR-020):
+//! check and pair servers, look at the preview and decide conflicts, run the sync and follow it.
 
 use serde::{Deserialize, Serialize};
 
-/// The peer of this server: `GET` shows it, `PUT` (`PeerSetupDto`) sets it up after checking that
-/// it can be reached with the token, `DELETE` forgets it.
+/// The single peer of the first interface: `GET` shows the first peer, `PUT` (`PeerSetupDto`) adds
+/// one with a token made by hand after checking it, `DELETE` removes the first peer. Replaced by
+/// `SYNC_PEERS_PATH` and `SYNC_PAIR_PATH`; kept until the interface uses those.
 pub const SYNC_PEER_PATH: &str = "/api/v1/sync/peer";
-/// `POST` reads both libraries and keeps what a sync would do (answer: `PreviewDto`); `GET` shows
-/// the kept preview.
+/// `POST` (`PreviewRequestDto`; without a body: the only peer) reads both libraries and keeps what
+/// a sync would do (answer: `PreviewDto`); `GET` shows the kept preview.
 pub const SYNC_PREVIEW_PATH: &str = "/api/v1/sync/preview";
+/// `GET`: the servers this one syncs with (`PeerListDto`).
+pub const SYNC_PEERS_PATH: &str = "/api/v1/sync/peers";
+/// `DELETE` removes a peer and the state kept for it; `{id}` is `PeerEntryDto::id`.
+pub const SYNC_PEER_ITEM_PATH: &str = "/api/v1/sync/peers/{id}";
 /// `PUT` decides conflicts of the kept preview (`ChoicesDto`; answer: `PreviewDto`).
 pub const SYNC_CHOICES_PATH: &str = "/api/v1/sync/preview/choices";
 /// `POST` runs the kept preview.
@@ -114,6 +119,31 @@ pub struct PeerDto {
     pub has_certificate: bool,
 }
 
+/// A server this one syncs with. Its token is never shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeerEntryDto {
+    pub id: u64,
+    pub name: String,
+    pub url: String,
+    /// Connections are checked against an authority accepted for it.
+    pub has_certificate: bool,
+    /// Paired over plain HTTP after the confirmation.
+    pub allow_plain: bool,
+    /// Server time of this server at the last complete sync; absent before one.
+    #[serde(default)]
+    pub last_sync_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeerListDto {
+    pub peers: Vec<PeerEntryDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewRequestDto {
+    pub peer_id: u64,
+}
+
 /// The peer, if one is set up. Its token is never shown.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerStatusDto {
@@ -205,6 +235,8 @@ pub struct PreviewItemDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreviewDto {
+    #[serde(default)]
+    pub peer_id: u64,
     pub peer_name: String,
     pub first_sync: bool,
     /// The clock of the peer minus this server's, in milliseconds.
@@ -278,6 +310,9 @@ pub struct SyncStatusDto {
     pub running: bool,
     pub progress: ProgressDto,
     pub has_preview: bool,
+    /// The peer the preview, the run or the last run is about.
+    #[serde(default)]
+    pub peer_id: Option<u64>,
     pub last: Option<LastRunDto>,
 }
 

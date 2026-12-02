@@ -12,7 +12,9 @@ use veltrunox_server_adapters::{
     AppState, Argon2Hasher, Outcome, RandomTokens, RunControl, SqliteStore, StemStore, SystemClock,
     SystemWallClock, UploadStore, preview, router, run,
 };
-use veltrunox_server_app::{AccountService, ApiTokenService, PeerConfig, SyncStateRepository};
+use veltrunox_server_app::{
+    AccountService, ApiTokenService, PeerConfig, PeerRepository, SyncStateRepository,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 const LOW: &[u8] = include_bytes!("fixtures/stem-110.ogg");
@@ -211,12 +213,16 @@ async fn pair(name: &str) -> (Node, Node) {
         .await;
     local
         .store
-        .save_peer_config(&PeerConfig {
-            name: "Peer".into(),
-            url: peer.url.clone(),
-            token: created["token"].as_str().unwrap().to_owned(),
-            ca_pem: None,
-        })
+        .save_peer(
+            None,
+            &PeerConfig {
+                name: "Peer".into(),
+                url: peer.url.clone(),
+                token: created["token"].as_str().unwrap().to_owned(),
+                ca_pem: None,
+                allow_plain: true,
+            },
+        )
         .unwrap();
     (local, peer)
 }
@@ -225,12 +231,17 @@ async fn pair(name: &str) -> (Node, Node) {
 async fn sync(local: &Node) -> (veltrunox_server_adapters::Report, usize) {
     let app = local.app.clone();
     tokio::task::spawn_blocking(move || {
-        let found = preview(&app).unwrap();
+        let found = preview(&app, first_peer(&app)).unwrap();
         let count = found.items.len();
         (run(&app, &found, &RunControl::default()).unwrap(), count)
     })
     .await
     .unwrap()
+}
+
+/// The first peer the initiator knows.
+fn first_peer(app: &AppState) -> u64 {
+    app.peers.peers().unwrap()[0].id
 }
 
 fn assert_done(report: &veltrunox_server_adapters::Report) {
@@ -407,7 +418,7 @@ async fn a_change_on_each_side_to_the_same_item_is_left_for_the_person_to_decide
 
     let app = local.app.clone();
     let (undecided, report) = tokio::task::spawn_blocking(move || {
-        let mut found = preview(&app).unwrap();
+        let mut found = preview(&app, first_peer(&app)).unwrap();
         let undecided = found.undecided_count();
         // Left as it is, the sync changes nothing about the label.
         let report = run(&app, &found, &RunControl::default()).unwrap();
@@ -452,7 +463,7 @@ async fn a_sync_that_is_stopped_is_not_complete_and_a_peer_that_is_not_there_is_
     local.upload("S", wav(330.0)).await;
     let app = local.app.clone();
     let report = tokio::task::spawn_blocking(move || {
-        let found = preview(&app).unwrap();
+        let found = preview(&app, first_peer(&app)).unwrap();
         let control = RunControl::default();
         control.cancel();
         run(&app, &found, &control).unwrap()
@@ -474,17 +485,21 @@ async fn a_sync_that_is_stopped_is_not_complete_and_a_peer_that_is_not_there_is_
     );
 
     // A peer that has gone away is an error of the preview.
-    local
+    let gone = local
         .store
-        .save_peer_config(&PeerConfig {
-            name: "Gone".into(),
-            url: "http://127.0.0.1:1".into(),
-            token: "vxt_x".into(),
-            ca_pem: None,
-        })
+        .save_peer(
+            None,
+            &PeerConfig {
+                name: "Gone".into(),
+                url: "http://127.0.0.1:1".into(),
+                token: "vxt_x".into(),
+                ca_pem: None,
+                allow_plain: true,
+            },
+        )
         .unwrap();
     let app = local.app.clone();
-    let error = tokio::task::spawn_blocking(move || preview(&app).unwrap_err())
+    let error = tokio::task::spawn_blocking(move || preview(&app, gone).unwrap_err())
         .await
         .unwrap();
     assert!(error.to_string().contains("cannot be reached"), "{error}");
@@ -502,13 +517,16 @@ async fn the_session_keeps_one_preview_and_runs_one_sync_at_a_time() {
     let status = tokio::task::spawn_blocking(move || {
         let session = app.sync_session.clone();
         assert!(matches!(session.start(&app), Err(SyncError::NoPreview)));
-        session.preview(&app).unwrap();
+        session.preview(&app, first_peer(&app)).unwrap();
         assert!(session.status().has_preview);
         assert_eq!(session.with_preview(|found| found.items.len()), Some(1));
 
         session.start(&app).unwrap();
         // While it runs, neither another preview nor another run is taken.
-        assert!(matches!(session.preview(&app), Err(SyncError::Busy)));
+        assert!(matches!(
+            session.preview(&app, first_peer(&app)),
+            Err(SyncError::Busy)
+        ));
         assert!(matches!(session.start(&app), Err(SyncError::Busy)));
         let started = std::time::Instant::now();
         loop {

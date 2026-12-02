@@ -79,6 +79,9 @@ impl PeerLink {
                 "the address starts with http:// or https://".to_owned(),
             ));
         }
+        if base.starts_with("http://") && !config.allow_plain {
+            return Err(PeerError::PlainNotConfirmed);
+        }
         if config.token.trim().is_empty() {
             return Err(PeerError::Config("the token is missing".to_owned()));
         }

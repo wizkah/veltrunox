@@ -392,6 +392,18 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Es ist noch kein anderer Server eingerichtet.',
     'No other server is set up yet.',
   ),
+  'sync_peer_missing' => tr(
+    'Es sind mehrere andere Server eingerichtet; bitte einen auswählen.',
+    'Several other servers are set up; please choose one.',
+  ),
+  'sync_unknown_peer' => tr(
+    'Diesen anderen Server kennt dieser Server nicht (mehr).',
+    'This server does not know that other server (any more).',
+  ),
+  'sync_peer_changed' => tr(
+    'Unter der Adresse antwortet jetzt ein anderer Server als der gekoppelte. Bitte neu koppeln.',
+    'Another server than the paired one now answers at the address. Please pair again.',
+  ),
   'sync_with_itself' => tr(
     'Ein Server kann nicht mit sich selbst abgleichen.',
     'A server cannot sync with itself.',

@@ -335,6 +335,33 @@ const MIGRATIONS: &[&str] = &[
         UPDATE regions SET changed_ms = now_ms() WHERE id = NEW.id;
     END;
 ",
+    // Several peers (ADR-020). The single peer kept as a setting becomes the first one; its
+    // identity is taken from the one counterpart of its name, if there is exactly one, and
+    // otherwise learnt at the next contact. A peer over plain HTTP was set up deliberately.
+    "
+    CREATE TABLE sync_peers (
+        id INTEGER PRIMARY KEY,
+        instance_id TEXT UNIQUE,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        token TEXT NOT NULL,
+        ca_pem TEXT,
+        allow_plain INTEGER NOT NULL
+    );
+    INSERT INTO sync_peers (instance_id, name, url, token, ca_pem, allow_plain)
+    SELECT
+        (SELECT MIN(c.instance_id) FROM sync_counterparts c
+            WHERE c.name = json_extract(s.value, '$.name')
+            HAVING COUNT(*) = 1),
+        json_extract(s.value, '$.name'),
+        json_extract(s.value, '$.url'),
+        json_extract(s.value, '$.token'),
+        json_extract(s.value, '$.ca_pem'),
+        json_extract(s.value, '$.url') LIKE 'http://%'
+    FROM settings s
+    WHERE s.key = 'sync_peer';
+    DELETE FROM settings WHERE key = 'sync_peer';
+",
 ];
 
 /// Server time in milliseconds since 1970; replaceable in tests.
@@ -1557,6 +1584,76 @@ mod tests {
         BookmarkRepository::delete_region(&store, region.id, region.version).unwrap();
         let next = BookmarkRepository::add_region(&store, id, name("S"), range(3, 4)).unwrap();
         assert_ne!(region.id, next.id);
+    }
+
+    /// A connection with the schema as it was after `applied` migrations.
+    fn schema_until(applied: usize) -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        register_functions(&connection, system_millis()).unwrap();
+        for (index, script) in MIGRATIONS.iter().take(applied).enumerate() {
+            connection.execute_batch(script).unwrap();
+            connection
+                .pragma_update(None, "user_version", index as i64 + 1)
+                .unwrap();
+        }
+        connection
+    }
+
+    #[test]
+    fn the_single_peer_becomes_the_first_of_the_peers() {
+        use veltrunox_server_app::PeerRepository;
+        let mut connection = schema_until(12);
+        connection
+            .execute_batch(
+                r#"INSERT INTO settings (key, value) VALUES ('sync_peer',
+                    '{"name":"Pi","url":"http://pi:8080","token":"vxt_t","ca_pem":null}');
+                 INSERT INTO sync_counterparts (instance_id, name, synced_until_ms)
+                    VALUES ('pi-id', 'Pi', 42), ('other', 'Laptop', 7);"#,
+            )
+            .unwrap();
+        migrate(&mut connection).unwrap();
+        let store = SqliteStore {
+            connection: Mutex::new(connection),
+        };
+        let peers = store.peers().unwrap();
+        assert_eq!(peers.len(), 1);
+        let peer = &peers[0];
+        assert_eq!(peer.instance_id.as_deref(), Some("pi-id"));
+        assert_eq!(peer.config.url, "http://pi:8080");
+        assert_eq!(peer.config.token, "vxt_t");
+        assert_eq!(peer.config.ca_pem, None);
+        assert!(peer.config.allow_plain);
+        assert_eq!(peer.last_sync_ms, Some(42));
+        let left: i64 = store
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM settings WHERE key = 'sync_peer'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_single_peer_whose_identity_is_unclear_is_taken_without_it() {
+        use veltrunox_server_app::PeerRepository;
+        let mut connection = schema_until(12);
+        connection
+            .execute_batch(
+                r#"INSERT INTO settings (key, value) VALUES ('sync_peer',
+                    '{"name":"Pi","url":"https://pi","token":"vxt_t","ca_pem":"pem"}');"#,
+            )
+            .unwrap();
+        migrate(&mut connection).unwrap();
+        let store = SqliteStore {
+            connection: Mutex::new(connection),
+        };
+        let peers = store.peers().unwrap();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].instance_id, None);
+        assert_eq!(peers[0].config.ca_pem.as_deref(), Some("pem"));
+        assert!(!peers[0].config.allow_plain);
     }
 
     #[test]

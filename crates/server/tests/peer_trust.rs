@@ -121,6 +121,7 @@ fn link(url: &str, authority: Option<String>) -> PeerLink {
         url: url.to_owned(),
         token: "unused".to_owned(),
         ca_pem: authority,
+        allow_plain: false,
     })
     .unwrap()
 }
