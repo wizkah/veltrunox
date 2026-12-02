@@ -4135,7 +4135,6 @@ dependencies = [
  "mime_guess",
  "rcgen",
  "reqwest",
- "ring",
  "rpassword",
  "rustls",
  "serde",
@@ -4147,6 +4146,7 @@ dependencies = [
  "toml",
  "tower-http 0.7.1",
  "veltrunox-core",
+ "veltrunox-protocol",
  "veltrunox-server-adapters",
  "veltrunox-server-app",
 ]
@@ -4166,6 +4166,7 @@ dependencies = [
  "reqwest",
  "rusqlite",
  "rustfft",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -4180,6 +4181,7 @@ dependencies = [
  "veltrunox-core",
  "veltrunox-protocol",
  "veltrunox-server-app",
+ "x509-parser",
  "zip",
 ]
 

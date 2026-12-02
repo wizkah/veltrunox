@@ -339,7 +339,7 @@ fn finish(app: &AppState, link: &PeerLink, preview: &Preview) -> Result<(), Stri
 }
 
 /// What this server is called to the peer.
-fn own_name() -> String {
+pub(crate) fn own_name() -> String {
     ["COMPUTERNAME", "HOSTNAME"]
         .iter()
         .find_map(|name| {

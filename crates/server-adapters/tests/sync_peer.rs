@@ -342,3 +342,63 @@ async fn a_finished_sync_makes_the_sender_a_known_counterpart() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn who_a_server_is_can_be_read_without_signing_in() {
+    let setup = setup().await;
+    let (status, identity) =
+        call(&setup.url, Method::GET, "/api/v1/sync/identity", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let manifest = manifest(&setup, &setup.admin).await;
+    assert_eq!(identity["instance_id"], manifest.instance_id.as_str());
+    assert_eq!(identity["format_version"], manifest.format_version);
+    assert!(!identity["name"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn probing_a_server_needs_the_right_to_sync_and_refuses_the_server_itself() {
+    let setup = setup().await;
+    let body = json!({ "url": setup.url });
+    let (status, _) = call(
+        &setup.url,
+        Method::POST,
+        "/api/v1/sync/probe",
+        None,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, answer) = call(
+        &setup.url,
+        Method::POST,
+        "/api/v1/sync/probe",
+        Some(&setup.admin),
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(answer["code"], "sync_with_itself");
+}
+
+#[tokio::test]
+async fn probing_finds_another_server_over_plain_http() {
+    let setup = setup().await;
+    let other = secured_server_over(store()).await;
+    let (status, answer) = call(
+        &setup.url,
+        Method::POST,
+        "/api/v1/sync/probe",
+        Some(&setup.admin),
+        Some(json!({ "url": format!("{other}/") })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["url"], other.as_str());
+    assert_eq!(answer["transport"]["kind"], "plain");
+    assert!(
+        !answer["identity"]["instance_id"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
+}

@@ -20,6 +20,7 @@ mod model_files;
 mod models_http;
 mod paced;
 mod peer_link;
+mod peer_trust;
 mod security;
 mod sqlite;
 mod state;
@@ -49,6 +50,9 @@ pub use http::router;
 pub use import::{ImportError, import_directory};
 pub use model_files::{MODEL_FILE, ModelFiles};
 pub use peer_link::{PeerError, PeerLink};
+pub use peer_trust::{
+    OfferedAuthority, Probe, Transport, certificate_fingerprint, normalise_address, probe,
+};
 pub use security::{Argon2Hasher, RandomTokens, SystemWallClock};
 pub use sqlite::SqliteStore;
 pub use state::AppState;

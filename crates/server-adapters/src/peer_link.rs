@@ -1,6 +1,7 @@
 //! The other server of a library sync, reached over its HTTP API (ADR-019). Blocking: a sync
 //! runs on a thread of its own, one request after the other, and streams the files.
 
+use crate::peer_trust;
 use crate::sync_http::percent_encode;
 use crate::upload::percent_decode;
 use reqwest::{
@@ -14,11 +15,11 @@ use std::time::Duration;
 use veltrunox_protocol::{
     CONTENT_HASH_HEADER, FILE_NAME_HEADER, RECORDINGS_PATH, STEM_PACKAGES_PATH, SYNC_AUDIO_PATH,
     SYNC_DELETE_PATH, SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH,
-    SYNC_STEMS_PATH, SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncManifestDto, SyncRecordingDto,
+    SYNC_STEMS_PATH, ServerIdentityDto, SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncManifestDto,
+    SyncRecordingDto,
 };
 use veltrunox_server_app::PeerConfig;
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A transfer may take long over a slow line; this only ends one that has stopped for good.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
@@ -27,7 +28,11 @@ pub enum PeerError {
     #[error("the peer cannot be reached: {0}")]
     Unreachable(String),
     #[error("the certificate of the peer is not trusted: {0}")]
-    CertificateNotTrusted(String),
+    CertificateUntrusted(String),
+    #[error("the address does not match the names in the certificate of the peer")]
+    CertificateWrongName,
+    #[error("the certificate authority of the peer is not the one accepted for it")]
+    CertificateChanged,
     #[error("the peer does not accept the sync token")]
     SignInRefused,
     #[error("the sync token is not allowed to do this")]
@@ -54,20 +59,8 @@ pub struct PeerLink {
     client: Client,
     base: String,
     token: String,
-}
-
-fn reached(error: &reqwest::Error) -> PeerError {
-    let mut text = error.to_string();
-    let mut source = std::error::Error::source(error);
-    while let Some(inner) = source {
-        text = format!("{text}: {inner}");
-        source = inner.source();
-    }
-    if text.to_ascii_lowercase().contains("certificate") {
-        PeerError::CertificateNotTrusted(text)
-    } else {
-        PeerError::Unreachable(text)
-    }
+    /// Whether connections are checked against an authority accepted for the peer.
+    authority_accepted: bool,
 }
 
 impl PeerLink {
@@ -81,27 +74,21 @@ impl PeerLink {
         if config.token.trim().is_empty() {
             return Err(PeerError::Config("the token is missing".to_owned()));
         }
-        let mut builder = Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT);
-        if let Some(pem) = config
+        let authority = config
             .ca_pem
             .as_deref()
-            .filter(|pem| !pem.trim().is_empty())
-        {
-            let certificate = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|error| {
-                PeerError::Config(format!("the certificate is not a certificate: {error}"))
-            })?;
-            builder = builder.add_root_certificate(certificate);
-        }
-        let client = builder
-            .build()
-            .map_err(|error| PeerError::Config(error.to_string()))?;
+            .filter(|pem| !pem.trim().is_empty());
         Ok(Self {
-            client,
+            client: peer_trust::client(authority, REQUEST_TIMEOUT)?,
             base,
             token: config.token.trim().to_owned(),
+            authority_accepted: authority.is_some(),
         })
+    }
+
+    /// Who the peer is; needs no token.
+    pub fn identity(&self) -> Result<ServerIdentityDto, PeerError> {
+        peer_trust::identity(&self.client, &self.base, self.authority_accepted)
     }
 
     fn url(&self, path: &str) -> String {
@@ -118,7 +105,9 @@ impl PeerLink {
 
     /// Sends the request and turns a refusal into an error.
     fn send(&self, request: RequestBuilder) -> Result<Response, PeerError> {
-        let response = request.send().map_err(|error| reached(&error))?;
+        let response = request
+            .send()
+            .map_err(|error| peer_trust::reached(&error, self.authority_accepted))?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);

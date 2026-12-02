@@ -327,6 +327,20 @@ String? _text(ServerReason reason) => switch (reason.code) {
         'its certificate authority can be added.'
         '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
   ),
+  'peer_certificate_name' => tr(
+    'Die Adresse passt nicht zu den Namen im Zertifikat des anderen Servers. '
+        'Den Namen oder die IP-Adresse verwenden, die der Server anzeigt.',
+    'The address does not match the names in the certificate of the other '
+        'server. Use the name or IP address the server shows.',
+  ),
+  'peer_certificate_changed' => tr(
+    'Die Zertifizierungsstelle des anderen Servers ist nicht mehr die '
+        'angenommene. Das kann ein anderer Server sein; erst nach Vergleich '
+        'des Fingerabdrucks neu annehmen.',
+    'The certificate authority of the other server is no longer the one '
+        'accepted. This may be a different server; accept it again only after '
+        'comparing the fingerprint.',
+  ),
   'peer_sign_in_refused' => tr(
     'Der andere Server lehnt das Token ab.',
     'The other server refuses the token.',

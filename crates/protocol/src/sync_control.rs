@@ -21,6 +21,59 @@ pub const SYNC_CANCEL_PATH: &str = "/api/v1/sync/cancel";
 pub const SYNC_COUNTERPARTS_PATH: &str = "/api/v1/sync/counterparts";
 /// `DELETE` forgets a counterpart.
 pub const SYNC_COUNTERPART_PATH: &str = "/api/v1/sync/counterparts/{id}";
+/// Public `GET`: who this server is, for a server that wants to pair with it (`ServerIdentityDto`).
+pub const SYNC_IDENTITY_PATH: &str = "/api/v1/sync/identity";
+/// `POST` (`ProbeRequestDto`): checks a server before pairing with it (answer: `ProbeDto`).
+pub const SYNC_PROBE_PATH: &str = "/api/v1/sync/probe";
+/// Public `GET`: the certificate authority of a server that runs one of its own
+/// (`TlsAuthorityDto`); not found on a server without one (ADR-020).
+pub const TLS_CA_PATH: &str = "/api/v1/tls/ca";
+
+/// A certificate authority and its SHA-256 fingerprint (upper-case hex pairs separated by `:`).
+/// A server that checks another computes the fingerprint itself and never trusts this field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TlsAuthorityDto {
+    pub certificate_pem: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerIdentityDto {
+    /// The identity of the server, made once (as in the manifest).
+    pub instance_id: String,
+    pub name: String,
+    /// The version of the sync messages (`SYNC_FORMAT_VERSION`).
+    pub format_version: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeRequestDto {
+    /// `https://host:port`, `http://host:port` or `host:port` (then HTTPS).
+    pub url: String,
+}
+
+/// How a connection to the server is secured, as the probing server found it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TransportDto {
+    /// Plain HTTP: everything travels readable.
+    Plain,
+    /// HTTPS with a certificate the system trusts.
+    SystemTrusted,
+    /// HTTPS with a certificate of the server's own authority, to be compared and accepted.
+    Untrusted {
+        authority_name: String,
+        fingerprint: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeDto {
+    /// The address as it will be used.
+    pub url: String,
+    pub identity: ServerIdentityDto,
+    pub transport: TransportDto,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerDto {

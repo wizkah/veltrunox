@@ -6,8 +6,9 @@ use crate::{
     access::Caller,
     http::{ApiError, blocking},
     peer_link::{PeerError, PeerLink},
+    peer_trust::{self, Transport},
     state::AppState,
-    sync_run::{Outcome, PlanItem, Preview, Report, SyncError},
+    sync_run::{Outcome, PlanItem, Preview, Report, SyncError, own_name},
 };
 use axum::{
     Json, Router,
@@ -22,9 +23,10 @@ use veltrunox_core::{
 use veltrunox_protocol::{
     ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, ItemReportDto, LastRunDto,
     OutcomeDto, PeerDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto, PreviewKindDto,
-    ProgressDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH,
-    SYNC_COUNTERPARTS_PATH, SYNC_PEER_PATH, SYNC_PREVIEW_PATH, SYNC_RUN_PATH, SYNC_STATUS_PATH,
-    SideDto, SyncConflictDto, SyncStatusDto,
+    ProbeDto, ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH,
+    SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_FORMAT_VERSION, SYNC_IDENTITY_PATH,
+    SYNC_PEER_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_STATUS_PATH,
+    ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto, TransportDto,
 };
 use veltrunox_server_app::PeerConfig;
 
@@ -38,6 +40,8 @@ pub fn routes() -> Router<AppState> {
         .route(SYNC_CANCEL_PATH, post(cancel))
         .route(SYNC_COUNTERPARTS_PATH, get(counterparts))
         .route(SYNC_COUNTERPART_PATH, delete(forget))
+        .route(SYNC_IDENTITY_PATH, get(identity))
+        .route(SYNC_PROBE_PATH, post(probe))
 }
 
 fn refused(status: StatusCode, code: &str, message: &str) -> ApiError {
@@ -47,7 +51,9 @@ fn refused(status: StatusCode, code: &str, message: &str) -> ApiError {
 fn peer_refusal(error: &PeerError) -> ApiError {
     let (status, code) = match error {
         PeerError::Unreachable(_) => (StatusCode::BAD_GATEWAY, "peer_unreachable"),
-        PeerError::CertificateNotTrusted(_) => (StatusCode::BAD_GATEWAY, "peer_certificate"),
+        PeerError::CertificateUntrusted(_) => (StatusCode::BAD_GATEWAY, "peer_certificate"),
+        PeerError::CertificateWrongName => (StatusCode::BAD_GATEWAY, "peer_certificate_name"),
+        PeerError::CertificateChanged => (StatusCode::BAD_GATEWAY, "peer_certificate_changed"),
         PeerError::SignInRefused => (StatusCode::BAD_REQUEST, "peer_sign_in_refused"),
         PeerError::NotAllowed => (StatusCode::BAD_REQUEST, "peer_not_allowed"),
         PeerError::TooOld => (StatusCode::BAD_GATEWAY, "peer_too_old"),
@@ -148,6 +154,47 @@ async fn clear_peer(State(app): State<AppState>, caller: Caller) -> Result<Statu
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Who this server is. Public: a server that wants to pair learns it before anybody signs in;
+/// the same is announced on the network (ADR-020).
+async fn identity(State(app): State<AppState>) -> Result<Json<ServerIdentityDto>, ApiError> {
+    let instance_id =
+        blocking(move || app.sync.instance_id().map_err(|_| ApiError::Internal)).await?;
+    Ok(Json(ServerIdentityDto {
+        instance_id,
+        name: own_name(),
+        format_version: SYNC_FORMAT_VERSION,
+    }))
+}
+
+/// Checks a server before pairing: who it is and how its certificate can be trusted.
+async fn probe(
+    State(app): State<AppState>,
+    caller: Caller,
+    Json(body): Json<ProbeRequestDto>,
+) -> Result<Json<ProbeDto>, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    blocking(move || {
+        let found = peer_trust::probe(&body.url).map_err(|error| peer_refusal(&error))?;
+        let own = app.sync.instance_id().map_err(|_| ApiError::Internal)?;
+        if found.identity.instance_id == own {
+            return Err(sync_refusal(&SyncError::Itself));
+        }
+        Ok(Json(ProbeDto {
+            url: found.url,
+            identity: found.identity,
+            transport: match found.transport {
+                Transport::Plain => TransportDto::Plain,
+                Transport::SystemTrusted => TransportDto::SystemTrusted,
+                Transport::Untrusted(authority) => TransportDto::Untrusted {
+                    authority_name: authority.name,
+                    fingerprint: authority.fingerprint,
+                },
+            },
+        }))
+    })
+    .await
 }
 
 /// Reads both libraries and keeps what a sync would do.
