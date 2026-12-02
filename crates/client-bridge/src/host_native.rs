@@ -55,6 +55,7 @@ fn places() -> Result<Places, String> {
     Ok(Places {
         data_dir,
         web_dir: web_directory(),
+        network_discovery: true,
     })
 }
 

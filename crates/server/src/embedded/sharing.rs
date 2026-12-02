@@ -61,6 +61,10 @@ impl Sharing {
         })
     }
 
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
     /// One address per way to reach this machine, the local name first.
     pub fn urls(&self) -> Vec<String> {
         tls::reachable_hosts()

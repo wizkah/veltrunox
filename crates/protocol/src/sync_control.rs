@@ -14,6 +14,11 @@ pub const SYNC_PREVIEW_PATH: &str = "/api/v1/sync/preview";
 pub const SYNC_PEERS_PATH: &str = "/api/v1/sync/peers";
 /// `DELETE` removes a peer and the state kept for it; `{id}` is `PeerEntryDto::id`.
 pub const SYNC_PEER_ITEM_PATH: &str = "/api/v1/sync/peers/{id}";
+/// `POST` looks for servers on the local network for a few seconds (`FoundServerListDto`);
+/// this one and those already paired are left out.
+pub const SYNC_SEARCH_PATH: &str = "/api/v1/sync/search";
+/// `GET` and `PUT` (`VisibilitySetDto`) the setting "visible on the network" (`VisibilityDto`).
+pub const SYNC_VISIBILITY_PATH: &str = "/api/v1/sync/visibility";
 /// `PUT` decides conflicts of the kept preview (`ChoicesDto`; answer: `PreviewDto`).
 pub const SYNC_CHOICES_PATH: &str = "/api/v1/sync/preview/choices";
 /// `POST` runs the kept preview.
@@ -137,6 +142,35 @@ pub struct PeerEntryDto {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerListDto {
     pub peers: Vec<PeerEntryDto>,
+}
+
+/// A server found on the local network: an address and a name, no trust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundServerDto {
+    pub instance_id: String,
+    pub name: String,
+    /// With `https://` or `http://`; for `SYNC_PROBE_PATH`.
+    pub url: String,
+    /// The version of the sync messages it announces.
+    pub format_version: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundServerListDto {
+    pub servers: Vec<FoundServerDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VisibilityDto {
+    /// The setting; on unless switched off.
+    pub visible: bool,
+    /// Whether the server announces itself now: visible and its network endpoint on.
+    pub announced: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VisibilitySetDto {
+    pub visible: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

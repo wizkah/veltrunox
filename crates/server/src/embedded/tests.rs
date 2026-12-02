@@ -8,6 +8,7 @@ fn start(directory: &std::path::Path) -> Embedded {
     Embedded::start(Places {
         data_dir: directory.to_path_buf(),
         web_dir: None,
+        network_discovery: false,
     })
     .unwrap()
 }

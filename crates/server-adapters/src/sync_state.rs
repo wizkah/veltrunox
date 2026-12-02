@@ -165,7 +165,34 @@ impl PeerRepository for SqliteStore {
             .map_err(storage)?;
         Ok(removed > 0)
     }
+
+    fn network_visible(&self) -> Result<bool, StorageError> {
+        let value = self
+            .connection()
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![VISIBLE_KEY],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        Ok(value.as_deref() != Some("0"))
+    }
+
+    fn set_network_visible(&self, visible: bool) -> Result<(), StorageError> {
+        self.connection()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![VISIBLE_KEY, if visible { "1" } else { "0" }],
+            )
+            .map_err(storage)?;
+        Ok(())
+    }
 }
+
+/// The setting "visible on the network"; missing means on.
+const VISIBLE_KEY: &str = "network_visible";
 
 impl SyncStateRepository for SqliteStore {
     fn delete_sync_base(
@@ -889,6 +916,16 @@ mod tests {
             Some("pi")
         );
         assert_eq!(store.save_peer(Some("pi"), &config).unwrap(), id);
+    }
+
+    #[test]
+    fn a_server_is_visible_on_the_network_until_switched_off() {
+        let (store, ..) = store();
+        assert!(store.network_visible().unwrap());
+        store.set_network_visible(false).unwrap();
+        assert!(!store.network_visible().unwrap());
+        store.set_network_visible(true).unwrap();
+        assert!(store.network_visible().unwrap());
     }
 
     #[test]

@@ -423,6 +423,45 @@ pub trait PeerRepository: Send + Sync {
     fn set_peer_instance(&self, id: u64, instance_id: &str) -> Result<(), StorageError>;
     /// Forgets the peer; `false` if it was not known.
     fn remove_peer(&self, id: u64) -> Result<bool, StorageError>;
+    /// Whether this server announces itself on the local network; on until switched off.
+    fn network_visible(&self) -> Result<bool, StorageError>;
+    fn set_network_visible(&self, visible: bool) -> Result<(), StorageError>;
+}
+
+/// What a server announces about itself on the local network (ADR-020).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announcement {
+    pub instance_id: String,
+    pub name: String,
+    /// The version of the sync messages.
+    pub sync_version: u32,
+    pub port: u16,
+    /// Whether the endpoint is HTTPS.
+    pub tls: bool,
+}
+
+/// A server found on the local network. Being found gives an address and a name, no trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundServer {
+    pub instance_id: String,
+    pub name: String,
+    pub sync_version: u32,
+    /// Where it is reached, with `https://` or `http://`.
+    pub url: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("the local network cannot be used for discovery: {0}")]
+pub struct DiscoveryError(pub String);
+
+/// Port: announce this server on the local network and look for others (ADR-020).
+pub trait PeerDiscovery: Send + Sync {
+    /// Announces this server, in place of what it announced before.
+    fn announce(&self, announcement: &Announcement) -> Result<(), DiscoveryError>;
+    /// Ends the announcement, if there is one.
+    fn withdraw(&self);
+    /// The servers that answer within the time, this one included if it announces itself.
+    fn search(&self, within: std::time::Duration) -> Result<Vec<FoundServer>, DiscoveryError>;
 }
 
 /// Port: what a library sync needs to remember (ADR-019): who this server is, which servers

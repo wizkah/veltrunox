@@ -6,7 +6,7 @@ use crate::model_files::ModelFiles;
 use crate::paced::CardUse;
 use crate::stem_analysis::{JobContext, StemJobs};
 use crate::stem_package::StemStore;
-use crate::sync_run::SyncSession;
+use crate::sync_run::{SyncSession, own_name};
 use crate::unpacked::{UnpackQueue, UnpackedCache};
 use crate::upload::UploadStore;
 use std::path::Path;
@@ -14,9 +14,9 @@ use std::sync::Arc;
 use veltrunox_core::{ModelEntry, PlaybackState, Volume};
 use veltrunox_server_app::{
     AccountService, AnalysisRepository, AnalysisService, ApiTokenService, BookmarkRepository,
-    BookmarkService, Clock, MediaCatalog, PeerRepository, PlaybackBroadcast, PlaybackService,
-    RecordingRepository, StemRepository, StemSeparator, StemService, SyncService,
-    SyncStateRepository, WaveformRepository,
+    BookmarkService, Clock, MediaCatalog, NetworkPresence, NoDiscovery, PeerDiscovery,
+    PeerRepository, PlaybackBroadcast, PlaybackService, RecordingRepository, StemRepository,
+    StemSeparator, StemService, SyncService, SyncStateRepository, WaveformRepository,
 };
 
 /// Everything the endpoints share.
@@ -37,6 +37,8 @@ pub struct AppState {
     pub sync_state: Arc<dyn SyncStateRepository>,
     /// The servers this one syncs with.
     pub peers: Arc<dyn PeerRepository>,
+    /// Being found on the local network and finding others.
+    pub presence: Arc<NetworkPresence>,
     /// The sync with the peer that is being looked at or runs.
     pub sync_session: Arc<SyncSession>,
     /// `None` takes and gives no stem packages.
@@ -175,6 +177,11 @@ impl AppState {
             stem_repository: store.clone(),
             sync_state: store.clone(),
             peers: store.clone(),
+            presence: Arc::new(presence(
+                Arc::new(NoDiscovery),
+                store.clone(),
+                store.clone(),
+            )),
             sync_session: Arc::default(),
             sync: Arc::new(SyncService::new(
                 store.clone(),
@@ -209,6 +216,17 @@ impl AppState {
             .as_ref()
             .map(|unpacker| unpacker.card())
             .unwrap_or_default()
+    }
+
+    /// Announces this server and finds others with `discovery` instead of not at all. Before
+    /// the network endpoint is announced.
+    pub fn with_discovery(mut self, discovery: Arc<dyn PeerDiscovery>) -> Self {
+        self.presence = Arc::new(presence(
+            discovery,
+            self.peers.clone(),
+            self.sync_state.clone(),
+        ));
+        self
     }
 
     /// Accepts uploads into the store.
@@ -325,4 +343,18 @@ impl PlaybackBroadcast for Fanout {
             .iter()
             .for_each(|target| target.stems_changed(recording));
     }
+}
+
+fn presence(
+    discovery: Arc<dyn PeerDiscovery>,
+    peers: Arc<dyn PeerRepository>,
+    state: Arc<dyn SyncStateRepository>,
+) -> NetworkPresence {
+    NetworkPresence::new(
+        discovery,
+        peers,
+        state,
+        own_name(),
+        veltrunox_protocol::SYNC_FORMAT_VERSION,
+    )
 }

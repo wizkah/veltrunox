@@ -32,6 +32,8 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 reqwest = { workspace = true, features = ["blocking", "rustls-tls-native-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 x509-parser = "0.18.1"
+mdns-sd = "0.22.1"
+gethostname = "1.1.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = "0.11"

@@ -4,6 +4,7 @@ mod accounts;
 mod analysis;
 mod api_tokens;
 mod bookmarks;
+mod discovery;
 mod models;
 mod playback;
 mod ports;
@@ -16,16 +17,17 @@ pub use accounts::{AccessStatus, AccountError, AccountService, Identity, Session
 pub use analysis::AnalysisService;
 pub use api_tokens::{API_TOKEN_PREFIX, ApiTokenService, CreatedToken, TokenError};
 pub use bookmarks::{BookmarkService, ImportMode, ImportOutcome};
+pub use discovery::{NetworkPresence, NoDiscovery, PresenceError};
 pub use models::{Download, DownloadFailure, ModelError, ModelService, ModelState, ModelStatus};
 pub use playback::{IntentError, PlaybackService};
 pub use ports::{
-    AnalysisFailure, AnalysisRepository, ApiTokenRecord, ApiTokenRepository, BookmarkError,
-    BookmarkRepository, BookmarkTimes, Clock, Counterpart, HashFailure, MediaCatalog, ModelStore,
-    Owned, PasswordHasher, Peer, PeerConfig, PeerRepository, PlaybackBroadcast, RecordingAnalyzer,
-    RecordingLengths, RecordingRepository, RecordingScan, SessionRepository, SessionTokens, Stem,
-    StemRepository, StemSeparator, StemSet, StemSources, StorageError, SyncStateRepository,
-    Tombstone, TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock,
-    WaveformRepository,
+    AnalysisFailure, AnalysisRepository, Announcement, ApiTokenRecord, ApiTokenRepository,
+    BookmarkError, BookmarkRepository, BookmarkTimes, Clock, Counterpart, DiscoveryError,
+    FoundServer, HashFailure, MediaCatalog, ModelStore, Owned, PasswordHasher, Peer, PeerConfig,
+    PeerDiscovery, PeerRepository, PlaybackBroadcast, RecordingAnalyzer, RecordingLengths,
+    RecordingRepository, RecordingScan, SessionRepository, SessionTokens, Stem, StemRepository,
+    StemSeparator, StemSet, StemSources, StorageError, SyncStateRepository, Tombstone,
+    TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
 };
 pub use stems::{ImportedStems, StemError, StemService, Structure};
 pub use sync::{LocalLibrary, SyncService};

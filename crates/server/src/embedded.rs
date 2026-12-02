@@ -5,7 +5,7 @@
 mod settings;
 mod sharing;
 
-use crate::{Seed, config::Config, serve::listen, start_core};
+use crate::{Seed, config::Config, network_discovery, serve::listen, start_core};
 use settings::SettingsFile;
 use sharing::Sharing;
 use std::{error::Error, path::PathBuf};
@@ -21,6 +21,8 @@ pub struct Places {
     pub data_dir: PathBuf,
     /// The built web app offered to browsers on the network, if there is one.
     pub web_dir: Option<PathBuf>,
+    /// Announce on the local network and search it (ADR-020); off for tests.
+    pub network_discovery: bool,
 }
 
 /// Why the network endpoint is not on.
@@ -65,7 +67,10 @@ impl Embedded {
             ..Config::default()
         };
         let guard = runtime.enter();
-        let app = start_core(&config, Seed::Nothing)?;
+        let mut app = start_core(&config, Seed::Nothing)?;
+        if places.network_discovery {
+            app = app.with_discovery(network_discovery());
+        }
         let owner_token = RandomTokens.issue();
         let local = router(app.clone().with_owner_token(&owner_token));
         let (address, serving) = listen("127.0.0.1:0", local, None)?;
@@ -111,7 +116,7 @@ impl Embedded {
     /// failure leaves it off and is not remembered as wanted.
     pub fn apply(&mut self, wanted: SharingSettings) -> Result<SharingStatus, SharingError> {
         // Closed first: the same port may be asked for again.
-        self.sharing = None;
+        self.close();
         self.failure = None;
         let opened = if wanted.enabled {
             self.open(wanted)
@@ -130,8 +135,23 @@ impl Embedded {
 
     fn open(&mut self, wanted: SharingSettings) -> Result<(), SharingError> {
         self.require_a_way_in()?;
-        self.sharing = Some(Sharing::open(&self.app, &self.places, wanted)?);
+        let sharing = Sharing::open(&self.app, &self.places, wanted)?;
+        // Not being found is no reason to stay off: the address can be typed.
+        if let Err(error) = self
+            .app
+            .presence
+            .endpoint_opened(sharing.port(), wanted.https)
+        {
+            eprintln!("not announced on the local network: {error}");
+        }
+        self.sharing = Some(sharing);
         Ok(())
+    }
+
+    fn close(&mut self) {
+        if self.sharing.take().is_some() {
+            self.app.presence.endpoint_closed();
+        }
     }
 
     fn require_a_way_in(&self) -> Result<(), SharingError> {
@@ -154,7 +174,7 @@ impl Embedded {
 
 impl Drop for Embedded {
     fn drop(&mut self) {
-        self.sharing = None;
+        self.close();
         if let Some(runtime) = self.runtime.take() {
             // Does not wait, so it is allowed from within another runtime.
             runtime.shutdown_background();

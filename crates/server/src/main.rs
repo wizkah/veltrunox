@@ -10,8 +10,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use veltrunox_server::{
-    Seed, config::Config, downloadable_models, listen, open_store, prepare_tls, start_core,
-    with_cors, with_web_app,
+    Seed, config::Config, downloadable_models, listen, network_discovery, open_store, prepare_tls,
+    start_core, with_cors, with_web_app,
 };
 use veltrunox_server_adapters::{
     Argon2Hasher, ModelFiles, RandomTokens, SqliteStore, SystemWallClock, router,
@@ -36,15 +36,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         cli::Command::Serve => {}
     }
-    let app = start_core(&config, Seed::Samples)?;
+    let app = start_core(&config, Seed::Samples)?.with_discovery(network_discovery());
+    let presence = app.presence.clone();
     let tls = prepare_tls(&config)?;
-    let scheme = if tls.is_some() { "https" } else { "http" };
+    let secure = tls.is_some();
+    let scheme = if secure { "https" } else { "http" };
     let routes = with_web_app(
         with_cors(router(app), config.allowed_origin.as_deref()),
         config.web_dir.as_deref(),
     );
-    let (_, serving) = listen(&config.address, routes, tls)?;
+    let (address, serving) = listen(&config.address, routes, tls)?;
     println!("listening on {scheme}://{}", config.address);
+    // Only this machine reaches a loopback address; there is nobody to announce it to.
+    if !address.ip().is_loopback() {
+        match presence.endpoint_opened(address.port(), secure) {
+            Ok(()) if presence.announced() => println!("announced on the local network"),
+            Ok(()) => println!("not announced on the local network: switched off"),
+            Err(error) => eprintln!("not announced on the local network: {error}"),
+        }
+    }
     serving.await?;
     Ok(())
 }

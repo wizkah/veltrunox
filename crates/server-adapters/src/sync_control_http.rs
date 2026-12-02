@@ -17,6 +17,7 @@ use axum::{
     http::StatusCode,
     routing::{delete, get, post, put},
 };
+use std::time::Duration;
 use veltrunox_core::{
     Capability, Conflict, ConflictRef, Effect, ItemAction, MergePlan, Reason, RecordingAction,
     Side, StemSetAction,
@@ -31,9 +32,11 @@ use veltrunox_protocol::{
     TransportDto,
 };
 use veltrunox_protocol::{
-    PeerEntryDto, PeerListDto, PreviewRequestDto, SYNC_PEER_ITEM_PATH, SYNC_PEERS_PATH,
+    FoundServerDto, FoundServerListDto, PeerEntryDto, PeerListDto, PreviewRequestDto,
+    SYNC_PEER_ITEM_PATH, SYNC_PEERS_PATH, SYNC_SEARCH_PATH, SYNC_VISIBILITY_PATH, VisibilityDto,
+    VisibilitySetDto,
 };
-use veltrunox_server_app::{Peer, PeerConfig};
+use veltrunox_server_app::{Peer, PeerConfig, PresenceError};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -50,6 +53,8 @@ pub fn routes() -> Router<AppState> {
         .route(SYNC_PAIR_PATH, post(pair))
         .route(SYNC_PEERS_PATH, get(peers))
         .route(SYNC_PEER_ITEM_PATH, delete(remove_peer))
+        .route(SYNC_SEARCH_PATH, post(search))
+        .route(SYNC_VISIBILITY_PATH, get(visibility).put(set_visibility))
 }
 
 fn refused(status: StatusCode, code: &str, message: &str) -> ApiError {
@@ -238,6 +243,90 @@ async fn clear_peer(State(app): State<AppState>, caller: Caller) -> Result<Statu
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// How long a search listens for answers on the local network.
+const SEARCH_TIME: Duration = Duration::from_secs(3);
+
+fn presence_refusal(error: &PresenceError) -> ApiError {
+    match error {
+        PresenceError::Storage(_) => ApiError::Internal,
+        PresenceError::Discovery(error) => {
+            eprintln!("{error}");
+            refused(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "discovery_unavailable",
+                "the local network cannot be searched; enter the address by hand",
+            )
+        }
+    }
+}
+
+/// Looks for servers on the local network: this one and those already paired are left out.
+async fn search(
+    State(app): State<AppState>,
+    caller: Caller,
+) -> Result<Json<FoundServerListDto>, ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    let found = blocking(move || {
+        app.presence
+            .search(SEARCH_TIME)
+            .map_err(|error| presence_refusal(&error))
+    })
+    .await?;
+    Ok(Json(FoundServerListDto {
+        servers: found
+            .into_iter()
+            .map(|server| FoundServerDto {
+                instance_id: server.instance_id,
+                name: server.name,
+                url: server.url,
+                format_version: server.sync_version,
+            })
+            .collect(),
+    }))
+}
+
+/// The switch "visible on the network" is a setting of the server like guest access: an admin
+/// changes it, a sync token of a peer does not.
+fn require_admin(caller: &Caller) -> Result<(), ApiError> {
+    caller.require(Capability::SyncLibrary)?;
+    caller.require(Capability::ManageUsers)?;
+    Ok(())
+}
+
+fn visibility_of(app: &AppState) -> Result<VisibilityDto, ApiError> {
+    Ok(VisibilityDto {
+        visible: app.presence.visible().map_err(storage_failed)?,
+        announced: app.presence.announced(),
+    })
+}
+
+async fn visibility(
+    State(app): State<AppState>,
+    caller: Caller,
+) -> Result<Json<VisibilityDto>, ApiError> {
+    require_admin(&caller)?;
+    blocking(move || visibility_of(&app)).await.map(Json)
+}
+
+/// Keeps the choice even if the network cannot be used now; the answer says whether the
+/// server is announced.
+async fn set_visibility(
+    State(app): State<AppState>,
+    caller: Caller,
+    Json(body): Json<VisibilitySetDto>,
+) -> Result<Json<VisibilityDto>, ApiError> {
+    require_admin(&caller)?;
+    blocking(move || {
+        match app.presence.set_visible(body.visible) {
+            Err(PresenceError::Discovery(error)) => eprintln!("{error}"),
+            other => other.map_err(storage_failed)?,
+        }
+        visibility_of(&app)
+    })
+    .await
+    .map(Json)
 }
 
 /// Who this server is. Public: a server that wants to pair learns it before anybody signs in;

@@ -170,7 +170,7 @@ fn renew(authority: &mut Authority, config: &RustlsConfig) -> Result<(), TlsErro
     Ok(())
 }
 
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
 }
 

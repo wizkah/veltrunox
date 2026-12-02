@@ -392,6 +392,10 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Es ist noch kein anderer Server eingerichtet.',
     'No other server is set up yet.',
   ),
+  'discovery_unavailable' => tr(
+    'Das lokale Netzwerk lässt sich nicht durchsuchen. Bitte die Adresse von Hand eingeben.',
+    'The local network cannot be searched. Please enter the address by hand.',
+  ),
   'sync_peer_missing' => tr(
     'Es sind mehrere andere Server eingerichtet; bitte einen auswählen.',
     'Several other servers are set up; please choose one.',

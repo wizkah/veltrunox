@@ -8,14 +8,15 @@ mod sync_control;
 mod sync_state;
 
 pub use sync_control::{
-    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, ItemReportDto,
-    LastRunDto, OutcomeDto, PairRequestDto, PeerDto, PeerEntryDto, PeerListDto, PeerSetupDto,
-    PeerStatusDto, PreviewDto, PreviewItemDto, PreviewKindDto, PreviewRequestDto, ProbeDto,
-    ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH,
-    SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_IDENTITY_PATH, SYNC_PAIR_PATH,
-    SYNC_PEER_ITEM_PATH, SYNC_PEER_PATH, SYNC_PEERS_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH,
-    SYNC_RUN_PATH, SYNC_STATUS_PATH, ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto,
-    TLS_CA_PATH, TlsAuthorityDto, TransportDto,
+    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, FoundServerDto,
+    FoundServerListDto, ItemReportDto, LastRunDto, OutcomeDto, PairRequestDto, PeerDto,
+    PeerEntryDto, PeerListDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto,
+    PreviewKindDto, PreviewRequestDto, ProbeDto, ProbeRequestDto, ProgressDto, ReportDto,
+    SYNC_CANCEL_PATH, SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH,
+    SYNC_IDENTITY_PATH, SYNC_PAIR_PATH, SYNC_PEER_ITEM_PATH, SYNC_PEER_PATH, SYNC_PEERS_PATH,
+    SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_SEARCH_PATH, SYNC_STATUS_PATH,
+    SYNC_VISIBILITY_PATH, ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto, TLS_CA_PATH,
+    TlsAuthorityDto, TransportDto, VisibilityDto, VisibilitySetDto,
 };
 pub use sync_state::{
     ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DELETE_PATH,
