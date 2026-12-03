@@ -2,6 +2,8 @@
 
 use crate::sqlite::{SqliteStore, decode_peaks, encode_peaks, sql_int, storage, unsigned};
 use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use veltrunox_core::{Millis, RecordingId, StemName, StemSource, Waveform, WaveformLevel};
 use veltrunox_server_app::{Stem, StemRepository, StemSet, StemSources, StorageError};
@@ -19,69 +21,6 @@ fn reset_mix(connection: &Connection, recording: i64) -> Result<(), StorageError
 
 fn source_of(stored: &str) -> Result<StemSource, StorageError> {
     StemSource::new(stored).map_err(|error| StorageError(format!("stored stem source: {error}")))
-}
-
-/// The stems of the recording's set from `source`, in their order.
-fn read_set(
-    connection: &Connection,
-    recording: i64,
-    source: &str,
-    analysis: Option<String>,
-) -> Result<StemSet, StorageError> {
-    let mut statement = connection
-        .prepare(
-            "SELECT name, path, length_ms, sample_rate FROM stems \
-             WHERE recording_id = ?1 AND source = ?2 ORDER BY position",
-        )
-        .map_err(storage)?;
-    let rows = statement
-        .query_map(params![recording, source], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, u32>(3)?,
-            ))
-        })
-        .map_err(storage)?;
-    let mut levels_of = connection
-        .prepare(
-            "SELECT frames_per_block, peaks FROM stem_waveform_levels \
-             WHERE recording_id = ?1 AND source = ?2 AND position = ?3 ORDER BY level",
-        )
-        .map_err(storage)?;
-    let mut stems = Vec::new();
-    for (position, row) in rows.enumerate() {
-        let (name, path, length, sample_rate) = row.map_err(storage)?;
-        let levels = levels_of
-            .query_map(params![recording, source, position as i64], |row| {
-                Ok((row.get::<_, u32>(0)?, row.get::<_, Vec<u8>>(1)?))
-            })
-            .map_err(storage)?
-            .map(|level| {
-                let (frames_per_block, bytes) = level.map_err(storage)?;
-                Ok(WaveformLevel {
-                    frames_per_block,
-                    peaks: decode_peaks(&bytes)?,
-                })
-            })
-            .collect::<Result<Vec<_>, StorageError>>()?;
-        stems.push(Stem {
-            name: StemName::new(&name)
-                .map_err(|error| StorageError(format!("stored stem name: {error}")))?,
-            path: PathBuf::from(path),
-            length: Millis::new(unsigned(length)?),
-            waveform: Waveform {
-                sample_rate,
-                levels,
-            },
-        });
-    }
-    Ok(StemSet {
-        source: source_of(source)?,
-        stems,
-        analysis,
-    })
 }
 
 impl StemRepository for SqliteStore {
@@ -120,6 +59,55 @@ impl StemRepository for SqliteStore {
         found
             .map(|analysis| read_set(&connection, recording, source.as_str(), analysis))
             .transpose()
+    }
+
+    fn stem_fingerprints(
+        &self,
+        id: RecordingId,
+    ) -> Result<BTreeMap<StemSource, String>, StorageError> {
+        let connection = self.connection();
+        let recording = sql_int(id.value())?;
+        let mut sets = connection
+            .prepare("SELECT source, analysis FROM stem_sets WHERE recording_id = ?1")
+            .map_err(storage)?;
+        let mut stems = connection
+            .prepare(
+                "SELECT name, path FROM stems WHERE recording_id = ?1 AND source = ?2 \
+                 ORDER BY position",
+            )
+            .map_err(storage)?;
+        let rows = sets
+            .query_map(params![recording], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(storage)?;
+        let mut found = BTreeMap::new();
+        for row in rows {
+            let (source, analysis) = row.map_err(storage)?;
+            let mut hasher = Sha256::new();
+            let files = stems
+                .query_map(params![recording, source], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(storage)?;
+            // The files are named by the hash of their content.
+            for file in files {
+                let (name, path) = file.map_err(storage)?;
+                let file_name = std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or_default();
+                hasher.update(format!("{name}\0{file_name}\n"));
+            }
+            hasher.update(analysis.unwrap_or_default());
+            let digest: String = hasher
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            found.insert(source_of(&source)?, digest);
+        }
+        Ok(found)
     }
 
     fn stem_sources(&self, id: RecordingId) -> Result<StemSources, StorageError> {
@@ -311,4 +299,67 @@ impl StemRepository for SqliteStore {
         rows.map(|row| row.map(PathBuf::from).map_err(storage))
             .collect()
     }
+}
+
+/// The stems of one set of a recording, in their order, with their waveforms.
+fn read_set(
+    connection: &Connection,
+    recording: i64,
+    source: &str,
+    analysis: Option<String>,
+) -> Result<StemSet, StorageError> {
+    let mut statement = connection
+        .prepare(
+            "SELECT name, path, length_ms, sample_rate FROM stems \
+             WHERE recording_id = ?1 AND source = ?2 ORDER BY position",
+        )
+        .map_err(storage)?;
+    let rows = statement
+        .query_map(params![recording, source], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, u32>(3)?,
+            ))
+        })
+        .map_err(storage)?;
+    let mut levels_of = connection
+        .prepare(
+            "SELECT frames_per_block, peaks FROM stem_waveform_levels \
+             WHERE recording_id = ?1 AND source = ?2 AND position = ?3 ORDER BY level",
+        )
+        .map_err(storage)?;
+    let mut stems = Vec::new();
+    for (position, row) in rows.enumerate() {
+        let (name, path, length, sample_rate) = row.map_err(storage)?;
+        let levels = levels_of
+            .query_map(params![recording, source, position as i64], |row| {
+                Ok((row.get::<_, u32>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })
+            .map_err(storage)?
+            .map(|level| {
+                let (frames_per_block, bytes) = level.map_err(storage)?;
+                Ok(WaveformLevel {
+                    frames_per_block,
+                    peaks: decode_peaks(&bytes)?,
+                })
+            })
+            .collect::<Result<Vec<_>, StorageError>>()?;
+        stems.push(Stem {
+            name: StemName::new(&name)
+                .map_err(|error| StorageError(format!("stored stem name: {error}")))?,
+            path: PathBuf::from(path),
+            length: Millis::new(unsigned(length)?),
+            waveform: Waveform {
+                sample_rate,
+                levels,
+            },
+        });
+    }
+    Ok(StemSet {
+        source: source_of(source)?,
+        stems,
+        analysis,
+    })
 }

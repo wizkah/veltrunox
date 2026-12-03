@@ -30,18 +30,40 @@ pub struct ImportedBookmarks {
 }
 
 impl ImportedBookmarks {
-    /// The set to store, without the references to stored entries.
-    pub fn to_new(&self) -> NewBookmarks {
+    /// The set to store, without the references to stored entries. An entry that carries no
+    /// `uid` but names a stored entry keeps the `uid` of that entry, so that exporting and
+    /// importing a library does not make every bookmark a new one for a sync.
+    pub fn to_new(&self, stored: &Bookmarks) -> NewBookmarks {
         NewBookmarks {
             labels: self
                 .labels
                 .iter()
-                .map(|entry| entry.label.clone())
+                .map(|entry| NewLabel {
+                    uid: entry.label.uid.clone().or_else(|| {
+                        let (id, _) = entry.known?;
+                        stored
+                            .labels
+                            .iter()
+                            .find(|label| label.id == id)
+                            .map(|label| label.uid.clone())
+                    }),
+                    ..entry.label.clone()
+                })
                 .collect(),
             regions: self
                 .regions
                 .iter()
-                .map(|entry| entry.region.clone())
+                .map(|entry| NewRegion {
+                    uid: entry.region.uid.clone().or_else(|| {
+                        let (id, _) = entry.known?;
+                        stored
+                            .regions
+                            .iter()
+                            .find(|region| region.id == id)
+                            .map(|region| region.uid.clone())
+                    }),
+                    ..entry.region.clone()
+                })
                 .collect(),
         }
     }
@@ -172,7 +194,7 @@ fn plan_kind<T: PartialEq + Copy>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bookmark::{Label, Region};
+    use crate::bookmark::{Label, Region, Uid};
     use crate::units::{Millis, TimeRange};
 
     fn name(text: &str) -> BookmarkName {
@@ -187,12 +209,14 @@ mod tests {
         Bookmarks {
             labels: vec![Label {
                 id: BookmarkId::new(1),
+                uid: Uid::new("label-1").unwrap(),
                 name: name("Verse"),
                 position: Millis::new(10),
                 version: Version::new(2),
             }],
             regions: vec![Region {
                 id: BookmarkId::new(7),
+                uid: Uid::new("region-7").unwrap(),
                 name: name("Chorus"),
                 range: range(20, 30),
                 version: Version::new(1),
@@ -204,6 +228,7 @@ mod tests {
         ImportedLabel {
             known: known.map(|(id, version)| (BookmarkId::new(id), Version::new(version))),
             label: NewLabel {
+                uid: None,
                 name: name(text),
                 position: Millis::new(at),
             },
@@ -214,6 +239,7 @@ mod tests {
         ImportedRegion {
             known: known.map(|(id, version)| (BookmarkId::new(id), Version::new(version))),
             region: NewRegion {
+                uid: None,
                 name: name(text),
                 range: range(span.0, span.1),
             },
@@ -310,5 +336,32 @@ mod tests {
         };
         let diff = plan_import(&stored(), &incoming, false).unwrap();
         assert_eq!((diff.unchanged, diff.added, diff.removed), (1, 1, 1));
+    }
+
+    #[test]
+    fn an_entry_without_uid_keeps_the_uid_of_the_stored_entry_it_names() {
+        let incoming = ImportedBookmarks {
+            labels: vec![label(Some((1, 2)), "Verse", 11), label(None, "Bridge", 40)],
+            regions: vec![region(Some((9, 1)), "Gone", (1, 2))],
+        };
+        let new = incoming.to_new(&stored());
+        assert_eq!(new.labels[0].uid, Some(Uid::new("label-1").unwrap()));
+        assert_eq!(new.labels[1].uid, None);
+        assert_eq!(
+            new.regions[0].uid, None,
+            "a stored entry that is gone has no uid to keep"
+        );
+    }
+
+    #[test]
+    fn a_uid_in_the_file_wins_over_the_stored_one() {
+        let mut entry = label(Some((1, 2)), "Verse", 10);
+        entry.label.uid = Some(Uid::new("from-file").unwrap());
+        let incoming = ImportedBookmarks {
+            labels: vec![entry],
+            regions: vec![],
+        };
+        let new = incoming.to_new(&stored());
+        assert_eq!(new.labels[0].uid, Some(Uid::new("from-file").unwrap()));
     }
 }

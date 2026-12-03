@@ -7,6 +7,7 @@ mod events;
 mod exchange;
 mod models;
 mod stems;
+mod sync;
 mod timer;
 
 pub use access::rights_from_dto;
@@ -233,6 +234,7 @@ impl HttpServerLink {
             | StatusCode::UNPROCESSABLE_ENTITY
             | StatusCode::PAYLOAD_TOO_LARGE
             | StatusCode::UNSUPPORTED_MEDIA_TYPE
+            | StatusCode::BAD_GATEWAY
             | StatusCode::SERVICE_UNAVAILABLE => Err(refusal_of(response).await),
             status => Err(LinkError::Unreachable(format!("server answered {status}"))),
         }

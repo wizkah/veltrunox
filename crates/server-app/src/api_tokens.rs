@@ -5,7 +5,9 @@ use crate::ports::{
     ApiTokenRecord, ApiTokenRepository, SessionTokens, StorageError, UserRecord, WallClock,
 };
 use std::sync::Arc;
-use veltrunox_core::{ApiTokenId, InvalidValue, Reason, Refusal, TokenName, TokenScope, UserId};
+use veltrunox_core::{
+    ApiTokenId, InvalidValue, Reason, Refusal, Role, TokenName, TokenScope, UserId,
+};
 
 /// Every API token starts with this, so that a token is recognised without a lookup.
 pub const API_TOKEN_PREFIX: &str = "vxt_";
@@ -69,6 +71,9 @@ impl ApiTokenService {
         scope: TokenScope,
     ) -> Result<CreatedToken, TokenError> {
         let user = account_of(actor)?;
+        if scope.requires_admin() && actor.role != Role::Admin {
+            return Err(TokenError::Forbidden);
+        }
         let name = TokenName::new(name)?;
         let token = format!("{API_TOKEN_PREFIX}{}", self.tokens.issue());
         let record = self.repository.create(
@@ -274,6 +279,30 @@ mod tests {
             service.revoke(&account(1), mine.record.id),
             Err(TokenError::NotFound)
         ));
+    }
+
+    #[test]
+    fn only_an_admin_makes_a_sync_token_and_it_reaches_the_library_but_not_the_users() {
+        let service = service();
+        assert!(matches!(
+            service.create(&account(1), "sync", TokenScope::Sync),
+            Err(TokenError::Forbidden)
+        ));
+        let admin = Identity {
+            role: Role::Admin,
+            ..account(1)
+        };
+        assert!(service.create(&admin, "sync", TokenScope::Sync).is_ok());
+
+        let by_token = Identity {
+            scope: Some(TokenScope::Sync),
+            ..admin
+        };
+        assert!(by_token.allows(Capability::SyncLibrary));
+        assert!(by_token.allows(Capability::ManageRecordings));
+        assert!(!by_token.allows(Capability::ManageUsers));
+        assert!(!by_token.allows(Capability::ManageModels));
+        assert!(!by_token.allows(Capability::PlayControl));
     }
 
     #[test]

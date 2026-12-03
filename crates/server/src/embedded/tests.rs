@@ -8,6 +8,7 @@ fn start(directory: &std::path::Path) -> Embedded {
     Embedded::start(Places {
         data_dir: directory.to_path_buf(),
         web_dir: None,
+        network_discovery: false,
     })
     .unwrap()
 }
@@ -58,6 +59,24 @@ fn the_owner_token_works_at_the_local_endpoint_only() {
     embedded.apply(on(port)).unwrap();
     let network = format!("http://127.0.0.1:{port}");
     assert_eq!(me(&network, Some(&token)), Some(StatusCode::UNAUTHORIZED));
+}
+
+#[test]
+fn the_network_endpoint_answers_over_ipv4_and_ipv6() {
+    if TcpListener::bind("[::1]:0").is_err() {
+        return; // no IPv6 on this system
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut embedded = start(directory.path());
+    add_user(&embedded);
+    let port = free_port();
+    embedded.apply(on(port)).unwrap();
+    for base in [
+        format!("http://127.0.0.1:{port}"),
+        format!("http://[::1]:{port}"),
+    ] {
+        assert_eq!(me(&base, None), Some(StatusCode::UNAUTHORIZED), "{base}");
+    }
 }
 
 #[test]

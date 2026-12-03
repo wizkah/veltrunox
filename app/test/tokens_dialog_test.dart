@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:veltrunox_app/design/theme/app_theme.dart';
+import 'package:veltrunox_app/features/access/access_controller.dart';
 import 'package:veltrunox_app/features/access/access_models.dart';
 import 'package:veltrunox_app/features/tokens/token_models.dart';
 import 'package:veltrunox_app/features/tokens/token_source.dart';
@@ -27,6 +28,7 @@ const _unused = ApiToken(
 Future<(FakeTokenSource, FakeClipboard)> _open(
   WidgetTester tester, {
   List<ApiToken> tokens = const [_used, _unused],
+  bool mayOfferSync = false,
 }) async {
   tester.view.physicalSize = const Size(900, 1600);
   tester.view.devicePixelRatio = 1;
@@ -36,6 +38,9 @@ Future<(FakeTokenSource, FakeClipboard)> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        rightsProvider.overrideWithValue(
+          Rights(role: UserRole.admin, canSyncLibrary: mayOfferSync),
+        ),
         tokenSourceProvider.overrideWithValue(source),
         textClipboardProvider.overrideWithValue(clipboard),
       ],
@@ -171,5 +176,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Das Token gibt es nicht (mehr).'), findsOneWidget);
+  });
+
+  testWidgets('the reach "library sync" is not offered, since pairing makes '
+      'those tokens, but one made so is listed', (tester) async {
+    await _open(
+      tester,
+      tokens: const [
+        ApiToken(
+          id: 3,
+          name: 'Laptop',
+          scope: TokenScope.sync,
+          createdAt: 1700000000,
+        ),
+      ],
+      mayOfferSync: true,
+    );
+    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
+    await tester.pumpAndSettle();
+    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
+    expect(find.text('Nur lesen'), findsWidgets);
   });
 }

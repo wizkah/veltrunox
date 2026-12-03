@@ -478,7 +478,7 @@ pub async fn delete_recording_for_good(
 }
 
 /// The server's reason when it refused, else the error's description.
-fn action_failure(error: LinkError) -> RecordingActionError {
+pub(crate) fn action_failure(error: LinkError) -> RecordingActionError {
     match error {
         LinkError::Refused(reason) => RecordingActionError::Refused {
             reason: reason.into(),
@@ -1363,7 +1363,7 @@ fn set_access(new: Access) {
     *ACCESS.lock().unwrap_or_else(PoisonError::into_inner) = new;
 }
 
-fn link(server_url: &str) -> HttpServerLink {
+pub(crate) fn link(server_url: &str) -> HttpServerLink {
     let token = match access() {
         Access::Token(token) => Some(token),
         Access::None | Access::Guest => None,
@@ -1474,6 +1474,8 @@ pub struct RightsInfo {
     pub can_manage_recordings: bool,
     pub can_manage_users: bool,
     pub can_manage_models: bool,
+    /// Whether the person may set up and run the library sync with another server.
+    pub can_sync_library: bool,
 }
 
 /// A completed sign-in. Keep `token` (for example in browser storage) to resume it with
@@ -1523,6 +1525,7 @@ impl From<&Rights> for RightsInfo {
             can_manage_recordings: rights.allows(Capability::ManageRecordings),
             can_manage_users: rights.allows(Capability::ManageUsers),
             can_manage_models: rights.allows(Capability::ManageModels),
+            can_sync_library: rights.allows(Capability::SyncLibrary),
         }
     }
 }
@@ -1858,6 +1861,9 @@ pub enum TokenScopeChoice {
     ReadOnly,
     /// Also edits, replaces and imports bookmarks.
     EditBookmarks,
+    /// Reads and writes the whole library, for the sync with another server. Only an admin
+    /// may make one.
+    LibrarySync,
 }
 
 impl From<TokenScopeChoice> for TokenScope {
@@ -1865,6 +1871,7 @@ impl From<TokenScopeChoice> for TokenScope {
         match choice {
             TokenScopeChoice::ReadOnly => Self::ReadOnly,
             TokenScopeChoice::EditBookmarks => Self::EditBookmarks,
+            TokenScopeChoice::LibrarySync => Self::Sync,
         }
     }
 }
@@ -1874,6 +1881,7 @@ impl From<TokenScope> for TokenScopeChoice {
         match scope {
             TokenScope::ReadOnly => Self::ReadOnly,
             TokenScope::EditBookmarks => Self::EditBookmarks,
+            TokenScope::Sync => Self::LibrarySync,
         }
     }
 }

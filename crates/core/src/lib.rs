@@ -10,6 +10,7 @@ mod playback;
 mod reason;
 mod recording;
 mod stems;
+mod sync;
 mod tempo_pitch;
 mod units;
 mod waveform;
@@ -19,12 +20,12 @@ pub use analysis::{
     RecordingAnalysis,
 };
 pub use auth::{
-    ApiTokenId, Capability, InvalidUser, PasswordPolicy, Role, TokenName, TokenScope, UserId,
-    UserName,
+    ApiTokenId, Capability, InvalidUser, MAX_TOKEN_NAME_CHARS, PasswordPolicy, Role, TokenName,
+    TokenScope, UserId, UserName,
 };
 pub use bookmark::{
     BookmarkId, BookmarkName, Bookmarks, EntryRef, Label, NewBookmarks, NewLabel, NewRegion,
-    Region, Version, VersionConflict, check_version,
+    Region, Uid, Version, VersionConflict, check_version,
 };
 pub use bookmark_import::{
     ConflictKind, ImportConflict, ImportDiff, ImportedBookmarks, ImportedLabel, ImportedRegion,
@@ -43,6 +44,12 @@ pub use reason::{Reason, Refusal};
 pub use recording::{InvalidRecording, Recording, RecordingId, RecordingTitle};
 pub use stems::{
     MAX_STEMS, Section, SplitModel, StemChannel, StemMix, StemName, StemSource, section_regions,
+};
+pub use sync::{
+    Change, ChangeTimes, ClockOffset, Conflict, ConflictRef, Effect, ItemAction, MergeContext,
+    MergePlan, RecordingAction, RecordingPlan, RecordingState, Removals, Side, SideRecording,
+    StemSetAction, SyncLabel, SyncRegion, SyncSettings, agreed_state, fix_selection, plan_library,
+    plan_recording, removals, resulting_states,
 };
 pub use tempo_pitch::{Bpm, TargetSpeed, pitch_shift_semitones, speed_for_target_tempo};
 pub use units::{InvalidValue, KeyShift, Millis, Speed, TimeRange, TuningHz, Volume};

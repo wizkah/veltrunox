@@ -315,6 +315,127 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Der Eintrag liegt hinter dem Ende der Aufnahme.',
     'The entry lies beyond the end of the recording.',
   ),
+  'invalid_uid' => tr(
+    'Die uid ist ungültig: erlaubt sind 1 bis 64 Buchstaben, Ziffern, „-“ und „_“.',
+    'The uid is not valid: 1 to 64 letters, digits, “-” or “_” are allowed.',
+  ),
+  'duplicate_uid' => tr(
+    'Zwei Einträge haben dieselbe uid.',
+    'Two entries have the same uid.',
+  ),
+  'uid_in_use' => tr(
+    'Eine uid gehört schon zu einem Lesezeichen einer anderen Aufnahme.',
+    'A uid already belongs to a bookmark of another recording.',
+  ),
+  'peer_unreachable' => tr(
+    'Der andere Server ist nicht erreichbar. Adresse und Netz prüfen.',
+    'The other server cannot be reached. Check the address and the network.',
+  ),
+  'peer_certificate' => tr(
+    'Dem Zertifikat des anderen Servers wird nicht vertraut, und er bietet '
+        'keine eigene Zertifizierungsstelle zum Vergleich an.'
+        '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
+    'The certificate of the other server is not trusted, and it offers no '
+        'certificate authority of its own to compare.'
+        '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
+  ),
+  'peer_certificate_name' => tr(
+    'Die Adresse passt nicht zu den Namen im Zertifikat des anderen Servers. '
+        'Den Namen oder die IP-Adresse verwenden, die der Server anzeigt.',
+    'The address does not match the names in the certificate of the other '
+        'server. Use the name or IP address the server shows.',
+  ),
+  'peer_certificate_changed' => tr(
+    'Die Zertifizierungsstelle des anderen Servers ist nicht mehr die '
+        'angenommene. Das kann ein anderer Server sein; erst nach Vergleich '
+        'des Fingerabdrucks neu annehmen.',
+    'The certificate authority of the other server is no longer the one '
+        'accepted. This may be a different server; accept it again only after '
+        'comparing the fingerprint.',
+  ),
+  'peer_sign_in_refused' => tr(
+    'Der andere Server lehnt den Zugang ab; vielleicht wurde er dort '
+        'widerrufen. Erneut koppeln.',
+    'The other server refuses the access; it may have been revoked there. '
+        'Pair again.',
+  ),
+  'peer_password_refused' => tr(
+    'Benutzername oder Passwort werden vom anderen Server abgelehnt.',
+    'The other server refuses the user name or password.',
+  ),
+  'peer_not_admin' => tr(
+    'Dieses Konto ist auf dem anderen Server kein Admin. Koppeln geht nur '
+        'mit einem Admin-Konto.',
+    'This account is not an admin on the other server. Pairing needs an '
+        'admin account.',
+  ),
+  'peer_too_many_attempts' => tr(
+    'Zu viele Anmeldeversuche beim anderen Server. Bitte etwas warten.',
+    'Too many sign-in attempts at the other server. Please wait a little.',
+  ),
+  'peer_plain_not_confirmed' => tr(
+    'Die Verbindung ist unverschlüsselt. Koppeln geht erst nach '
+        'ausdrücklicher Bestätigung.',
+    'The connection is not encrypted. Pairing needs an explicit '
+        'confirmation.',
+  ),
+  'peer_not_allowed' => tr(
+    'Mit diesem Token darf nicht abgeglichen werden. Es braucht die '
+        'Reichweite „Bibliothek abgleichen“.',
+    'This token may not sync. It needs the reach “Library sync”.',
+  ),
+  'peer_too_old' => tr(
+    'Der andere Server kann noch nicht abgleichen.',
+    'The other server cannot sync yet.',
+  ),
+  'peer_version' => tr(
+    'Der andere Server spricht eine andere Version des Abgleichs.',
+    'The other server speaks another version of the sync.',
+  ),
+  'peer_config_invalid' => tr(
+    'Die Adresse ist nicht brauchbar.',
+    'The address is not usable.',
+  ),
+  'peer_refused' => tr(
+    'Der andere Server hat die Anfrage abgelehnt.',
+    'The other server refused the request.',
+  ),
+  'sync_not_set_up' => tr(
+    'Es ist noch kein anderer Server eingerichtet.',
+    'No other server is set up yet.',
+  ),
+  'discovery_unavailable' => tr(
+    'Das lokale Netzwerk lässt sich nicht durchsuchen. Bitte die Adresse von Hand eingeben.',
+    'The local network cannot be searched. Please enter the address by hand.',
+  ),
+  'sync_peer_missing' => tr(
+    'Es sind mehrere andere Server eingerichtet; bitte einen auswählen.',
+    'Several other servers are set up; please choose one.',
+  ),
+  'sync_unknown_peer' => tr(
+    'Diesen anderen Server kennt dieser Server nicht (mehr).',
+    'This server does not know that other server (any more).',
+  ),
+  'sync_peer_changed' => tr(
+    'Unter der Adresse antwortet jetzt ein anderer Server als der gekoppelte. Bitte neu koppeln.',
+    'Another server than the paired one now answers at the address. Please pair again.',
+  ),
+  'sync_with_itself' => tr(
+    'Ein Server kann nicht mit sich selbst abgleichen.',
+    'A server cannot sync with itself.',
+  ),
+  'sync_busy' => tr(
+    'Es läuft schon ein Abgleich.',
+    'A sync is running already.',
+  ),
+  'sync_no_preview' => tr(
+    'Es gibt keine Vorschau, die ausgeführt werden könnte.',
+    'There is no preview to run.',
+  ),
+  'sync_conflict_unknown' => tr(
+    'Diesen Konflikt gibt es in der Vorschau nicht (mehr).',
+    'The preview has no such conflict (any more).',
+  ),
   'import_malformed' => tr(
     'Die Datei ließ sich nicht lesen.',
     'The file could not be read.',

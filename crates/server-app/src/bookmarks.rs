@@ -58,6 +58,7 @@ impl BookmarkService {
         recording: RecordingId,
         bookmarks: &NewBookmarks,
     ) -> Result<Bookmarks, BookmarkError> {
+        bookmarks.check_unique_uids()?;
         if let Some(length) = self.lengths.length(recording) {
             bookmarks.check_within(length)?;
         }
@@ -76,7 +77,8 @@ impl BookmarkService {
         mode: ImportMode,
     ) -> Result<ImportOutcome, BookmarkError> {
         let stored = self.repository.list(recording)?;
-        let replacement = incoming.to_new();
+        let replacement = incoming.to_new(&stored);
+        replacement.check_unique_uids()?;
         if let Some(length) = self.lengths.length(recording) {
             let outside = replacement.entries_outside(length);
             if !outside.is_empty() {

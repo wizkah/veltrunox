@@ -1,14 +1,17 @@
 //! Persistence in one SQLite file (ADR-004): recordings, their playback settings
 //! and bookmarks.
 
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 use veltrunox_core::{
-    BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, KeyMode, KeyShift, Label, Millis,
-    MusicalKey, NewBookmarks, Peak, PitchClass, PlaybackSettings, Recording, RecordingAnalysis,
-    RecordingId, RecordingTitle, Region, Speed, StemChannel, StemMix, TimeRange, TuningHz, Version,
-    Volume, Waveform, WaveformLevel, check_version,
+    BookmarkId, BookmarkName, Bookmarks, Bpm, Confidence, InvalidValue, KeyMode, KeyShift, Label,
+    Millis, MusicalKey, NewBookmarks, Peak, PitchClass, PlaybackSettings, Recording,
+    RecordingAnalysis, RecordingId, RecordingTitle, Region, Speed, StemChannel, StemMix, TimeRange,
+    TuningHz, Uid, Version, Volume, Waveform, WaveformLevel, check_version,
 };
 use veltrunox_server_app::{
     AnalysisRepository, BookmarkError, BookmarkRepository, MediaCatalog, Owned,
@@ -201,7 +204,201 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE stems_next RENAME TO stems;
     ALTER TABLE stem_waveform_levels_next RENAME TO stem_waveform_levels;
 ",
+    // What a library sync needs to tell items apart and changes from deletions (ADR-019).
+    // `now_ms()` and `new_uid()` are functions of the connection (see `register_functions`).
+    // Triggers do the bookkeeping, so that no write path of the store can miss it.
+    "
+    ALTER TABLE labels ADD COLUMN uid TEXT;
+    ALTER TABLE regions ADD COLUMN uid TEXT;
+    UPDATE labels SET uid = new_uid();
+    UPDATE regions SET uid = new_uid();
+    CREATE UNIQUE INDEX labels_by_uid ON labels(uid);
+    CREATE UNIQUE INDEX regions_by_uid ON regions(uid);
+    ALTER TABLE recordings ADD COLUMN settings_changed_ms INTEGER;
+    CREATE TABLE tombstones (
+        kind TEXT NOT NULL CHECK (kind IN ('recording', 'label', 'region', 'stem_set')),
+        recording_hash TEXT NOT NULL,
+        item TEXT NOT NULL,
+        deleted_ms INTEGER NOT NULL,
+        PRIMARY KEY (kind, recording_hash, item)
+    );
+    CREATE TABLE sync_counterparts (
+        instance_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        synced_until_ms INTEGER NOT NULL
+    );
+    CREATE TABLE sync_base (
+        instance_id TEXT NOT NULL REFERENCES sync_counterparts(instance_id) ON DELETE CASCADE,
+        recording_hash TEXT NOT NULL,
+        snapshot TEXT NOT NULL,
+        PRIMARY KEY (instance_id, recording_hash)
+    );
+
+    CREATE TRIGGER labels_uid AFTER INSERT ON labels WHEN NEW.uid IS NULL
+    BEGIN
+        UPDATE labels SET uid = new_uid() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_uid AFTER INSERT ON regions WHEN NEW.uid IS NULL
+    BEGIN
+        UPDATE regions SET uid = new_uid() WHERE id = NEW.id;
+    END;
+
+    CREATE TRIGGER recordings_deleted BEFORE DELETE ON recordings
+    WHEN OLD.content_hash IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('recording', OLD.content_hash, '', now_ms());
+    END;
+    CREATE TRIGGER recordings_added AFTER INSERT ON recordings
+    WHEN NEW.content_hash IS NOT NULL
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'recording' AND recording_hash = NEW.content_hash;
+    END;
+    CREATE TRIGGER recordings_settings_changed
+    AFTER UPDATE OF speed, tuning_hz, key_shift, stem_mix ON recordings
+    WHEN OLD.speed IS NOT NEW.speed OR OLD.tuning_hz IS NOT NEW.tuning_hz
+        OR OLD.key_shift IS NOT NEW.key_shift OR OLD.stem_mix IS NOT NEW.stem_mix
+    BEGIN
+        UPDATE recordings SET settings_changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+
+    -- A deletion that comes from the removal of the recording leaves no tombstone of its
+    -- own: the recording row is gone when its labels, regions and stem sets follow.
+    CREATE TRIGGER labels_deleted AFTER DELETE ON labels
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('label',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.uid, now_ms());
+    END;
+    CREATE TRIGGER labels_added AFTER INSERT ON labels
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'label' AND item = NEW.uid;
+    END;
+    CREATE TRIGGER regions_deleted AFTER DELETE ON regions
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('region',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.uid, now_ms());
+    END;
+    CREATE TRIGGER regions_added AFTER INSERT ON regions
+    BEGIN
+        DELETE FROM tombstones WHERE kind = 'region' AND item = NEW.uid;
+    END;
+    CREATE TRIGGER stem_sets_deleted AFTER DELETE ON stem_sets
+    WHEN (SELECT content_hash FROM recordings WHERE id = OLD.recording_id) IS NOT NULL
+    BEGIN
+        INSERT OR REPLACE INTO tombstones (kind, recording_hash, item, deleted_ms)
+        VALUES ('stem_set',
+                (SELECT content_hash FROM recordings WHERE id = OLD.recording_id),
+                OLD.source, now_ms());
+    END;
+    CREATE TRIGGER stem_sets_added AFTER INSERT ON stem_sets
+    BEGIN
+        DELETE FROM tombstones
+        WHERE kind = 'stem_set' AND item = NEW.source
+            AND recording_hash = (SELECT content_hash FROM recordings WHERE id = NEW.recording_id);
+    END;
+    CREATE TRIGGER stem_sets_selected AFTER UPDATE OF selected ON stem_sets
+    WHEN OLD.selected IS NOT NEW.selected
+    BEGIN
+        UPDATE recordings SET settings_changed_ms = now_ms() WHERE id = NEW.recording_id;
+    END;
+",
+    // The time a label or region last changed (ADR-019). Rows from before count as unknown
+    // (0); a row inserted without a time gets the time of its insertion.
+    "
+    ALTER TABLE labels ADD COLUMN changed_ms INTEGER;
+    ALTER TABLE regions ADD COLUMN changed_ms INTEGER;
+    UPDATE labels SET changed_ms = 0;
+    UPDATE regions SET changed_ms = 0;
+    CREATE TRIGGER labels_stamped AFTER INSERT ON labels WHEN NEW.changed_ms IS NULL
+    BEGIN
+        UPDATE labels SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_stamped AFTER INSERT ON regions WHEN NEW.changed_ms IS NULL
+    BEGIN
+        UPDATE regions SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER labels_edited AFTER UPDATE OF name, position_ms ON labels
+    WHEN OLD.name IS NOT NEW.name OR OLD.position_ms IS NOT NEW.position_ms
+    BEGIN
+        UPDATE labels SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER regions_edited AFTER UPDATE OF name, start_ms, end_ms ON regions
+    WHEN OLD.name IS NOT NEW.name OR OLD.start_ms IS NOT NEW.start_ms
+        OR OLD.end_ms IS NOT NEW.end_ms
+    BEGIN
+        UPDATE regions SET changed_ms = now_ms() WHERE id = NEW.id;
+    END;
+",
+    // Several peers (ADR-020). The single peer kept as a setting becomes the first one; its
+    // identity is taken from the one counterpart of its name, if there is exactly one, and
+    // otherwise learnt at the next contact. A peer over plain HTTP was set up deliberately.
+    "
+    CREATE TABLE sync_peers (
+        id INTEGER PRIMARY KEY,
+        instance_id TEXT UNIQUE,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        token TEXT NOT NULL,
+        ca_pem TEXT,
+        allow_plain INTEGER NOT NULL
+    );
+    INSERT INTO sync_peers (instance_id, name, url, token, ca_pem, allow_plain)
+    SELECT
+        (SELECT MIN(c.instance_id) FROM sync_counterparts c
+            WHERE c.name = json_extract(s.value, '$.name')
+            HAVING COUNT(*) = 1),
+        json_extract(s.value, '$.name'),
+        json_extract(s.value, '$.url'),
+        json_extract(s.value, '$.token'),
+        json_extract(s.value, '$.ca_pem'),
+        json_extract(s.value, '$.url') LIKE 'http://%'
+    FROM settings s
+    WHERE s.key = 'sync_peer';
+    DELETE FROM settings WHERE key = 'sync_peer';
+",
 ];
+
+/// Server time in milliseconds since 1970; replaceable in tests.
+pub(crate) type UnixMillis = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+fn system_millis() -> UnixMillis {
+    Arc::new(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+            })
+    })
+}
+
+/// The SQL functions the triggers of the schema use: `now_ms()` reads the clock of the
+/// store, `new_uid()` makes a random 128-bit identifier as 32 hexadecimal digits.
+fn register_functions(connection: &Connection, clock: UnixMillis) -> Result<(), StorageError> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_INNOCUOUS;
+    connection
+        .create_scalar_function("now_ms", 0, flags, move |_| {
+            i64::try_from(clock()).map_err(|error| rusqlite::Error::UserFunctionError(error.into()))
+        })
+        .map_err(storage)?;
+    connection
+        .create_scalar_function("new_uid", 0, flags, |_| {
+            let mut bytes = [0u8; 16];
+            getrandom::fill(&mut bytes)
+                .map_err(|error| rusqlite::Error::UserFunctionError(error.to_string().into()))?;
+            Ok(bytes
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>())
+        })
+        .map_err(storage)?;
+    Ok(())
+}
 
 const MIX_MUTED: u8 = 1;
 const MIX_SOLO: u8 = 2;
@@ -242,14 +439,24 @@ pub struct SqliteStore {
 
 impl SqliteStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
-        Self::prepare(Connection::open(path).map_err(storage)?)
+        Self::prepare(Connection::open(path).map_err(storage)?, system_millis())
     }
 
     pub fn in_memory() -> Result<Self, StorageError> {
-        Self::prepare(Connection::open_in_memory().map_err(storage)?)
+        Self::prepare(
+            Connection::open_in_memory().map_err(storage)?,
+            system_millis(),
+        )
     }
 
-    fn prepare(mut connection: Connection) -> Result<Self, StorageError> {
+    /// An in-memory store whose change times come from `clock`.
+    #[cfg(test)]
+    pub(crate) fn in_memory_with_clock(clock: UnixMillis) -> Result<Self, StorageError> {
+        Self::prepare(Connection::open_in_memory().map_err(storage)?, clock)
+    }
+
+    fn prepare(mut connection: Connection, clock: UnixMillis) -> Result<Self, StorageError> {
+        register_functions(&connection, clock)?;
         connection
             .pragma_update(None, "foreign_keys", true)
             .map_err(storage)?;
@@ -459,6 +666,11 @@ impl RecordingRepository for SqliteStore {
         id: RecordingId,
         settings: PlaybackSettings,
     ) -> Result<(), StorageError> {
+        // Saving what is stored changes nothing, in particular not the change time that a
+        // library sync compares (a recording that never had a mix stores none).
+        if self.settings(id)? == Some(settings) {
+            return Ok(());
+        }
         self.connection()
             .execute(
                 "UPDATE recordings SET speed = ?2, tuning_hz = ?3, key_shift = ?4, stem_mix = ?5 \
@@ -841,6 +1053,31 @@ impl BookmarkRepository for SqliteStore {
         Self::require_recording(&transaction, recording)?;
         let recording_id = sql_int(recording.value())?;
         let first_version = sql_int(Version::FIRST.value())?;
+        let uids = bookmarks
+            .labels
+            .iter()
+            .filter_map(|label| label.uid.as_ref())
+            .chain(
+                bookmarks
+                    .regions
+                    .iter()
+                    .filter_map(|region| region.uid.as_ref()),
+            );
+        for uid in uids {
+            if uid_of_another_recording(&transaction, uid, recording_id)? {
+                return Err(InvalidValue::UidInUse.into());
+            }
+        }
+        let previous_labels = previous_bookmarks(
+            &transaction,
+            "SELECT uid, name, position_ms, 0, COALESCE(changed_ms, 0) FROM labels \n             WHERE recording_id = ?1",
+            recording_id,
+        )?;
+        let previous_regions = previous_bookmarks(
+            &transaction,
+            "SELECT uid, name, start_ms, end_ms, COALESCE(changed_ms, 0) FROM regions \n             WHERE recording_id = ?1",
+            recording_id,
+        )?;
         for table in ["labels", "regions"] {
             transaction
                 .execute(
@@ -849,29 +1086,50 @@ impl BookmarkRepository for SqliteStore {
                 )
                 .map_err(storage)?;
         }
+        // Without a `uid` the column stays empty and a trigger of the schema fills it in. A
+        // bookmark that comes back as it was keeps its change time; any other gets a new one.
         for label in &bookmarks.labels {
+            let position = sql_int(label.position.value())?;
+            let kept = unchanged_time(
+                &previous_labels,
+                label.uid.as_ref(),
+                (label.name.as_str(), position, 0),
+            );
             transaction
                 .execute(
-                    "INSERT INTO labels (recording_id, name, position_ms, version) VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT INTO labels (recording_id, name, position_ms, version, uid, \
+                     changed_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         recording_id,
                         label.name.as_str(),
-                        sql_int(label.position.value())?,
-                        first_version
+                        position,
+                        first_version,
+                        label.uid.as_ref().map(Uid::as_str),
+                        kept
                     ],
                 )
                 .map_err(storage)?;
         }
         for region in &bookmarks.regions {
+            let start = sql_int(region.range.start().value())?;
+            let end = sql_int(region.range.end().value())?;
+            let kept = unchanged_time(
+                &previous_regions,
+                region.uid.as_ref(),
+                (region.name.as_str(), start, end),
+            );
             transaction
                 .execute(
-                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO regions (recording_id, name, start_ms, end_ms, version, uid, \
+                     changed_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         recording_id,
                         region.name.as_str(),
-                        sql_int(region.range.start().value())?,
-                        sql_int(region.range.end().value())?,
-                        first_version
+                        start,
+                        end,
+                        first_version,
+                        region.uid.as_ref().map(Uid::as_str),
+                        kept
                     ],
                 )
                 .map_err(storage)?;
@@ -893,25 +1151,9 @@ impl BookmarkRepository for SqliteStore {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;
         Self::require_recording(&transaction, recording)?;
-        transaction
-            .execute(
-                "INSERT INTO labels (recording_id, name, position_ms, version) VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    sql_int(recording.value())?,
-                    name.as_str(),
-                    sql_int(position.value())?,
-                    sql_int(Version::FIRST.value())?
-                ],
-            )
-            .map_err(storage)?;
-        let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
+        let label = insert_label(&transaction, recording, name, position)?;
         transaction.commit().map_err(storage)?;
-        Ok(Label {
-            id,
-            name,
-            position,
-            version: Version::FIRST,
-        })
+        Ok(label)
     }
 
     fn update_label(
@@ -941,6 +1183,7 @@ impl BookmarkRepository for SqliteStore {
                     recording,
                     item: Label {
                         id,
+                        uid: stored_uid(transaction, Table::Labels, id)?,
                         name,
                         position,
                         version: next,
@@ -970,26 +1213,9 @@ impl BookmarkRepository for SqliteStore {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;
         Self::require_recording(&transaction, recording)?;
-        transaction
-            .execute(
-                "INSERT INTO regions (recording_id, name, start_ms, end_ms, version) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    sql_int(recording.value())?,
-                    name.as_str(),
-                    sql_int(range.start().value())?,
-                    sql_int(range.end().value())?,
-                    sql_int(Version::FIRST.value())?
-                ],
-            )
-            .map_err(storage)?;
-        let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
+        let region = insert_region(&transaction, recording, name, range)?;
         transaction.commit().map_err(storage)?;
-        Ok(Region {
-            id,
-            name,
-            range,
-            version: Version::FIRST,
-        })
+        Ok(region)
     }
 
     fn update_region(
@@ -1016,6 +1242,7 @@ impl BookmarkRepository for SqliteStore {
                 recording,
                 item: Region {
                     id,
+                    uid: stored_uid(transaction, Table::Regions, id)?,
                     name,
                     range,
                     version: next,
@@ -1143,12 +1370,79 @@ fn insert_label(
             ],
         )
         .map_err(storage)?;
+    let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
     Ok(Label {
-        id: BookmarkId::new(unsigned(transaction.last_insert_rowid())?),
+        id,
+        uid: stored_uid(transaction, Table::Labels, id)?,
         name,
         position,
         version: Version::FIRST,
     })
+}
+
+/// What a label or region was before a replacement: name, the two numbers it places it by
+/// (a region's start and end; a label's position and 0) and the time it last changed.
+type Previous = HashMap<String, (String, i64, i64, i64)>;
+
+fn previous_bookmarks(
+    transaction: &Transaction<'_>,
+    sql: &str,
+    recording_id: i64,
+) -> Result<Previous, StorageError> {
+    let mut statement = transaction.prepare(sql).map_err(storage)?;
+    let rows = statement
+        .query_map(params![recording_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                ),
+            ))
+        })
+        .map_err(storage)?;
+    rows.map(|row| row.map_err(storage)).collect()
+}
+
+/// The change time to keep for an entry that comes back with its `uid` and as it was; `None`
+/// for any other, which gets the time of its insertion.
+fn unchanged_time(previous: &Previous, uid: Option<&Uid>, now: (&str, i64, i64)) -> Option<i64> {
+    let (name, first, second, changed) = previous.get(uid?.as_str())?;
+    (name == now.0 && *first == now.1 && *second == now.2).then_some(*changed)
+}
+
+/// Whether a label or region of another recording than `recording_id` has this `uid`.
+fn uid_of_another_recording(
+    transaction: &Transaction<'_>,
+    uid: &Uid,
+    recording_id: i64,
+) -> Result<bool, StorageError> {
+    transaction
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM labels WHERE uid = ?1 AND recording_id <> ?2) \
+                 OR EXISTS (SELECT 1 FROM regions WHERE uid = ?1 AND recording_id <> ?2)",
+            params![uid.as_str(), recording_id],
+            |row| row.get(0),
+        )
+        .map_err(storage)
+}
+
+/// The `uid` of a stored label or region, which the store assigns on insertion.
+fn stored_uid(
+    transaction: &Transaction<'_>,
+    table: Table,
+    id: BookmarkId,
+) -> Result<Uid, StorageError> {
+    let text: String = transaction
+        .query_row(
+            &format!("SELECT uid FROM {} WHERE id = ?1", table.name()),
+            params![sql_int(id.value())?],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    Uid::new(&text).map_err(|error| corrupt("bookmark uid", error))
 }
 
 fn insert_region(
@@ -1169,8 +1463,10 @@ fn insert_region(
             ],
         )
         .map_err(storage)?;
+    let id = BookmarkId::new(unsigned(transaction.last_insert_rowid())?);
     Ok(Region {
-        id: BookmarkId::new(unsigned(transaction.last_insert_rowid())?),
+        id,
+        uid: stored_uid(transaction, Table::Regions, id)?,
         name,
         range,
         version: Version::FIRST,
@@ -1194,7 +1490,7 @@ fn delete_row(
 fn read_labels(transaction: &Transaction<'_>, recording: i64) -> Result<Vec<Label>, StorageError> {
     let mut statement = transaction
         .prepare(
-            "SELECT id, name, position_ms, version FROM labels \
+            "SELECT id, name, position_ms, version, uid FROM labels \
              WHERE recording_id = ?1 ORDER BY position_ms, id",
         )
         .map_err(storage)?;
@@ -1205,13 +1501,15 @@ fn read_labels(transaction: &Transaction<'_>, recording: i64) -> Result<Vec<Labe
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, String>(4)?,
             ))
         })
         .map_err(storage)?;
     rows.map(|row| {
-        let (id, name, position, version) = row.map_err(storage)?;
+        let (id, name, position, version, uid) = row.map_err(storage)?;
         Ok(Label {
             id: BookmarkId::new(unsigned(id)?),
+            uid: Uid::new(&uid).map_err(|error| corrupt("label uid", error))?,
             name: BookmarkName::new(&name).map_err(|error| corrupt("label name", error))?,
             position: Millis::new(unsigned(position)?),
             version: Version::new(unsigned(version)?),
@@ -1226,7 +1524,7 @@ fn read_regions(
 ) -> Result<Vec<Region>, StorageError> {
     let mut statement = transaction
         .prepare(
-            "SELECT id, name, start_ms, end_ms, version FROM regions \
+            "SELECT id, name, start_ms, end_ms, version, uid FROM regions \
              WHERE recording_id = ?1 ORDER BY start_ms, id",
         )
         .map_err(storage)?;
@@ -1238,13 +1536,15 @@ fn read_regions(
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(storage)?;
     rows.map(|row| {
-        let (id, name, start, end, version) = row.map_err(storage)?;
+        let (id, name, start, end, version, uid) = row.map_err(storage)?;
         Ok(Region {
             id: BookmarkId::new(unsigned(id)?),
+            uid: Uid::new(&uid).map_err(|error| corrupt("region uid", error))?,
             name: BookmarkName::new(&name).map_err(|error| corrupt("region name", error))?,
             range: TimeRange::new(Millis::new(unsigned(start)?), Millis::new(unsigned(end)?))
                 .map_err(|error| corrupt("region range", error))?,
@@ -1286,9 +1586,80 @@ mod tests {
         assert_ne!(region.id, next.id);
     }
 
+    /// A connection with the schema as it was after `applied` migrations.
+    fn schema_until(applied: usize) -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        register_functions(&connection, system_millis()).unwrap();
+        for (index, script) in MIGRATIONS.iter().take(applied).enumerate() {
+            connection.execute_batch(script).unwrap();
+            connection
+                .pragma_update(None, "user_version", index as i64 + 1)
+                .unwrap();
+        }
+        connection
+    }
+
+    #[test]
+    fn the_single_peer_becomes_the_first_of_the_peers() {
+        use veltrunox_server_app::PeerRepository;
+        let mut connection = schema_until(12);
+        connection
+            .execute_batch(
+                r#"INSERT INTO settings (key, value) VALUES ('sync_peer',
+                    '{"name":"Pi","url":"http://pi:8080","token":"vxt_t","ca_pem":null}');
+                 INSERT INTO sync_counterparts (instance_id, name, synced_until_ms)
+                    VALUES ('pi-id', 'Pi', 42), ('other', 'Laptop', 7);"#,
+            )
+            .unwrap();
+        migrate(&mut connection).unwrap();
+        let store = SqliteStore {
+            connection: Mutex::new(connection),
+        };
+        let peers = store.peers().unwrap();
+        assert_eq!(peers.len(), 1);
+        let peer = &peers[0];
+        assert_eq!(peer.instance_id.as_deref(), Some("pi-id"));
+        assert_eq!(peer.config.url, "http://pi:8080");
+        assert_eq!(peer.config.token, "vxt_t");
+        assert_eq!(peer.config.ca_pem, None);
+        assert!(peer.config.allow_plain);
+        assert_eq!(peer.last_sync_ms, Some(42));
+        let left: i64 = store
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM settings WHERE key = 'sync_peer'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_single_peer_whose_identity_is_unclear_is_taken_without_it() {
+        use veltrunox_server_app::PeerRepository;
+        let mut connection = schema_until(12);
+        connection
+            .execute_batch(
+                r#"INSERT INTO settings (key, value) VALUES ('sync_peer',
+                    '{"name":"Pi","url":"https://pi","token":"vxt_t","ca_pem":"pem"}');"#,
+            )
+            .unwrap();
+        migrate(&mut connection).unwrap();
+        let store = SqliteStore {
+            connection: Mutex::new(connection),
+        };
+        let peers = store.peers().unwrap();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].instance_id, None);
+        assert_eq!(peers[0].config.ca_pem.as_deref(), Some("pem"));
+        assert!(!peers[0].config.allow_plain);
+    }
+
     #[test]
     fn bookmarks_survive_the_change_to_ids_that_are_not_reused() {
         let mut connection = Connection::open_in_memory().unwrap();
+        register_functions(&connection, system_millis()).unwrap();
         // The schema as it was before the migration, with a label and a region in it.
         let before = 6;
         for (index, script) in MIGRATIONS.iter().take(before).enumerate() {
@@ -1312,6 +1683,27 @@ mod tests {
         assert_eq!(found.labels[0].id, BookmarkId::new(7));
         assert_eq!(found.labels[0].version, Version::new(3));
         assert_eq!(found.regions[0].id, BookmarkId::new(9));
+        // Rows that existed before get an identifier of their own.
+        let uids: Vec<String> = store
+            .connection()
+            .prepare("SELECT uid FROM labels UNION ALL SELECT uid FROM regions")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(uids.len(), 2);
+        assert_ne!(uids[0], uids[1]);
+        // Their change time is unknown, which is stored as 0.
+        let times: Vec<i64> = store
+            .connection()
+            .prepare("SELECT changed_ms FROM labels UNION ALL SELECT changed_ms FROM regions")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(times, [0, 0]);
         // New ids continue after the highest one.
         let label =
             BookmarkRepository::add_label(&store, RecordingId::new(1), name("New"), Millis::new(1))

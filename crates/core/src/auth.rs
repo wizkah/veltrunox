@@ -182,17 +182,32 @@ pub enum TokenScope {
     ReadOnly,
     /// Reads, and writes bookmarks (edit, replace, import).
     EditBookmarks,
+    /// Reads and writes the whole library, to sync it with another server (ADR-019): the
+    /// recordings, their bookmarks, settings and stem sets. Only an admin makes one.
+    Sync,
 }
 
 impl TokenScope {
-    pub const ALL: [Self; 2] = [Self::ReadOnly, Self::EditBookmarks];
+    pub const ALL: [Self; 3] = [Self::ReadOnly, Self::EditBookmarks, Self::Sync];
 
     /// Reading needs no capability, so a read-only token holds none.
     pub fn allows(self, capability: Capability) -> bool {
         match self {
             Self::ReadOnly => false,
             Self::EditBookmarks => capability == Capability::EditBookmarks,
+            Self::Sync => matches!(
+                capability,
+                Capability::EditBookmarks
+                    | Capability::Upload
+                    | Capability::ManageRecordings
+                    | Capability::SyncLibrary
+            ),
         }
+    }
+
+    /// Whether only an admin may make a token of this reach.
+    pub fn requires_admin(self) -> bool {
+        self == Self::Sync
     }
 }
 
@@ -217,16 +232,20 @@ pub enum Capability {
     ManageUsers,
     /// Download and delete the models of the analysis.
     ManageModels,
+    /// Set up and run the sync of the library with another server, and be the other server of
+    /// such a sync.
+    SyncLibrary,
 }
 
 impl Capability {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::PlayControl,
         Self::EditBookmarks,
         Self::Upload,
         Self::ManageRecordings,
         Self::ManageUsers,
         Self::ManageModels,
+        Self::SyncLibrary,
     ];
 }
 
@@ -270,6 +289,32 @@ mod tests {
                 capability == Capability::EditBookmarks
             );
         }
+    }
+
+    #[test]
+    fn a_sync_token_reaches_the_library_but_never_users_models_or_playback() {
+        let allowed: Vec<_> = Capability::ALL
+            .into_iter()
+            .filter(|capability| TokenScope::Sync.allows(*capability))
+            .collect();
+        assert_eq!(
+            allowed,
+            [
+                Capability::EditBookmarks,
+                Capability::Upload,
+                Capability::ManageRecordings,
+                Capability::SyncLibrary,
+            ]
+        );
+        assert!(TokenScope::Sync.requires_admin());
+        assert!(!TokenScope::EditBookmarks.requires_admin());
+    }
+
+    #[test]
+    fn only_the_admin_syncs() {
+        assert!(Role::Admin.allows(Capability::SyncLibrary));
+        assert!(!Role::User.allows(Capability::SyncLibrary));
+        assert!(!Role::Guest.allows(Capability::SyncLibrary));
     }
 
     #[test]

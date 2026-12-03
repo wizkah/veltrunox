@@ -33,12 +33,14 @@ pub const TOKEN_PATH: &str = "/api/v1/tokens/{id}";
 pub enum TokenScopeDto {
     ReadOnly,
     EditBookmarks,
+    Sync,
 }
 
 pub fn token_scope_to_dto(scope: TokenScope) -> TokenScopeDto {
     match scope {
         TokenScope::ReadOnly => TokenScopeDto::ReadOnly,
         TokenScope::EditBookmarks => TokenScopeDto::EditBookmarks,
+        TokenScope::Sync => TokenScopeDto::Sync,
     }
 }
 
@@ -46,6 +48,7 @@ pub fn token_scope_from_dto(scope: TokenScopeDto) -> TokenScope {
     match scope {
         TokenScopeDto::ReadOnly => TokenScope::ReadOnly,
         TokenScopeDto::EditBookmarks => TokenScope::EditBookmarks,
+        TokenScopeDto::Sync => TokenScope::Sync,
     }
 }
 
@@ -96,6 +99,7 @@ pub enum CapabilityDto {
     ManageRecordings,
     ManageUsers,
     ManageModels,
+    SyncLibrary,
 }
 
 pub fn role_to_dto(role: Role) -> RoleDto {
@@ -122,6 +126,7 @@ pub fn capability_to_dto(capability: Capability) -> CapabilityDto {
         Capability::ManageRecordings => CapabilityDto::ManageRecordings,
         Capability::ManageUsers => CapabilityDto::ManageUsers,
         Capability::ManageModels => CapabilityDto::ManageModels,
+        Capability::SyncLibrary => CapabilityDto::SyncLibrary,
     }
 }
 
@@ -133,6 +138,7 @@ pub fn capability_from_dto(capability: CapabilityDto) -> Capability {
         CapabilityDto::ManageRecordings => Capability::ManageRecordings,
         CapabilityDto::ManageUsers => Capability::ManageUsers,
         CapabilityDto::ManageModels => Capability::ManageModels,
+        CapabilityDto::SyncLibrary => Capability::SyncLibrary,
     }
 }
 

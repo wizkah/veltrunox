@@ -80,10 +80,12 @@ class _NewTokenFormState extends State<NewTokenForm> {
         ),
         items: [
           for (final scope in TokenScope.values)
-            DropdownMenuItem(
-              value: scope,
-              child: Text(TokensTexts.scope(scope)),
-            ),
+            // "Library sync" tokens are made by pairing, not here.
+            if (scope != TokenScope.sync)
+              DropdownMenuItem(
+                value: scope,
+                child: Text(TokensTexts.scope(scope)),
+              ),
         ],
         onChanged: (scope) => setState(() => _scope = scope ?? _scope),
       ),

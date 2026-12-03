@@ -119,7 +119,7 @@ impl StemMix {
 
 /// Where a stem set of a recording came from: the name of the model it was split with, or
 /// of an imported package that names none. A recording has at most one set of each.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StemSource(String);
 
 impl StemSource {
@@ -213,7 +213,11 @@ pub fn section_regions(
             let known = existing
                 .iter()
                 .any(|region| region.name == name || nearly_same(region.range, range));
-            (!known).then_some(NewRegion { name, range })
+            (!known).then_some(NewRegion {
+                uid: None,
+                name,
+                range,
+            })
         })
         .collect()
 }
@@ -328,6 +332,7 @@ mod tests {
     fn known_names_and_ranges_are_not_added_again() {
         let existing = |name: &str, start: u64, end: u64| Region {
             id: BookmarkId::new(1),
+            uid: crate::Uid::new("existing").unwrap(),
             name: BookmarkName::new(name).unwrap(),
             range: TimeRange::new(Millis::new(start), Millis::new(end)).unwrap(),
             version: Version::FIRST,

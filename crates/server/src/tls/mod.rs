@@ -4,7 +4,7 @@
 mod local_ca;
 
 use crate::config::{Config, TlsMode};
-use axum::{Router, http::header, routing::get};
+use axum::{Json, Router, http::header, routing::get};
 use axum_server::tls_rustls::RustlsConfig;
 use local_ca::{CA_CERT_FILE, Issued, LocalCa, ServerNames};
 use rustls::{
@@ -13,6 +13,8 @@ use rustls::{
 };
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use time::OffsetDateTime;
+use veltrunox_protocol::{TLS_CA_PATH, TlsAuthorityDto};
+use veltrunox_server_adapters::certificate_fingerprint;
 
 /// Where the authority certificate can be downloaded for installing it.
 pub const CA_DOWNLOAD_PATH: &str = "/ca.crt";
@@ -45,6 +47,7 @@ pub struct Tls {
 struct Authority {
     ca: LocalCa,
     certificate_pem: String,
+    fingerprint: String,
     served: Issued,
 }
 
@@ -81,28 +84,43 @@ fn from_local_ca(config: &Config) -> Result<Tls, TlsError> {
     let names = current_names();
     let served = ca.server_certificate(&names, now)?;
     let certificate_pem = ca.certificate_pem()?;
+    let fingerprint = certificate_fingerprint(&certificate_pem)?;
     println!(
-        "certificate for {}; install {} on each device (SHA-256 {})",
+        "certificate for {}; install {} on each device; fingerprint of the certificate authority (SHA-256): {fingerprint}",
         names.all().join(", "),
         directory.join(CA_CERT_FILE).display(),
-        fingerprint(&certificate_pem)?
     );
     Ok(Tls {
         config: RustlsConfig::from_config(server_config(&served)?),
         authority: Some(Authority {
             ca,
             certificate_pem,
+            fingerprint,
             served,
         }),
     })
 }
 
 impl Tls {
-    /// Offers the authority certificate for download, if there is one.
+    /// The SHA-256 fingerprint of the server's own certificate authority, if it has one.
+    pub fn authority_fingerprint(&self) -> Option<&str> {
+        self.authority
+            .as_ref()
+            .map(|authority| authority.fingerprint.as_str())
+    }
+
+    /// Offers the authority certificate for download and, for another server that checks
+    /// this one before pairing, with its fingerprint (ADR-020); both public. Nothing without
+    /// an authority of the server's own.
     pub fn with_ca_download(&self, router: Router) -> Router {
         let Some(authority) = &self.authority else {
             return router;
         };
+        let offered = TlsAuthorityDto {
+            certificate_pem: authority.certificate_pem.clone(),
+            fingerprint: authority.fingerprint.clone(),
+        };
+        let router = router.route(TLS_CA_PATH, get(move || async move { Json(offered) }));
         let pem = authority.certificate_pem.clone();
         router.route(
             CA_DOWNLOAD_PATH,
@@ -152,7 +170,7 @@ fn renew(authority: &mut Authority, config: &RustlsConfig) -> Result<(), TlsErro
     Ok(())
 }
 
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
 }
 
@@ -193,12 +211,4 @@ fn server_config(issued: &Issued) -> Result<Arc<ServerConfig>, TlsError> {
     // The real-time channel upgrades an HTTP/1.1 request to a WebSocket.
     server.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(Arc::new(server))
-}
-
-/// The SHA-256 fingerprint as devices show it, to compare before trusting.
-fn fingerprint(certificate_pem: &str) -> Result<String, TlsError> {
-    let der = CertificateDer::from_pem_slice(certificate_pem.as_bytes())?;
-    let digest = ring::digest::digest(&ring::digest::SHA256, &der);
-    let bytes: Vec<String> = digest.as_ref().iter().map(|b| format!("{b:02X}")).collect();
-    Ok(bytes.join(":"))
 }

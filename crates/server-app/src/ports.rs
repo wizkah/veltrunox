@@ -1,11 +1,12 @@
 //! Ports the server use cases need; adapters implement them.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use veltrunox_core::{
     ApiTokenId, BookmarkId, BookmarkName, Bookmarks, CatalogueModel, InvalidValue, Label, Millis,
     NewBookmarks, PasswordPolicy, PlaybackSettings, PlaybackState, Recording, RecordingAnalysis,
     RecordingId, RecordingTitle, Region, Role, SplitModel, StemName, StemSource, TimeRange,
-    TokenName, TokenScope, UserId, UserName, Version, Waveform,
+    TokenName, TokenScope, Uid, UserId, UserName, Version, Waveform,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +106,12 @@ pub trait StemRepository: Send + Sync {
         source: &StemSource,
         analysis: &str,
     ) -> Result<(), StorageError>;
+    /// A fingerprint of each set of the recording: the same on two servers if their stems (names
+    /// and audio files) and their analysis are the same.
+    fn stem_fingerprints(
+        &self,
+        id: RecordingId,
+    ) -> Result<BTreeMap<StemSource, String>, StorageError>;
     /// The recordings that have stems.
     fn recordings_with_stems(&self) -> Result<Vec<RecordingId>, StorageError>;
     /// Every stem file a recording refers to.
@@ -262,7 +269,9 @@ pub struct Owned<T> {
 pub trait BookmarkRepository: Send + Sync {
     fn list(&self, recording: RecordingId) -> Result<Bookmarks, BookmarkError>;
     /// Replaces all labels and regions of the recording in one transaction: either the new
-    /// set is stored as it is (with new ids and first versions) or nothing changes.
+    /// set is stored as it is (with new ids and first versions) or nothing changes. An entry
+    /// keeps the `uid` it comes with and gets a new one without; a `uid` that belongs to
+    /// another recording is refused (`InvalidValue::UidInUse`).
     fn replace_all(
         &self,
         recording: RecordingId,
@@ -336,6 +345,196 @@ pub trait BookmarkRepository: Send + Sync {
         name: BookmarkName,
         position: Millis,
     ) -> Result<Owned<Label>, BookmarkError>;
+}
+
+/// What a tombstone says was deleted (ADR-019).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TombstoneKind {
+    Recording,
+    Label,
+    Region,
+    StemSet,
+}
+
+/// The trace of a deletion that a counterpart in a sync may still have to learn about. A
+/// recording is known by its content hash, a label or region by its `uid`, a stem set by
+/// its source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tombstone {
+    pub kind: TombstoneKind,
+    /// The hash of the recording; for a label, region or stem set that of its recording.
+    pub recording_hash: String,
+    /// Empty for a recording.
+    pub item: String,
+    /// Server time of the deletion, in milliseconds since 1970.
+    pub deleted_ms: u64,
+}
+
+/// Server times of the last change of the labels and regions of a recording, by `uid`.
+/// Bookmarks whose time is unknown are left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookmarkTimes {
+    pub labels: BTreeMap<Uid, u64>,
+    pub regions: BTreeMap<Uid, u64>,
+}
+
+/// Another server this one has synced with, either way round.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Counterpart {
+    pub instance_id: String,
+    pub name: String,
+    /// All changes up to this server time are known to both sides after the last completed
+    /// sync.
+    pub synced_until_ms: u64,
+}
+
+/// How to reach another server this one syncs with.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PeerConfig {
+    /// What the server calls itself, or what the admin called it.
+    pub name: String,
+    /// The base address, such as `https://pinsplayer.local`.
+    pub url: String,
+    /// The sync token made on the peer; a secret.
+    pub token: String,
+    /// The certificate authority of the peer as PEM text, if its certificate comes from one the
+    /// system does not know; connections are then checked against it only.
+    pub ca_pem: Option<String>,
+    /// The person confirmed that a plain HTTP connection carries everything readable.
+    pub allow_plain: bool,
+}
+
+impl std::fmt::Debug for PeerConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PeerConfig")
+            .field("name", &self.name)
+            .field("url", &self.url)
+            .field("token", &"…")
+            .field("ca_pem", &self.ca_pem)
+            .field("allow_plain", &self.allow_plain)
+            .finish()
+    }
+}
+
+/// A server this one syncs with (ADR-020).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer {
+    /// The local key of the entry.
+    pub id: u64,
+    /// The identity of the other server; unknown for a peer kept from before until the next
+    /// contact.
+    pub instance_id: Option<String>,
+    pub config: PeerConfig,
+    /// Server time of this server when the last complete sync with it read the library; `None`
+    /// before one.
+    pub last_sync_ms: Option<u64>,
+}
+
+/// Port: the servers this one syncs with, each known once by its identity.
+pub trait PeerRepository: Send + Sync {
+    fn peers(&self) -> Result<Vec<Peer>, StorageError>;
+    fn peer(&self, id: u64) -> Result<Option<Peer>, StorageError>;
+    /// Adds a peer, or updates the one with the same identity (a new pairing of the same
+    /// server); returns its id.
+    fn save_peer(
+        &self,
+        instance_id: Option<&str>,
+        config: &PeerConfig,
+    ) -> Result<u64, StorageError>;
+    /// Notes the identity of a peer learnt at a contact.
+    fn set_peer_instance(&self, id: u64, instance_id: &str) -> Result<(), StorageError>;
+    /// Forgets the peer; `false` if it was not known.
+    fn remove_peer(&self, id: u64) -> Result<bool, StorageError>;
+    /// Whether this server announces itself on the local network; on until switched off.
+    fn network_visible(&self) -> Result<bool, StorageError>;
+    fn set_network_visible(&self, visible: bool) -> Result<(), StorageError>;
+}
+
+/// What a server announces about itself on the local network (ADR-020).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announcement {
+    pub instance_id: String,
+    pub name: String,
+    /// The version of the sync messages.
+    pub sync_version: u32,
+    pub port: u16,
+    /// Whether the endpoint is HTTPS.
+    pub tls: bool,
+}
+
+/// A server found on the local network. Being found gives an address and a name, no trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundServer {
+    pub instance_id: String,
+    pub name: String,
+    pub sync_version: u32,
+    /// Where it is reached, with `https://` or `http://`.
+    pub url: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("the local network cannot be used for discovery: {0}")]
+pub struct DiscoveryError(pub String);
+
+/// Port: announce this server on the local network and look for others (ADR-020).
+pub trait PeerDiscovery: Send + Sync {
+    /// Announces this server, in place of what it announced before.
+    fn announce(&self, announcement: &Announcement) -> Result<(), DiscoveryError>;
+    /// Ends the announcement, if there is one.
+    fn withdraw(&self);
+    /// The servers that answer within the time, this one included if it announces itself.
+    fn search(&self, within: std::time::Duration) -> Result<Vec<FoundServer>, DiscoveryError>;
+}
+
+/// Port: what a library sync needs to remember (ADR-019): who this server is, which servers
+/// it has synced with, the state of each recording after the last sync, and the deletions
+/// that are not yet known everywhere. Labels, regions and the settings of a recording get
+/// their `uid` and change time inside the store, so that no write path can miss them.
+pub trait SyncStateRepository: Send + Sync {
+    /// Forgets the state of one recording after the sync with the counterpart.
+    fn delete_sync_base(&self, instance_id: &str, recording_hash: &str)
+    -> Result<(), StorageError>;
+    /// The time of this server in milliseconds since 1970, on the clock that stamps its changes.
+    fn server_time_ms(&self) -> Result<u64, StorageError>;
+    /// The identity of this server, made on first use and kept.
+    fn instance_id(&self) -> Result<String, StorageError>;
+    /// The `uid` of a stored label or region, `None` if it does not exist.
+    fn bookmark_uid(
+        &self,
+        kind: TombstoneKind,
+        id: BookmarkId,
+    ) -> Result<Option<String>, StorageError>;
+    /// Server time of the last change of the playback settings (including the selected stem
+    /// set and the mix); `None` if the recording does not exist or has not changed them
+    /// since it began to track the time.
+    fn settings_changed_ms(&self, id: RecordingId) -> Result<Option<u64>, StorageError>;
+    fn bookmark_change_times(&self, id: RecordingId) -> Result<BookmarkTimes, StorageError>;
+    fn tombstones(&self) -> Result<Vec<Tombstone>, StorageError>;
+    fn counterparts(&self) -> Result<Vec<Counterpart>, StorageError>;
+    /// Notes a completed sync with the counterpart and removes the tombstones that every
+    /// known counterpart has now covered.
+    fn record_sync(&self, counterpart: &Counterpart) -> Result<(), StorageError>;
+    /// Knows the counterpart before a first sync with it is complete, so that the state of
+    /// its recordings can be kept as the sync goes on. It has covered nothing yet
+    /// (`synced_until_ms` 0), which also keeps tombstones until it has.
+    fn ensure_counterpart(&self, instance_id: &str, name: &str) -> Result<(), StorageError>;
+    /// Forgets the counterpart and the state kept for it, and removes the tombstones nobody
+    /// needs any more; `false` if it was not known.
+    fn forget_counterpart(&self, instance_id: &str) -> Result<bool, StorageError>;
+    /// The state of a recording after the last sync with the counterpart, as written.
+    fn sync_base(
+        &self,
+        instance_id: &str,
+        recording_hash: &str,
+    ) -> Result<Option<String>, StorageError>;
+    /// Keeps the state of a recording after its sync. The counterpart must be known.
+    fn save_sync_base(
+        &self,
+        instance_id: &str,
+        recording_hash: &str,
+        snapshot: &str,
+    ) -> Result<(), StorageError>;
 }
 
 /// Port: how long the recordings are, as far as the server knows yet. A length

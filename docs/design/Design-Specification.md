@@ -171,6 +171,9 @@ Administration of users and guest access: later phase, not in the v0.1 navigatio
 | Split, create regions, import and delete stems | no | yes | no |
 | Download and delete the models of the analysis | no | yes | no |
 | Manage users, switch guest access | no | yes | no |
+| See and forget the servers that have synced with this one; switch "Visible on the network" | no | yes | no |
+
+Peers are set up and syncs are started only in the desktop application, by its local owner (section 9.9).
 
 A guest has the rights of a user without signing in and exists only while the admin has enabled guest access. The rows "manage recordings", "export bookmarks", "import bookmarks", "API tokens" and "change own password" are [V] (the product rules do not name them); importing needs the same right as editing labels and regions, and a guest has no account to hold tokens or a password. The UI receives **effective capabilities**; disallowed actions do not appear. Real authorization is outside this document.
 
@@ -604,10 +607,10 @@ Labels and regions can be taken out of the app as a file and brought back, for e
 
 An API token lets a script or an LLM read and, if allowed, edit bookmarks without a password. It is made and managed by the signed-in person for themselves, in a dialog opened from the account menu; it is not part of the navigation. A guest has no account and no such entry.
 
-- The dialog lists the person's tokens with name, reach ("Read only" or "Read and edit bookmarks"), creation date and last use ("never" until used). The token text is never listed.
-- **Make:** a name and the reach; after confirming, the dialog shows the **token text once**, with a "Copy" action and the plain statement that it cannot be shown again. Closing the notice removes the text from the screen.
+- The dialog lists the person's tokens with name, reach ("Read only", "Read and edit bookmarks" or "Library sync"), creation date and last use ("never" until used). The token text is never listed. "Library sync" tokens are made by the pairing of section 9.9 and named after the server that paired; revoking one makes that server ask to pair again.
+- **Make:** a name and the reach ("Read only" or "Read and edit bookmarks"; "Library sync" is not offered here); after confirming, the dialog shows the **token text once**, with a "Copy" action and the plain statement that it cannot be shown again. Closing the notice removes the text from the screen.
 - **Revoke:** with a confirmation that names the token; afterwards the token no longer works.
-- A token reaches at most what its owner may do and never more than reading and editing bookmarks; the dialog says so next to the choice of reach.
+- A token reaches at most what its owner may do and never more than reading and editing bookmarks, except the reach **"Library sync"**, which lets another server read and write the library (recordings, bookmarks, settings, stem sets) for the sync of section 9.9; it never reaches users or models. The dialog says what each reach allows next to the choice.
 - The token text is not written to logs, the address bar or local storage.
 
 ### 9.7 Change own password [B for the behaviour, V for the arrangement]
@@ -631,6 +634,41 @@ Splitting needs a model, which is not part of the application. The admin downloa
 - **Delete:** with a confirmation that names the model. Stems split with it stay. While a splitting job needs the model, deleting is refused with the reason.
 - Installing or deleting a model changes what "Split" offers (section 5.7) without a restart.
 - **Graphics card:** where the server's machine has an NVIDIA card the analysis could use (Windows and Linux), the settings have a section "Graphics card" above "Models": a switch that says whether Demucs runs on the card, and below it the NVIDIA libraries as one download with size, source, terms, state and the same actions and confirmations as a model. While the libraries are missing the switch is off, cannot be used and says to download them. The switch applies to everybody and from the next job on.
+
+### 9.9 Library sync [B for the behaviour, V for the arrangement]
+
+Two servers, for example the desktop application on a computer and the server on a Raspberry Pi, can bring their libraries to the same state: recordings, labels and regions, playback settings and stem sets (not users, tokens or settings). The headless server is the library the desktop applications return to; it never starts a sync. The local owner of the desktop application sets up peers and starts syncs in the section **"Sync"** of the settings (section 9.8); it is not part of the navigation. The desktop application is the one that starts the sync; the other server is the **peer**.
+
+**On every server** [B]
+- The settings of a headless server (admin) and of the desktop application (local owner) show a list **"Servers that have synced with this one"** with name and time of the last sync of each, with "Forget" and a confirmation that says that forgetting lets a server that comes back later re-add what was deleted meanwhile. A headless server offers nothing else for the sync.
+- A switch **"Visible on the network"** (on by default) says whether the server announces itself on the local network while its network endpoint is on. Next to it the settings show the **fingerprint** of the server's certificate authority (SHA-256, in groups), so that a person pairing with it can compare it; the server writes it to its log at start as well.
+
+**Peers** (desktop application) [B]
+- The section lists the peers: name, address, state and the time of the last sync of each, with **"Compare"** and **"Remove"**. A peer paired over plain HTTP carries a visible mark "unencrypted". States: **ready**, **not reachable**, **pair again** (token revoked or refused), **peer too old** (no sync support), **certificate changed** and **name does not match the certificate**.
+- **Add server** opens the pairing dialog (`PairDialog`), one step at a time:
+  1. **Find:** "Search" lists the servers found on the local network (`DiscoveredServerList`) by name and address, without this one and without peers already paired; the list is refreshed on request and old entries disappear. An address can be typed instead, for another network or where nothing is found. Being found means nothing about trust.
+  2. **Trust:** the dialog checks the server and says what it found: trusted by the system (nothing to do), **not trusted** with the name of its certificate authority and its fingerprint to compare with the one the server shows in its settings (`FingerprintCheck`, "Trust this server" / "Cancel"), or **unencrypted** with a plain warning that the password and the whole library travel readable on the network and a deliberate confirmation (a checkbox and a separate button). A wrong name in the address and an untrusted authority are named apart, each with what to do.
+  3. **Sign in:** user name and password of an admin of the peer. The dialog makes the sync token itself and keeps only the token; a refused password and an account that is not an admin are named apart. The password is not kept, not shown again and not written to logs, the address bar or local storage.
+- **Remove** asks for confirmation and forgets the peer and the state kept for it. Libraries stay as they are; the next sync with it starts as a first sync. The token on the peer stays until it is revoked there; the confirmation says so.
+- **Certificate changed**: the peer cannot be used until the person has compared and accepted the new authority, with a warning that a changed authority may also mean a different server.
+- **Pair again** repeats the sign-in step for that peer; its sync state is kept.
+
+**Compare** [B]
+- "Compare" reads both libraries and opens the **sync preview** (`SyncPreviewDialog`); nothing is written before the person has seen it and confirmed. The preview has one row per recording that differs (`SyncOutcomeRow`) with its title and a status: **to the peer**, **from the peer**, **both directions**, **removed here**, **removed on the peer**, **conflict**, **differs, not synced** (stem sets of one model that differ) and **error**. Recordings without a difference are counted, not listed.
+- A row gives the numbers of added, changed and removed labels and regions, whether settings or stem sets change and the amount of data to send and receive. A recording that is to be created or removed on a side says so in words.
+- **Removals** are highlighted and counted at the top ("2 recordings are removed on the peer, 1 here"); a removal is never part of a preview without being visible [B].
+- **Conflicts**: where both sides changed the same label, region or setting, the row shows both values with their change times and a choice **"Keep this server's" / "Keep the peer's"**. The side with the later change is preselected. A conflict whose times lie too close to be decided is marked **"Undecided"** and has no preselection; "Apply" is disabled until each undecided conflict has a choice, or the person chooses "Leave undecided conflicts as they are" [B].
+- If the clocks of the two servers differ by more than a minute, a notice says so and that the preselections may be wrong [B]. If the peer is not reachable or too old, the preview shows one understandable error and nothing else.
+- The first sync with a peer never removes anything; the preview says so [B].
+- Actions: "Apply" (when at least one row can be applied) and "Cancel".
+
+**Apply** [B]
+- A progress view (`ActivityStatus`) names the recording being synced and shows overall progress by recording and data. "Cancel" stops after the recording in progress; the library is then consistent, and the report says what was left. The dialog can be closed while the sync goes on; the section shows the run.
+- The **report** lists the outcome per recording, the conflicts and how they were decided, and the errors, each with a reason in words. A recording that changed meanwhile on a side is reported as changed meanwhile and left for the next sync, not overwritten.
+- Other clients of both servers see the results through the shared state as after any other edit. A recording that is being played and is removed by the sync stops, as after a deletion (section 9.3).
+- Only one sync runs at a time on a server, with one peer; a second start says so.
+
+Texts are German and English like the rest of the interface (D-21).
 
 ## 10. System states and errors
 
@@ -693,6 +731,16 @@ Rules [V]:
 | `ImportOutcomeRow` | ready/conflict/invalid/unknown | one recording of the preview with counts or issues |
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
+| `SyncSection` | no peers/peers/running | the peers with "Compare" and "Remove", "Add server", in the settings of the desktop application |
+| `PeerRow` | ready/unreachable/pair again/too old/certificate changed/name mismatch/running | one peer with its state, last sync and the unencrypted mark |
+| `PairDialog` | find/checking/trust/sign in/pairing/error | pairing with a server: find, trust, admin sign-in |
+| `DiscoveredServerList` | searching/found/empty | servers found on the local network, and the typed address |
+| `FingerprintCheck` | untrusted/changed/unencrypted | name and fingerprint of a certificate authority, or the plain-HTTP warning, with the confirmation |
+| `CounterpartsList` | empty/listed | servers that have synced with this one, with "Forget" |
+| `NetworkVisibilitySwitch` | on/off | "Visible on the network" with the server's fingerprint |
+| `SyncPreviewDialog` | reading/ready/applying/done/error | preview of a sync with removals, conflicts and the confirmation |
+| `SyncOutcomeRow` | to peer/from peer/both/removed/conflict/not synced/error | one recording of the preview or report |
+| `SyncConflictChoice` | decided/undecided | pick this server's or the peer's value of one conflict |
 | `ToastNotice` | info/success/warning/error | non-blocking feedback |
 | `StemLane` | audible/silent/inactive | one stem: volume, solo, mute and waveform |
 | `StemControls` | normal/disabled | volume, solo and mute of one stem |
@@ -809,6 +857,21 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-48 | Tick two models for three recordings, one of which has stems of one model, and split | Five jobs are queued and one skipped; the notice says so; nothing is replaced |
 | UI-AC-49 | Look at the library while jobs wait and run | Each affected recording shows its split waiting or running with progress; a failure is named in words |
 | UI-AC-50 | Tick one model and "Create regions" for three recordings, one of which has only a vocals set, and run it | Each recording gets its split; regions are queued behind it for all three; with "Create regions" alone, the recording with only vocals is skipped and the notice counts it |
+| UI-AC-51 | Open the settings of a headless server as a user, as a guest and as an admin, and of the desktop application | On the headless server only the admin sees the servers that have synced with it and "Visible on the network", and nobody can add a peer or start a sync; the desktop application shows the section "Sync" |
+| UI-AC-52 | Pair with a wrong address, a wrong password, a non-admin account and a valid admin account | The first three name the problem in words and save nothing; the fourth saves the peer as "ready"; no token or password is shown or asked for again |
+| UI-AC-61 | "Search" with a server on the local network | The server appears by name and address; this server and peers already paired do not; typing an address works without a search |
+| UI-AC-62 | Pair with a server whose certificate authority is not trusted, and with one over plain HTTP | The first shows the authority's name and the same fingerprint as the server's settings and needs "Trust this server"; the second needs the deliberate confirmation, and the peer is marked "unencrypted" |
+| UI-AC-63 | Address with a name the certificate does not carry; a paired peer whose authority changed | The first says that the name does not match the certificate, distinct from an untrusted authority; the second shows "certificate changed" and cannot be compared until accepted again |
+| UI-AC-64 | Revoke the sync token on the peer, then compare | The peer shows "pair again"; signing in again restores it without losing its sync state |
+| UI-AC-65 | Two peers; compare with the first, then start the second during the run | The second start says that a sync is running; after the first ends, the second runs |
+| UI-AC-53 | Press "Compare" for two libraries that differ | A preview with one row per differing recording; nothing changes before "Apply" |
+| UI-AC-54 | Compare when recordings would be removed | The removals are counted and highlighted at the top and in their rows |
+| UI-AC-55 | Compare right after setting up a peer | The preview says that the first sync removes nothing, and no row removes anything |
+| UI-AC-56 | A conflict with a clearly later change, and one with changes too close to decide | The first has the later side preselected, the second none; "Apply" stays disabled until the second has a choice or is left as it is |
+| UI-AC-57 | Compare with clocks that differ by more than a minute | A notice names the difference |
+| UI-AC-58 | Cancel during "Apply" | The sync stops after the current recording; the report names what was left |
+| UI-AC-59 | Compare when the peer cannot be reached or is too old | One error in words and no preview |
+| UI-AC-60 | Compare when two stem sets of one model differ | The row says "differs, not synced"; both sets stay |
 
 These are target criteria, not statements about existing code.
 
@@ -849,6 +912,9 @@ These are target criteria, not statements about existing code.
 - **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
 - **D-32:** on a computer several recordings are chosen in the library with mouse and keyboard and split with several models in one step; one job per recording and model, existing stem sets are kept; regions can be created in the same step, behind the splits (section 8.5).
+- **D-33:** the desktop application syncs its library with any number of peers, one at a time, from a section of the settings, started by hand, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing. A headless server never starts a sync (section 9.9).
+- **D-34:** a conflict has a preselected side by the later change; where the clocks cannot decide it, the person must choose or leave it as it is; stem sets of one model that differ are not synced.
+- **D-35:** a peer is added by finding it on the network or typing its address, comparing the fingerprint of its certificate authority where the system does not trust it, and signing in once with an admin account of the peer; nobody copies a token or a certificate. Plain HTTP needs a deliberate confirmation and stays marked (section 9.9).
 
 ### 15.2 Proposals to validate [V]
 
@@ -873,4 +939,5 @@ Two isolated layers, first without server and audio:
 3. Compose the library and the player from the same components.
 4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-50.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
-6. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.
+6. Library sync (section 9.9) in the settings, after the server side exists.
+7. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.

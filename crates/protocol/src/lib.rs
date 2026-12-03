@@ -4,6 +4,29 @@ mod accounts;
 mod convert;
 mod models;
 mod stems;
+mod sync_control;
+mod sync_state;
+
+pub use sync_control::{
+    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, FoundServerDto,
+    FoundServerListDto, ItemReportDto, LastRunDto, OutcomeDto, PairRequestDto, PeerCheckDto,
+    PeerEntryDto, PeerListDto, PeerStateDto, PreviewDto, PreviewItemDto, PreviewKindDto,
+    PreviewRequestDto, ProbeDto, ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH,
+    SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_IDENTITY_PATH,
+    SYNC_PAIR_PATH, SYNC_PEER_CHECK_PATH, SYNC_PEER_ITEM_PATH, SYNC_PEER_TRUST_PATH,
+    SYNC_PEERS_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_SEARCH_PATH,
+    SYNC_STATUS_PATH, SYNC_VISIBILITY_PATH, ServerIdentityDto, SideDto, SyncConflictDto,
+    SyncStatusDto, TLS_CA_PATH, TlsAuthorityDto, TransportDto, TrustRequestDto, VisibilityDto,
+    VisibilitySetDto,
+};
+pub use sync_state::{
+    ChangeTimesDto, DeletedRecordingDto, RecordingStateDto, SYNC_AUDIO_PATH, SYNC_DELETE_PATH,
+    SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH,
+    SYNC_STATE_VERSION, SYNC_STEMS_PATH, SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncLabelDto,
+    SyncManifestDto, SyncRecordingDto, SyncRegionDto, SyncSettingsDto, SyncStateError,
+    change_times_from_dto, change_times_to_dto, recording_state_from_dto, recording_state_to_dto,
+    sync_recording_from_dto, sync_recording_to_dto,
+};
 
 pub use models::{
     GRAPHICS_CARD_PATH, GraphicsCardDto, MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto,
@@ -87,6 +110,11 @@ pub const UPLOAD_ID_HEADER: &str = "x-upload-id";
 
 /// Longest accepted upload id.
 pub const UPLOAD_ID_MAX_LENGTH: usize = 64;
+
+/// Optional header of an upload: the SHA-256 of the file, hex encoded. An upload whose audio has
+/// another hash is refused (`hash_mismatch`); a sync sends it to be sure what arrived is what
+/// it meant to send.
+pub const CONTENT_HASH_HEADER: &str = "x-content-sha256";
 
 /// Path to start the analysis of one recording again; `{id}` is the recording id.
 pub const ANALYSIS_PATH: &str = "/api/v1/recordings/{id}/analysis";
@@ -275,6 +303,8 @@ pub enum ClientMessageDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LabelDto {
     pub id: u64,
+    /// The identity of the label across servers (ADR-019).
+    pub uid: String,
     pub version: u64,
     pub name: String,
     pub position_ms: u64,
@@ -283,6 +313,8 @@ pub struct LabelDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RegionDto {
     pub id: u64,
+    /// The identity of the region across servers (ADR-019).
+    pub uid: String,
     pub version: u64,
     pub name: String,
     pub range: RangeDto,
@@ -299,9 +331,28 @@ pub struct BookmarksDto {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplaceBookmarksDto {
     #[serde(default)]
-    pub labels: Vec<NewLabelDto>,
+    pub labels: Vec<ReplaceLabelDto>,
     #[serde(default)]
-    pub regions: Vec<NewRegionDto>,
+    pub regions: Vec<ReplaceRegionDto>,
+}
+
+/// A label of a replacement set. With a `uid` it is the label that has it elsewhere, without
+/// one a new label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceLabelDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    pub name: String,
+    pub position_ms: u64,
+}
+
+/// A region of a replacement set; see `ReplaceLabelDto`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceRegionDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    pub name: String,
+    pub range: RangeDto,
 }
 
 /// One recording with its details and bookmarks, as exchanged by export.
@@ -341,6 +392,10 @@ pub struct ImportLabelDto {
     pub id: Option<u64>,
     #[serde(default)]
     pub version: Option<u64>,
+    /// The `uid` of the label as exported; the label keeps it. Without one the label gets the
+    /// `uid` of the stored label its `id` names, or a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
     pub name: String,
     pub position_ms: u64,
 }
@@ -352,6 +407,8 @@ pub struct ImportRegionDto {
     pub id: Option<u64>,
     #[serde(default)]
     pub version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
     pub name: String,
     pub range: RangeDto,
 }

@@ -39,7 +39,16 @@ impl WallClock for StoppedClock {
 /// Like `start_server`, but with sign-in and rights checks switched on, at a time that
 /// does not pass.
 pub async fn secured_server() -> String {
-    let store = store_with_recording();
+    secured_server_over(store_with_recording()).await
+}
+
+/// Like `secured_server`, over a store of the test's own.
+pub async fn secured_server_over(store: Arc<SqliteStore>) -> String {
+    serve(secured_app(store)).await.0
+}
+
+/// The state of a server with sign-in and rights checks, at a time that does not pass.
+pub fn secured_app(store: Arc<SqliteStore>) -> AppState {
     let wall_clock = Arc::new(StoppedClock(SystemWallClock.unix_seconds()));
     let accounts = Arc::new(
         AccountService::new(
@@ -56,13 +65,17 @@ pub async fn secured_server() -> String {
         Arc::new(RandomTokens),
         wall_clock,
     ));
-    let app = AppState::new(store, Arc::new(SystemClock::new()))
+    AppState::new(store, Arc::new(SystemClock::new()))
         .with_accounts(accounts)
-        .with_api_tokens(api_tokens);
+        .with_api_tokens(api_tokens)
+}
+
+/// Serves the state on a free local port; returns its base URL and the port.
+pub async fn serve(app: AppState) -> (String, u16) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router(app)).await.unwrap() });
-    format!("http://{address}")
+    (format!("http://{address}"), address.port())
 }
 
 pub fn store_with_recording() -> Arc<SqliteStore> {

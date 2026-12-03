@@ -119,6 +119,92 @@ async fn an_export_file_is_a_valid_import_that_changes_nothing() {
     assert_eq!((first.unchanged, first.added, first.changed), (3, 0, 0));
 }
 
+fn uids(stored: &BookmarksDto) -> Vec<String> {
+    let labels = stored.labels.iter().map(|label| label.uid.clone());
+    let regions = stored.regions.iter().map(|region| region.uid.clone());
+    labels.chain(regions).collect()
+}
+
+#[tokio::test]
+async fn bookmarks_have_a_uid_that_an_export_and_an_import_of_it_keep() {
+    let url = start_server(store()).await;
+    import(&url, "", &two_labels()).await;
+    let before = bookmarks(&url, 1).await;
+    let before_uids = uids(&before);
+    assert_eq!(before_uids.len(), 3);
+    assert!(before_uids.iter().all(|uid| uid.len() == 32));
+
+    let exported = serde_json::to_value(export(&url).await).unwrap();
+    assert_eq!(
+        exported["recordings"][0]["bookmarks"]["labels"][0]["uid"],
+        before_uids[0]
+    );
+    let result = import(&url, "", &exported).await;
+    assert_eq!(result.recordings[0].status, ImportStatusDto::Ok);
+
+    let after = bookmarks(&url, 1).await;
+    assert_eq!(uids(&after), before_uids);
+    assert_ne!(after.labels[0].id, before.labels[0].id, "the rows are new");
+}
+
+#[tokio::test]
+async fn a_file_without_uids_keeps_those_of_the_entries_it_names_and_gives_new_ones_to_the_rest() {
+    let url = start_server(store()).await;
+    import(&url, "", &two_labels()).await;
+    let before = bookmarks(&url, 1).await;
+    let mut exported = serde_json::to_value(export(&url).await).unwrap();
+    for kind in ["labels", "regions"] {
+        for entry in exported["recordings"][0]["bookmarks"][kind]
+            .as_array_mut()
+            .unwrap()
+        {
+            entry.as_object_mut().unwrap().remove("uid");
+        }
+    }
+    exported["recordings"][0]["bookmarks"]["labels"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "New", "position_ms": 50_000}));
+    import(&url, "", &exported).await;
+
+    let after = bookmarks(&url, 1).await;
+    assert_eq!(after.labels.len(), 3);
+    for kept in [&before.labels[0], &before.labels[1]] {
+        assert!(after.labels.iter().any(|label| label.uid == kept.uid));
+    }
+    assert!(
+        !before
+            .labels
+            .iter()
+            .any(|label| label.uid == after.labels[2].uid)
+    );
+    assert_eq!(after.regions[0].uid, before.regions[0].uid);
+}
+
+#[tokio::test]
+async fn a_uid_of_the_file_is_used_and_one_of_another_recording_is_refused() {
+    let url = start_server(store()).await;
+    let file = |recording: u64, uid: &str| {
+        json!({"recordings": [{
+            "recording": {"id": recording},
+            "bookmarks": {"labels": [{"uid": uid, "name": "Verse", "position_ms": 10}]}
+        }]})
+    };
+    import(&url, "", &file(1, "from-elsewhere")).await;
+    assert_eq!(uids(&bookmarks(&url, 1).await), ["from-elsewhere"]);
+
+    let refused = import(&url, "", &file(2, "from-elsewhere")).await;
+    assert_eq!(refused.recordings[0].status, ImportStatusDto::Invalid);
+    assert_eq!(refused.recordings[0].issues[0].reason.code, "uid_in_use");
+    assert!(bookmarks(&url, 2).await.labels.is_empty());
+
+    let bad = import(&url, "", &file(1, "no good")).await;
+    assert_eq!(bad.recordings[0].status, ImportStatusDto::Invalid);
+    assert_eq!(bad.recordings[0].issues[0].entry, "labels[0]");
+    assert_eq!(bad.recordings[0].issues[0].reason.code, "invalid_uid");
+    assert_eq!(uids(&bookmarks(&url, 1).await), ["from-elsewhere"]);
+}
+
 #[tokio::test]
 async fn an_entry_changed_since_the_export_is_a_conflict_unless_overwritten() {
     let url = start_server(store()).await;
@@ -256,7 +342,7 @@ async fn a_csv_table_goes_in_and_out() {
         .unwrap();
     assert_eq!(csv.headers()["content-type"], "text/csv; charset=utf-8");
     let text = csv.text().await.unwrap();
-    assert!(text.starts_with("recording_id,type,name,start_ms,end_ms,id,version\n"));
+    assert!(text.starts_with("recording_id,type,name,start_ms,end_ms,id,version,uid\n"));
     assert!(text.contains("\"Verse, soft\""));
 
     // The exported table imports again without a change.

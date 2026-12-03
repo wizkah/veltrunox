@@ -7,6 +7,7 @@ mod models;
 mod reconnect;
 mod session;
 mod stems;
+mod sync;
 mod waveform;
 
 pub use access::{
@@ -21,6 +22,12 @@ pub use models::{GraphicsCard, ModelLink, ModelList, ModelState, ModelSummary};
 pub use reconnect::{CLOCK_SYNC_INTERVAL, ReconnectPolicy, Timer};
 pub use session::{AudioPreparation, ScrubThrottle, ServerEvent, SessionView, ViewChange};
 pub use stems::{ImportedPackage, StemJob, StemLink, StemOverview, StemSummary};
+pub use sync::{
+    ConflictKind, FoundServer, ItemOutcome, ItemReport, LastRun, NetworkVisibility, PairRequest,
+    PeerEntry, PeerState, PreviewItem, PreviewKind, ProbedServer, SyncChoice, SyncConflict,
+    SyncCounterpart, SyncLink, SyncPreview, SyncProgress, SyncReport, SyncSide, SyncStatus,
+    Transport,
+};
 pub use waveform::{RecordingWaveform, WaveformCache, cached_waveform};
 
 /// What the real-time channel reports: its own lifecycle or a message from the server.
