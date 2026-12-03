@@ -13,6 +13,59 @@ abstract final class MixerTexts {
   );
   static String get loading => tr('Spuren werden geladen …', 'Loading stems …');
   static String get split => tr('Aufteilen', 'Split');
+  static String recordingsChosen(int count) =>
+      tr('$count Aufnahmen ausgewählt', '$count recordings selected');
+  static String get clearSelection => tr('Auswahl aufheben', 'Clear selection');
+  static String get chooseModels => tr('Modelle wählen', 'Choose models');
+  static String modelsChosen(int count) =>
+      tr('$count Modelle', '$count models');
+
+  /// "Split" for several recordings; [jobs] is one per recording and model.
+  static String splitJobs(int jobs) => jobs == 0
+      ? split
+      : tr('Aufteilen ($jobs Aufträge)', 'Split ($jobs jobs)');
+
+  /// "Create regions" for several recordings, when nothing is split.
+  static String regionsJobs(int jobs) =>
+      tr('Regionen erstellen ($jobs Aufträge)', 'Create regions ($jobs jobs)');
+  static String withRegions(String models) =>
+      tr('$models + Regionen', '$models + regions');
+  static String get batchRegions => tr(
+    'Regionen entstehen aus Spuren mit Schlagzeug, Bass und Gesang (4 oder 6 '
+        'Spuren), nach dem Aufteilen; Aufnahmen ohne solche werden '
+        'übersprungen.',
+    'Regions come from stems with drums, bass and vocals (4 or 6 stems), '
+        'after splitting; recordings without them are skipped.',
+  );
+  static String get batchKeepsStems => tr(
+    'Ein Auftrag je Aufnahme und Modell; sie laufen nacheinander. Wo es '
+        'Spuren des Modells schon gibt, wird nichts ersetzt.',
+    'One job per recording and model; they run one after another. Where '
+        'stems of the model exist, nothing is replaced.',
+  );
+
+  /// What came of queuing several splits.
+  static String batchQueued({
+    required int queued,
+    required int skipped,
+    required int failed,
+    int withoutStems = 0,
+  }) {
+    final de = [
+      '$queued ${queued == 1 ? 'Auftrag' : 'Aufträge'} eingereiht',
+      if (skipped > 0) '$skipped übersprungen (Spuren schon vorhanden)',
+      if (withoutStems > 0)
+        '$withoutStems ohne Regionen (keine 4 oder 6 Spuren)',
+      if (failed > 0) '$failed abgelehnt',
+    ];
+    final en = [
+      '$queued ${queued == 1 ? 'job' : 'jobs'} queued',
+      if (skipped > 0) '$skipped skipped (stems exist)',
+      if (withoutStems > 0) '$withoutStems without regions (no 4 or 6 stems)',
+      if (failed > 0) '$failed refused',
+    ];
+    return tr(de.join(', '), en.join(', '));
+  }
 
   /// Why "Split" is disabled; [downloadable] points to where a model is got.
   static String noSplitModel({required bool downloadable}) => downloadable

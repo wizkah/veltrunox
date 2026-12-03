@@ -9,7 +9,7 @@ use std::{
     ffi::OsString,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{ChildStdout, Command, Stdio},
+    process::{ChildStderr, ChildStdout, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
     time::Duration,
@@ -17,8 +17,8 @@ use std::{
 use veltrunox_core::GRAPHICS_CARD_VARIABLE;
 use veltrunox_core::{CatalogueModel, RecordingId, SplitModel};
 use veltrunox_server_app::{
-    MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository, StemRepository,
-    StemSeparator, StemService,
+    MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository, SeparationError,
+    StemRepository, StemSeparator, StemService, StemSet, Structure,
 };
 
 /// The configured program: `PROGRAM INPUT OUTPUT.zip TITLE` splits with its
@@ -114,7 +114,7 @@ impl StemSeparator for ProgramSeparator {
         model: SplitModel,
         package: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         let mut command = self.command();
         command.arg(audio).arg(package).arg(title);
         // The default is what a program does without being told.
@@ -135,7 +135,7 @@ impl StemSeparator for ProgramSeparator {
         stems: &[(&str, &Path)],
         output: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         let mut command = self.command();
         command.arg("--structure").arg(output);
         for (name, path) in stems {
@@ -151,13 +151,15 @@ impl StemSeparator for ProgramSeparator {
 }
 
 impl ProgramSeparator {
-    fn run(&self, mut command: Command, report: &dyn Fn(u8)) -> Result<(), String> {
+    fn run(&self, mut command: Command, report: &dyn Fn(u8)) -> Result<(), SeparationError> {
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| format!("cannot start {}: {error}", self.program.display()))?;
         let progress = child.stdout.take().map(progress_of);
+        let stop = child.stderr.take().map(stop_reason_of);
         // The program's end decides, not the end of its output: that can stay open after it,
         // held by something the program started.
         let status = loop {
@@ -170,10 +172,41 @@ impl ProgramSeparator {
                 Some(Err(mpsc::RecvTimeoutError::Disconnected)) | None => thread::sleep(POLL),
             }
         };
-        status
-            .success()
-            .then_some(())
-            .ok_or_else(|| format!("the program ended with {status}"))
+        if status.success() {
+            return Ok(());
+        }
+        // The reason is written just before the end; wait briefly for it.
+        let reason = stop.and_then(|reason| reason.recv_timeout(STOP_REASON_WAIT).ok());
+        Err(failure(status, reason.as_deref()))
+    }
+}
+
+/// The exit code of a program that stopped itself before the machine ran out of memory or
+/// disk (`EX_TEMPFAIL`); it says why on its error output.
+const STOPPED: i32 = 75;
+const STOP_PREFIX: &str = "analysis stopped: ";
+const STOP_REASON_WAIT: Duration = Duration::from_secs(1);
+
+/// Passes the program's error output on to this one's and hands over the reason it gives
+/// when it stops itself.
+fn stop_reason_of(output: ChildStderr) -> mpsc::Receiver<String> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            eprintln!("{line}");
+            if let Some(reason) = line.strip_prefix(STOP_PREFIX) {
+                let _ = sender.send(reason.trim().to_owned());
+            }
+        }
+    });
+    receiver
+}
+
+fn failure(status: ExitStatus, reason: Option<&str>) -> SeparationError {
+    match (status.code(), reason) {
+        (Some(STOPPED), Some(reason)) if reason.contains("disk") => SeparationError::DiskFull,
+        (Some(STOPPED), Some(reason)) if reason.contains("memory") => SeparationError::OutOfMemory,
+        _ => SeparationError::Failed(format!("the program ended with {status}")),
     }
 }
 
@@ -294,7 +327,7 @@ impl StemSeparator for ChosenSeparator {
         model: SplitModel,
         package: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         self.for_model(model)?
             .separate(audio, title, model, package, report)
     }
@@ -304,7 +337,7 @@ impl StemSeparator for ChosenSeparator {
         stems: &[(&str, &Path)],
         output: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         self.for_structure()
             .ok_or("no program finds the song structure")?
             .find_structure(stems, output, report)
@@ -363,7 +396,8 @@ pub(crate) struct JobContext {
     pub unpacker: Option<Arc<UnpackQueue>>,
 }
 
-type States = Arc<Mutex<HashMap<RecordingId, Job>>>;
+/// The jobs of each recording in the order they were queued, with at most one failure.
+type States = Arc<Mutex<HashMap<RecordingId, Vec<Job>>>>;
 
 pub struct StemJobs {
     separator: Arc<dyn StemSeparator>,
@@ -381,21 +415,27 @@ impl StemJobs {
         let worker = separator.clone();
         thread::spawn(move || {
             for (id, task) in waiting {
-                let running = |percent| Job {
-                    task,
-                    state: JobState::Running(percent),
+                let report = |percent| {
+                    set(
+                        &shared,
+                        &context,
+                        id,
+                        task,
+                        Some(JobState::Running(percent)),
+                    )
                 };
-                set(&shared, &context, id, Some(running(0)));
-                let report = |percent| set(&shared, &context, id, Some(running(percent)));
+                report(0);
                 let outcome = match task {
                     StemTask::Split(model) => split(&*worker, &context, id, model, &report),
                     StemTask::Regions => create_regions(&*worker, &context, id, &report),
                 };
-                let failed = outcome.err().map(|code| Job {
+                set(
+                    &shared,
+                    &context,
+                    id,
                     task,
-                    state: JobState::Failed(code),
-                });
-                set(&shared, &context, id, failed);
+                    outcome.err().map(JobState::Failed),
+                );
             }
         });
         Self {
@@ -424,47 +464,92 @@ impl StemJobs {
         };
         lock(&self.states)
             .values()
+            .flatten()
             .any(|job| needs(job.task) && !matches!(job.state, JobState::Failed(_)))
     }
 
-    /// Queues the job unless one for the recording waits or runs already.
+    /// Queues the job behind the others of the recording, unless the same one waits or runs
+    /// already. A failure reported for the recording before is forgotten.
     pub fn enqueue(&self, id: RecordingId, task: StemTask) {
         {
             let mut states = lock(&self.states);
-            if matches!(
-                states.get(&id),
-                Some(Job {
-                    state: JobState::Queued | JobState::Running(_),
-                    ..
-                })
-            ) {
+            let jobs = states.entry(id).or_default();
+            if jobs
+                .iter()
+                .any(|job| job.task == task && !matches!(job.state, JobState::Failed(_)))
+            {
                 return;
             }
-            let queued = Job {
+            jobs.retain(|job| !matches!(job.state, JobState::Failed(_)));
+            jobs.push(Job {
                 task,
                 state: JobState::Queued,
-            };
-            states.insert(id, queued);
+            });
         }
         self.broadcast.library_changed();
         // The thread only ends with the server.
         let _ = self.queue.send((id, task));
     }
 
+    /// The job of the recording to show: the running one, else the next waiting one, else
+    /// the last failure.
     pub fn state(&self, id: RecordingId) -> Option<Job> {
-        lock(&self.states).get(&id).cloned()
+        self.shown(id, |_| true)
+    }
+
+    /// The splitting job of the recording to show, chosen as in [`Self::state`].
+    pub fn split_state(&self, id: RecordingId) -> Option<JobState> {
+        self.shown(id, |task| matches!(task, StemTask::Split(_)))
+            .map(|job| job.state)
+    }
+
+    /// The job of the recording that finds its structure, chosen as in [`Self::state`].
+    pub fn regions_state(&self, id: RecordingId) -> Option<JobState> {
+        self.shown(id, |task| task == StemTask::Regions)
+            .map(|job| job.state)
+    }
+
+    fn shown(&self, id: RecordingId, of: impl Fn(StemTask) -> bool) -> Option<Job> {
+        let states = lock(&self.states);
+        let jobs: Vec<&Job> = states.get(&id)?.iter().filter(|job| of(job.task)).collect();
+        let first = |wanted: fn(&JobState) -> bool| jobs.iter().find(|job| wanted(&job.state));
+        first(|state| matches!(state, JobState::Running(_)))
+            .or_else(|| first(|state| matches!(state, JobState::Queued)))
+            .or_else(|| first(|state| matches!(state, JobState::Failed(_))))
+            .map(|job| (*job).clone())
     }
 }
 
-fn lock(states: &States) -> std::sync::MutexGuard<'_, HashMap<RecordingId, Job>> {
+fn lock(states: &States) -> std::sync::MutexGuard<'_, HashMap<RecordingId, Vec<Job>>> {
     states.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn set(states: &States, context: &JobContext, id: RecordingId, state: Option<Job>) {
-    match state {
-        Some(state) => lock(states).insert(id, state),
-        None => lock(states).remove(&id),
-    };
+/// Gives the job its new state, or removes it once it is done.
+fn set(
+    states: &States,
+    context: &JobContext,
+    id: RecordingId,
+    task: StemTask,
+    state: Option<JobState>,
+) {
+    {
+        let mut states = lock(states);
+        let jobs = states.entry(id).or_default();
+        let current = jobs
+            .iter()
+            .position(|job| job.task == task && !matches!(job.state, JobState::Failed(_)));
+        match (current, state) {
+            (Some(index), Some(state)) => jobs[index].state = state,
+            (Some(index), None) => {
+                jobs.remove(index);
+            }
+            (None, Some(state)) => jobs.push(Job { task, state }),
+            (None, None) => {}
+        }
+        if jobs.is_empty() {
+            states.remove(&id);
+        }
+    }
     context.broadcast.library_changed();
 }
 
@@ -472,6 +557,14 @@ fn failed(code: &'static str) -> impl Fn(String) -> &'static str {
     move |detail| {
         eprintln!("stem job: {detail}");
         code
+    }
+}
+
+fn separation_failed(error: SeparationError) -> &'static str {
+    match error {
+        SeparationError::OutOfMemory => "stems_analysis_out_of_memory",
+        SeparationError::DiskFull => "stems_analysis_disk_full",
+        SeparationError::Failed(detail) => failed("stems_analysis_failed")(detail),
     }
 }
 
@@ -498,7 +591,7 @@ fn split(
     let output = context.store.temporary_file("zip");
     separator
         .separate(&audio, title.as_str(), model, output.path(), report)
-        .map_err(failed("stems_analysis_failed"))?;
+        .map_err(separation_failed)?;
     let package = context
         .store
         .read(output.path())
@@ -535,8 +628,16 @@ fn create_regions(
 ) -> Result<(), &'static str> {
     let set = context
         .stems
-        .stem_set(id)
-        .map_err(|error| failed("storage_failed")(error.to_string()))?;
+        .structure_set(id)
+        .map_err(|error| failed("storage_failed")(error.to_string()))?
+        .ok_or("stems_missing")?;
+    if let Some((structure, analysis)) = stored_structure(&set) {
+        return context
+            .stems
+            .add_structure(id, &set, &structure, analysis)
+            .map(|_| ())
+            .map_err(|error| failed("stems_analysis_failed")(error.to_string()));
+    }
     let stems: Vec<(&str, &Path)> = set
         .stems
         .iter()
@@ -545,7 +646,7 @@ fn create_regions(
     let output = context.store.temporary_file("json");
     separator
         .find_structure(&stems, output.path(), report)
-        .map_err(failed("stems_analysis_failed"))?;
+        .map_err(separation_failed)?;
     let analysis = std::fs::read_to_string(output.path())
         .map_err(|error| failed("stems_analysis_failed")(error.to_string()))?;
     let structure = read_structure(&analysis)
@@ -557,6 +658,14 @@ fn create_regions(
         .map_err(|error| failed("stems_analysis_failed")(error.to_string()))
 }
 
+/// The structure the set came with, with the analysis it was read from, if it has sections
+/// that regions can be made from.
+pub(crate) fn stored_structure(set: &StemSet) -> Option<(Structure, &str)> {
+    let analysis = set.analysis.as_deref()?;
+    let structure = read_structure(analysis).ok()?;
+    (!structure.sections.is_empty()).then_some((structure, analysis))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,9 +674,9 @@ mod tests {
 
     /// What a stand-in program does, as a shell script and as a batch file.
     #[allow(dead_code)] // each platform reads one of the two
-    struct Body {
-        unix: &'static str,
-        windows: &'static str,
+    struct Body<'a> {
+        unix: &'a str,
+        windows: &'a str,
     }
 
     #[cfg(unix)]
@@ -587,7 +696,7 @@ mod tests {
         path
     }
 
-    fn run(program: &Path) -> Result<(), String> {
+    fn run(program: &Path) -> Result<(), SeparationError> {
         let unused = Path::new("unused");
         ProgramSeparator::new(program).separate(
             unused,
@@ -645,6 +754,51 @@ mod tests {
         let outcome = run(&program);
         std::fs::remove_file(program).unwrap();
         assert!(outcome.is_err());
+    }
+
+    #[test]
+    fn a_program_that_stops_itself_says_why() {
+        let stopping = |name, reason: &str| {
+            script(
+                name,
+                Body {
+                    unix: &format!("echo 'analysis stopped: {reason}' >&2\nexit 75"),
+                    windows: &format!("echo analysis stopped: {reason} 1>&2\r\nexit /b 75"),
+                },
+            )
+        };
+        let outcome = |program: PathBuf| {
+            let outcome = run(&program);
+            std::fs::remove_file(program).unwrap();
+            outcome
+        };
+        assert_eq!(
+            outcome(stopping(
+                "stopped-memory",
+                "it needs more than 6.0 GB of memory"
+            )),
+            Err(SeparationError::OutOfMemory)
+        );
+        assert_eq!(
+            outcome(stopping(
+                "stopped-pressure",
+                "the system is running out of memory"
+            )),
+            Err(SeparationError::OutOfMemory)
+        );
+        assert_eq!(
+            outcome(stopping("stopped-disk", "the system disk is nearly full")),
+            Err(SeparationError::DiskFull)
+        );
+        // Without a reason it is an ordinary failure.
+        let silent = script(
+            "stopped-silent",
+            Body {
+                unix: "exit 75",
+                windows: "exit /b 75",
+            },
+        );
+        assert!(matches!(outcome(silent), Err(SeparationError::Failed(_))));
     }
 
     #[test]

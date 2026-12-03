@@ -7,6 +7,7 @@ import 'analysis_info.dart';
 import 'analysis_summary.dart';
 import 'library_texts.dart';
 import 'recording_summary.dart';
+import 'split_summary.dart';
 import 'stems_badge.dart';
 
 /// What the library knows about one recording, and what can be done with it:
@@ -65,6 +66,10 @@ class RecordingDetails extends StatelessWidget {
           const SizedBox(height: AppSpace.s3),
           AnalysisSummary(analysis: analysis),
           const SizedBox(height: AppSpace.s3),
+          if (recording.stemJobShown) ...[
+            SplitSummary(recording: recording),
+            const SizedBox(height: AppSpace.s3),
+          ],
           if (recording.hasStems) ...[
             const StemsBadge(),
             const SizedBox(height: AppSpace.s3),

@@ -327,7 +327,7 @@ The Stems page (German "Spuren") manages and checks the stems of the loaded reco
 - [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", volume, Solo and Mute stay visible but inactive, without a further hint.
 - [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
 - [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
-- [B] "Split" offers only the models the server can split with now, each named with its stems; a model whose set exists is shown disabled. Where an analysis program is set up but no model can be used, "Split" is disabled and says why; for the admin the reason points to the models in the settings (section 9.8). Without an analysis program "Split" does not appear.
+- [B] "Split" offers only the models the server can split with now, each named with its stems; a model whose set exists is shown disabled. Where an analysis program is set up but no model can be used, "Split" is disabled and says why; for the admin the reason points to the models in the settings (section 9.8). Without an analysis program "Split" does not appear. Several recordings are split from the library (section 8.5).
 - [B] "Create regions" turns the song structure of the selected set into regions. It appears only where the set already holds a song structure or something installed can find one.
 - [B] Without stems the page shows an empty state with the allowed actions "Split" and "Import".
 - [V] Splitting and creating regions show their progress; failure is reported in words. Deleting a set, and importing while sets exist, ask for confirmation first; the text says what is replaced or removed and what stays.
@@ -503,6 +503,8 @@ The library is a large, searchable song list. Each recording shows at least its 
 * Only where uploading is permitted.   ** Only where managing is permitted.
 ```
 
+With two or more recordings chosen, the selection panel (section 8.5) takes the place of the details.
+
 ### 8.3 Mobile layout [V]
 
 - Search field at the top; sort and filter as reachable touch targets.
@@ -528,8 +530,31 @@ The library is a large, searchable song list. Each recording shows at least its 
 | Metadata / rename | Only where permitted (section 4.3) | [B] |
 | Delete | Confirm; name the recording being deleted | [B] |
 | Export / import bookmarks | The exchange menu (section 9.5) for the whole library | [V] |
+| Choose several recordings | With mouse and keyboard on a computer (section 8.5) | [B] |
+| Split several recordings | With one or more models from the selection panel (section 8.5) | [B] |
 
 A recording is playable while its analysis runs (D-20). Until the analysis delivers a waveform, the player shows an empty waveform with a hint that the analysis is still running. The UI always shows the analysis state.
+
+### 8.5 Choosing several recordings and splitting them [B for the behaviour, V for the arrangement]
+
+Several recordings are split, and regions created for them, in one step from the library. Choosing several is meant for a computer with mouse and keyboard; touch keeps the single choice of section 8.3.
+
+- [B] A plain click chooses one recording and shows its details. Ctrl+click (Cmd+click on a Mac) adds or removes one; Shift+click chooses the range from the last clicked recording; both keys together add the range. Ctrl+A (Cmd+A) chooses all listed recordings, Escape none.
+- [B] Dragging a frame with the mouse over the list chooses the rows it touches; with Ctrl (Cmd) held it adds to what is chosen. The list scrolls while the pointer stays near its top or bottom edge.
+- [B] Only listed recordings count: a search or filter that hides a chosen recording leaves it out of the action.
+- [V] Chosen recordings are outlined like the one whose details are shown. With two or more chosen, the **selection panel** takes the place of the details; where the details have no panel of their own, it stands above the list.
+- [B] The selection panel names how many recordings are chosen and offers to clear the choice. For those allowed to split (section 4.3), with an analysis program set up, it offers a drop-down of the models the server can split with now, each named with its stems and ticked independently, and "Split" with the number of jobs. Where the server can find the song structure, the drop-down also offers "Create regions", set apart below the models and ticked on its own; ticked alone, the action reads "Create regions" with the number of jobs. Without a usable model it says why, as in section 5.7; "Create regions" stays available.
+- [B] "Split" queues one job per recording and model; the jobs run one after another. A model whose stem set a recording has already is skipped for that recording; nothing is replaced. With "Create regions" ticked, each recording also gets one job for its regions, queued behind its splits; it is skipped for a recording that has no stem set with drums, bass and vocals (four or six stems) and gets none in this step. A notice says how many jobs were queued, skipped and refused, and how many recordings got no regions.
+- [B] Each recording shows in the list and in its details whether its split waits, runs (with progress) or has failed, in words; while no split is shown, the same for creating its regions.
+
+```text
+┌──────────────────────────────────────────┬───────────────────────────┐
+│ ▶ Back to …      (chosen)                │ ☑ 3 recordings selected ✕ │
+│ ▶ Tight Verse    (chosen) Splitting 34 % │ [2 models + regions ▾]    │
+│ ▶ New Groove     (chosen)                │ [Split (9 jobs)]          │
+│ ▶ Late Night                             │ One job per recording …   │
+└──────────────────────────────────────────┴───────────────────────────┘
+```
 
 ## 9. Sign-in and administration
 
@@ -678,7 +703,10 @@ Rules [V]:
 | `SliderControl` | normal/dragging/disabled | tempo, volume; no too-small handles |
 | `ConnectionStatus` | connected/connecting/reconnecting/disconnected | live connection display |
 | `ActivityStatus` | idle/loading/progress/success/error | upload and analysis progress |
-| `RecordingListItem` | normal/selected/analysing/unavailable | title, values, direct play action |
+| `RecordingListItem` | normal/selected/chosen/analysing/splitting/creating regions/unavailable | title, values, split or regions state, direct play action |
+| `SelectionFrame` | idle/dragging | mouse frame over the list that chooses rows |
+| `SelectionPanel` | count only/splittable/no model/queuing | several chosen recordings, models to split with, regions, "Split" |
+| `ModelChoiceMenu` | closed/open/disabled | models and "Create regions" ticked independently in a drop-down |
 | `RecordingDetails` | read/edit | data and management actions |
 | `TransportBar` | no recording/loaded/offline; one row/two rows/mobile | loaded recording and global playback controls on every main page |
 | `TransportControls` | stopped/playing/paused | playback control |
@@ -825,21 +853,25 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-44 | Switch the player between "Playback" and "Mix" on one client | The waveform does not move; other clients keep their tab; fader changes appear on all |
 | UI-AC-45 | "Open in stems" and "Play" in the library | The first loads the recording and shows the Stems page; the second plays and stays in the library |
 | UI-AC-46 | Narrow the window below 1200 px and to phone width | The waveform moves to a second row; on the phone the bar sits above the bottom navigation |
-| UI-AC-47 | Open the settings of a headless server as a user, as a guest and as an admin, and of the desktop application | On the headless server only the admin sees the servers that have synced with it and "Visible on the network", and nobody can add a peer or start a sync; the desktop application shows the section "Sync" |
-| UI-AC-48 | Pair with a wrong address, a wrong password, a non-admin account and a valid admin account | The first three name the problem in words and save nothing; the fourth saves the peer as "ready"; no token or password is shown or asked for again |
-| UI-AC-57 | "Search" with a server on the local network | The server appears by name and address; this server and peers already paired do not; typing an address works without a search |
-| UI-AC-58 | Pair with a server whose certificate authority is not trusted, and with one over plain HTTP | The first shows the authority's name and the same fingerprint as the server's settings and needs "Trust this server"; the second needs the deliberate confirmation, and the peer is marked "unencrypted" |
-| UI-AC-59 | Address with a name the certificate does not carry; a paired peer whose authority changed | The first says that the name does not match the certificate, distinct from an untrusted authority; the second shows "certificate changed" and cannot be compared until accepted again |
-| UI-AC-60 | Revoke the sync token on the peer, then compare | The peer shows "pair again"; signing in again restores it without losing its sync state |
-| UI-AC-61 | Two peers; compare with the first, then start the second during the run | The second start says that a sync is running; after the first ends, the second runs |
-| UI-AC-49 | Press "Compare" for two libraries that differ | A preview with one row per differing recording; nothing changes before "Apply" |
-| UI-AC-50 | Compare when recordings would be removed | The removals are counted and highlighted at the top and in their rows |
-| UI-AC-51 | Compare right after setting up a peer | The preview says that the first sync removes nothing, and no row removes anything |
-| UI-AC-52 | A conflict with a clearly later change, and one with changes too close to decide | The first has the later side preselected, the second none; "Apply" stays disabled until the second has a choice or is left as it is |
-| UI-AC-53 | Compare with clocks that differ by more than a minute | A notice names the difference |
-| UI-AC-54 | Cancel during "Apply" | The sync stops after the current recording; the report names what was left |
-| UI-AC-55 | Compare when the peer cannot be reached or is too old | One error in words and no preview |
-| UI-AC-56 | Compare when two stem sets of one model differ | The row says "differs, not synced"; both sets stay |
+| UI-AC-47 | Choose recordings with Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A and a dragged frame, with and without Ctrl/Cmd | The chosen ones are outlined; from two on the selection panel names their number; Escape clears it |
+| UI-AC-48 | Tick two models for three recordings, one of which has stems of one model, and split | Five jobs are queued and one skipped; the notice says so; nothing is replaced |
+| UI-AC-49 | Look at the library while jobs wait and run | Each affected recording shows its split waiting or running with progress; a failure is named in words |
+| UI-AC-50 | Tick one model and "Create regions" for three recordings, one of which has only a vocals set, and run it | Each recording gets its split; regions are queued behind it for all three; with "Create regions" alone, the recording with only vocals is skipped and the notice counts it |
+| UI-AC-51 | Open the settings of a headless server as a user, as a guest and as an admin, and of the desktop application | On the headless server only the admin sees the servers that have synced with it and "Visible on the network", and nobody can add a peer or start a sync; the desktop application shows the section "Sync" |
+| UI-AC-52 | Pair with a wrong address, a wrong password, a non-admin account and a valid admin account | The first three name the problem in words and save nothing; the fourth saves the peer as "ready"; no token or password is shown or asked for again |
+| UI-AC-61 | "Search" with a server on the local network | The server appears by name and address; this server and peers already paired do not; typing an address works without a search |
+| UI-AC-62 | Pair with a server whose certificate authority is not trusted, and with one over plain HTTP | The first shows the authority's name and the same fingerprint as the server's settings and needs "Trust this server"; the second needs the deliberate confirmation, and the peer is marked "unencrypted" |
+| UI-AC-63 | Address with a name the certificate does not carry; a paired peer whose authority changed | The first says that the name does not match the certificate, distinct from an untrusted authority; the second shows "certificate changed" and cannot be compared until accepted again |
+| UI-AC-64 | Revoke the sync token on the peer, then compare | The peer shows "pair again"; signing in again restores it without losing its sync state |
+| UI-AC-65 | Two peers; compare with the first, then start the second during the run | The second start says that a sync is running; after the first ends, the second runs |
+| UI-AC-53 | Press "Compare" for two libraries that differ | A preview with one row per differing recording; nothing changes before "Apply" |
+| UI-AC-54 | Compare when recordings would be removed | The removals are counted and highlighted at the top and in their rows |
+| UI-AC-55 | Compare right after setting up a peer | The preview says that the first sync removes nothing, and no row removes anything |
+| UI-AC-56 | A conflict with a clearly later change, and one with changes too close to decide | The first has the later side preselected, the second none; "Apply" stays disabled until the second has a choice or is left as it is |
+| UI-AC-57 | Compare with clocks that differ by more than a minute | A notice names the difference |
+| UI-AC-58 | Cancel during "Apply" | The sync stops after the current recording; the report names what was left |
+| UI-AC-59 | Compare when the peer cannot be reached or is too old | One error in words and no preview |
+| UI-AC-60 | Compare when two stem sets of one model differ | The row says "differs, not synced"; both sets stay |
 
 These are target criteria, not statements about existing code.
 
@@ -879,9 +911,10 @@ These are target criteria, not statements about existing code.
 - **D-29:** one transport bar on Player, Stems and Library shows the loaded recording with transport, a scrubbable overview waveform, "Original | Mix" and volume; on wide screens in one row (section 4.4).
 - **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
-- **D-32:** the desktop application syncs its library with any number of peers, one at a time, from a section of the settings, started by hand, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing. A headless server never starts a sync (section 9.9).
-- **D-34:** a peer is added by finding it on the network or typing its address, comparing the fingerprint of its certificate authority where the system does not trust it, and signing in once with an admin account of the peer; nobody copies a token or a certificate. Plain HTTP needs a deliberate confirmation and stays marked (section 9.9).
-- **D-33:** a conflict has a preselected side by the later change; where the clocks cannot decide it, the person must choose or leave it as it is; stem sets of one model that differ are not synced.
+- **D-32:** on a computer several recordings are chosen in the library with mouse and keyboard and split with several models in one step; one job per recording and model, existing stem sets are kept; regions can be created in the same step, behind the splits (section 8.5).
+- **D-33:** the desktop application syncs its library with any number of peers, one at a time, from a section of the settings, started by hand, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing. A headless server never starts a sync (section 9.9).
+- **D-34:** a conflict has a preselected side by the later change; where the clocks cannot decide it, the person must choose or leave it as it is; stem sets of one model that differ are not synced.
+- **D-35:** a peer is added by finding it on the network or typing its address, comparing the fingerprint of its certificate authority where the system does not trust it, and signing in once with an admin account of the peer; nobody copies a token or a certificate. Plain HTTP needs a deliberate confirmation and stays marked (section 9.9).
 
 ### 15.2 Proposals to validate [V]
 
@@ -904,7 +937,7 @@ Two isolated layers, first without server and audio:
 1. Foundations from `design-tokens.json` and the visual base components (button, slider, input, status, modal) with all states.
 2. `WaveformViewport` and `RegionLaneLayout` with deterministic test data: three overlapping regions, two labels, one marker group, region creation, handles, pan/zoom/scrub, direct play intent.
 3. Compose the library and the player from the same components.
-4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-46.
+4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-50.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
 6. Library sync (section 9.9) in the settings, after the server side exists.
 7. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.

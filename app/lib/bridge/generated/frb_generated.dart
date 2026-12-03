@@ -3701,8 +3701,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RecordingItem dco_decode_recording_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return RecordingItem(
       id: dco_decode_u_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -3712,6 +3712,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       analysisPercent: dco_decode_u_8(arr[5]),
       analysisFailure: dco_decode_opt_String(arr[6]),
       analysis: dco_decode_opt_box_autoadd_analysis_values(arr[7]),
+      splitState: dco_decode_analysis_state(arr[8]),
+      splitPercent: dco_decode_u_8(arr[9]),
+      splitFailure: dco_decode_opt_String(arr[10]),
+      regionsState: dco_decode_analysis_state(arr[11]),
+      regionsPercent: dco_decode_u_8(arr[12]),
+      regionsFailure: dco_decode_opt_String(arr[13]),
     );
   }
 
@@ -3886,8 +3892,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   StemOverviewItem dco_decode_stem_overview_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return StemOverviewItem(
       stems: dco_decode_list_stem_item(arr[0]),
       analysisAvailable: dco_decode_bool(arr[1]),
@@ -3899,6 +3905,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       selected: dco_decode_opt_String(arr[7]),
       splitModels: dco_decode_list_String(arr[8]),
       regionsAvailable: dco_decode_bool(arr[9]),
+      findsStructure: dco_decode_bool(arr[10]),
     );
   }
 
@@ -5233,6 +5240,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_analysisPercent = sse_decode_u_8(deserializer);
     var var_analysisFailure = sse_decode_opt_String(deserializer);
     var var_analysis = sse_decode_opt_box_autoadd_analysis_values(deserializer);
+    var var_splitState = sse_decode_analysis_state(deserializer);
+    var var_splitPercent = sse_decode_u_8(deserializer);
+    var var_splitFailure = sse_decode_opt_String(deserializer);
+    var var_regionsState = sse_decode_analysis_state(deserializer);
+    var var_regionsPercent = sse_decode_u_8(deserializer);
+    var var_regionsFailure = sse_decode_opt_String(deserializer);
     return RecordingItem(
       id: var_id,
       title: var_title,
@@ -5242,6 +5255,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       analysisPercent: var_analysisPercent,
       analysisFailure: var_analysisFailure,
       analysis: var_analysis,
+      splitState: var_splitState,
+      splitPercent: var_splitPercent,
+      splitFailure: var_splitFailure,
+      regionsState: var_regionsState,
+      regionsPercent: var_regionsPercent,
+      regionsFailure: var_regionsFailure,
     );
   }
 
@@ -5436,6 +5455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_selected = sse_decode_opt_String(deserializer);
     var var_splitModels = sse_decode_list_String(deserializer);
     var var_regionsAvailable = sse_decode_bool(deserializer);
+    var var_findsStructure = sse_decode_bool(deserializer);
     return StemOverviewItem(
       stems: var_stems,
       analysisAvailable: var_analysisAvailable,
@@ -5447,6 +5467,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       selected: var_selected,
       splitModels: var_splitModels,
       regionsAvailable: var_regionsAvailable,
+      findsStructure: var_findsStructure,
     );
   }
 
@@ -6759,6 +6780,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.analysisPercent, serializer);
     sse_encode_opt_String(self.analysisFailure, serializer);
     sse_encode_opt_box_autoadd_analysis_values(self.analysis, serializer);
+    sse_encode_analysis_state(self.splitState, serializer);
+    sse_encode_u_8(self.splitPercent, serializer);
+    sse_encode_opt_String(self.splitFailure, serializer);
+    sse_encode_analysis_state(self.regionsState, serializer);
+    sse_encode_u_8(self.regionsPercent, serializer);
+    sse_encode_opt_String(self.regionsFailure, serializer);
   }
 
   @protected
@@ -6914,6 +6941,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.selected, serializer);
     sse_encode_list_String(self.splitModels, serializer);
     sse_encode_bool(self.regionsAvailable, serializer);
+    sse_encode_bool(self.findsStructure, serializer);
   }
 
   @protected

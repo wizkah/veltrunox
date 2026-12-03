@@ -25,9 +25,10 @@ pub use ports::{
     BookmarkError, BookmarkRepository, BookmarkTimes, Clock, Counterpart, DiscoveryError,
     FoundServer, HashFailure, MediaCatalog, ModelStore, Owned, PasswordHasher, Peer, PeerConfig,
     PeerDiscovery, PeerRepository, PlaybackBroadcast, RecordingAnalyzer, RecordingLengths,
-    RecordingRepository, RecordingScan, SessionRepository, SessionTokens, Stem, StemRepository,
-    StemSeparator, StemSet, StemSources, StorageError, SyncStateRepository, Tombstone,
-    TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
+    RecordingRepository, RecordingScan, SeparationError, SessionRepository, SessionTokens, Stem,
+    StemRepository, StemSeparator, StemSet, StemSources, StorageError, SyncStateRepository,
+    Tombstone, TombstoneKind, UserRecord, UserRepository, UserStoreError, WallClock,
+    WaveformRepository,
 };
 pub use stems::{ImportedStems, StemError, StemService, Structure};
 pub use sync::{LocalLibrary, SyncService};

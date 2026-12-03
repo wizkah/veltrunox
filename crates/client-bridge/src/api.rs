@@ -48,6 +48,16 @@ pub struct RecordingItem {
     pub analysis_failure: Option<String>,
     /// The estimated values; only set once the analysis is done.
     pub analysis: Option<AnalysisValues>,
+    /// Where splitting it into stems stands; never `Done`.
+    pub split_state: AnalysisState,
+    /// How far splitting has come, 0 to 100; only meaningful in the state `Running`.
+    pub split_percent: u8,
+    /// Why splitting failed; only set in the state `Failed`.
+    pub split_failure: Option<String>,
+    /// Where finding regions in its stems stands, as [`Self::split_state`].
+    pub regions_state: AnalysisState,
+    pub regions_percent: u8,
+    pub regions_failure: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,25 +88,37 @@ pub async fn list_recordings(server_url: String) -> Result<Vec<RecordingItem>, S
     Ok(entries.iter().map(RecordingItem::from).collect())
 }
 
+/// State, percent while running and reason of failure.
+fn progress_parts(progress: &AnalysisProgress) -> (AnalysisState, u8, Option<String>) {
+    match progress {
+        AnalysisProgress::None => (AnalysisState::None, 0, None),
+        AnalysisProgress::Queued => (AnalysisState::Queued, 0, None),
+        AnalysisProgress::Running(percent) => (AnalysisState::Running, *percent, None),
+        AnalysisProgress::Failed(reason) => (AnalysisState::Failed, 0, Some(reason.clone())),
+        AnalysisProgress::Done => (AnalysisState::Done, 0, None),
+    }
+}
+
 impl From<&LibraryEntry> for RecordingItem {
     fn from(entry: &LibraryEntry) -> Self {
-        let (analysis_state, analysis_failure) = match &entry.analysis.progress {
-            AnalysisProgress::None => (AnalysisState::None, None),
-            AnalysisProgress::Queued => (AnalysisState::Queued, None),
-            AnalysisProgress::Running(_) => (AnalysisState::Running, None),
-            AnalysisProgress::Failed(reason) => (AnalysisState::Failed, Some(reason.clone())),
-            AnalysisProgress::Done => (AnalysisState::Done, None),
-        };
+        let (analysis_state, analysis_percent, analysis_failure) =
+            progress_parts(&entry.analysis.progress);
+        let (split_state, split_percent, split_failure) = progress_parts(&entry.split_progress);
+        let (regions_state, regions_percent, regions_failure) =
+            progress_parts(&entry.regions_progress);
         Self {
             has_stems: entry.has_stems,
             id: entry.recording.id.value(),
             title: entry.recording.title.as_str().to_owned(),
             length_ms: entry.length.map(Millis::value),
             analysis_state,
-            analysis_percent: match entry.analysis.progress {
-                AnalysisProgress::Running(percent) => percent,
-                _ => 0,
-            },
+            analysis_percent,
+            split_state,
+            split_percent,
+            split_failure,
+            regions_state,
+            regions_percent,
+            regions_failure,
             analysis_failure,
             analysis: entry.analysis.result.map(|found| AnalysisValues {
                 tuning_hz: found.tuning.hertz(),
@@ -192,6 +214,8 @@ pub struct StemOverviewItem {
     pub split_models: Vec<String>,
     /// Whether regions can be created from the listed stems.
     pub regions_available: bool,
+    /// Whether the server can find the structure of a recording in its stems at all.
+    pub finds_structure: bool,
 }
 
 /// One model of the analysis the server can download.
@@ -342,6 +366,7 @@ pub async fn recording_stems(
         selected: overview.selected,
         split_models: overview.split_models,
         regions_available: overview.regions_available,
+        finds_structure: overview.finds_structure,
     })
 }
 

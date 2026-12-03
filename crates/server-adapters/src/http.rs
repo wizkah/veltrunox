@@ -6,6 +6,7 @@ use crate::{
     events::events,
     exchange_http, models_http,
     state::AppState,
+    stem_analysis::JobState,
     stems_http, sync_control_http, sync_http, tokens_http,
     upload::upload,
 };
@@ -18,8 +19,8 @@ use axum::{
 };
 use veltrunox_core::RecordingTitle;
 use veltrunox_core::{
-    BookmarkId, BookmarkName, Capability, InvalidValue, Millis, Reason, RecordingId, Refusal,
-    Version,
+    AnalysisProgress, BookmarkId, BookmarkName, Capability, InvalidValue, Millis, Reason,
+    RecordingId, Refusal, Version,
 };
 use veltrunox_protocol::{
     ANALYSIS_PATH, BOOKMARKS_PATH, BookmarksDto, ConflictDto, EVENTS_PATH, ExpectedVersionQuery,
@@ -157,6 +158,10 @@ async fn recordings(
             .map_err(|_| ApiError::Internal)?;
         for entry in &mut entries {
             entry.has_stems = split.contains(&entry.recording.id);
+            let jobs = app.stem_jobs.as_deref();
+            let id = entry.recording.id;
+            entry.split_progress = progress(jobs.and_then(|jobs| jobs.split_state(id)));
+            entry.regions_progress = progress(jobs.and_then(|jobs| jobs.regions_state(id)));
         }
         Ok(entries)
     })
@@ -164,6 +169,16 @@ async fn recordings(
     Ok(Json(RecordingListDto {
         recordings: entries.iter().map(library_entry_to_dto).collect(),
     }))
+}
+
+/// Where a job for the stems of the recording stands, for the list.
+fn progress(state: Option<JobState>) -> AnalysisProgress {
+    match state {
+        None => AnalysisProgress::None,
+        Some(JobState::Queued) => AnalysisProgress::Queued,
+        Some(JobState::Running(percent)) => AnalysisProgress::Running(percent),
+        Some(JobState::Failed(code)) => AnalysisProgress::Failed(code.to_owned()),
+    }
 }
 
 async fn rename_recording(

@@ -7,11 +7,13 @@ import 'analysis_format.dart';
 import 'analysis_summary.dart';
 import 'library_texts.dart';
 import 'recording_summary.dart';
+import 'split_summary.dart';
 import 'stems_badge.dart';
 
 /// One recording in the list, as a card: a direct play button, its title and
-/// the state or values of its analysis. Tapping the card asks for its
-/// details; the card whose details are shown is outlined in orange.
+/// the state or values of its analysis and where splitting it stands. Tapping
+/// the card asks for its details or chooses it; a chosen card, or the one
+/// whose details are shown, is outlined in orange.
 class RecordingTile extends StatelessWidget {
   const RecordingTile({
     required this.recording,
@@ -24,7 +26,7 @@ class RecordingTile extends StatelessWidget {
 
   final RecordingSummary recording;
 
-  /// Its details are shown.
+  /// It is chosen, or its details are shown.
   final bool selected;
 
   /// The player has it loaded.
@@ -36,7 +38,8 @@ class RecordingTile extends StatelessWidget {
 
   Widget? _subtitle() {
     final analysed = analysisLine(recording.analysis).isNotEmpty;
-    if (!analysed && !recording.hasStems) return null;
+    final splitting = recording.stemJobShown;
+    if (!analysed && !recording.hasStems && !splitting) return null;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s1),
       child: Wrap(
@@ -46,6 +49,7 @@ class RecordingTile extends StatelessWidget {
         children: [
           if (analysed) AnalysisSummary(analysis: recording.analysis),
           if (recording.hasStems) const StemsBadge(),
+          if (splitting) SplitSummary(recording: recording),
         ],
       ),
     );

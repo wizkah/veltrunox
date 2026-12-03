@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_shell/shell_destination.dart';
 import '../features/library/library_screen.dart';
 import '../features/player/player_controller.dart';
+import 'batch_split.dart';
 import 'bookmark_exchange.dart';
 import 'recording_preview.dart';
 
@@ -29,6 +30,7 @@ class LibraryPage extends ConsumerWidget {
     return LibraryScreen(
       loadedId: loadedId,
       exchange: const BookmarkExchangeMenu(),
+      selectionActions: (ids) => BatchSplit(recordingIds: ids),
       previewBuilder: (recording) => recording.lengthMs == null
           ? const SizedBox.shrink()
           : RecordingPreview(

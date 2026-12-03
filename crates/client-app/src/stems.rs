@@ -37,6 +37,8 @@ pub struct StemOverview {
     pub split_models: Vec<String>,
     /// Whether regions can be created from the listed stems.
     pub regions_available: bool,
+    /// Whether the server can find the structure of a recording in its stems at all.
+    pub finds_structure: bool,
 }
 
 /// What importing a stem package came to.
