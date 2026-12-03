@@ -1,0 +1,196 @@
+name: Release
+
+# A tag v* builds the downloads and puts them into a draft release, to be checked and
+# published by hand. Started by hand, it only builds them and keeps them as workflow artifacts.
+# Nothing is signed: Windows SmartScreen and macOS Gatekeeper warn on first start.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The version in the file names: the tag, or the commit for a build started by hand.
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries for audio and bindgen
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libclang-dev
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+      - name: Cache build tools
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/flutter_rust_bridge_codegen
+            ~/.cargo/bin/wasm-pack
+          key: tools-frb-2.13.0-wasm-pack-${{ runner.os }}-v1
+      - name: Install build tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked && cargo install wasm-pack --locked
+      - run: cd app && flutter pub get
+      - run: scripts/build-web.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: app/build/web
+
+  linux-server:
+    needs: web
+    strategy:
+      matrix:
+        include:
+          - target: host
+            name: linux-x64
+          - target: pi
+            name: linux-arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: web
+          path: app/build/web
+      - name: System libraries for audio and bindgen
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libclang-dev pkg-config
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: Zig for the cross build (glibc 2.36, Debian 12 and newer)
+        if: matrix.target == 'pi'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - name: Server package
+        run: SKIP_WEB_BUILD=1 scripts/build-release.sh ${{ matrix.target }}
+      - name: Archive
+        run: |
+          name=veltrunox-server-${{ matrix.name }}-$VERSION
+          mv dist/veltrunox-server-${{ matrix.target }} "dist/$name"
+          tar -czf "$name.tar.gz" -C dist "$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veltrunox-server-${{ matrix.name }}
+          path: veltrunox-server-*.tar.gz
+
+  windows-app:
+    needs: web
+    # libclang, which the time stretching needs to build, comes with the runner.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: web
+          path: app/build/web
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+      - name: Runtimes of the analysis program
+        run: scripts/fetch-openvino.sh windows && scripts/fetch-onnxruntime.sh windows
+      - name: Application
+        working-directory: app
+        shell: pwsh
+        run: |
+          flutter pub get
+          $version = @()
+          if ($env:GITHUB_REF_TYPE -eq "tag") { $version = "--build-name", $env:GITHUB_REF_NAME.TrimStart("v") }
+          flutter build windows --release @version
+      - name: Archive
+        shell: pwsh
+        run: |
+          $bundle = "app/build/windows/x64/runner/Release"
+          # The Visual C++ runtime, so the application starts without installing it first.
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "$env:SystemRoot/System32/$dll" $bundle
+          }
+          $name = "Veltrunox-windows-x64-$env:VERSION"
+          Move-Item $bundle $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veltrunox-windows-x64
+          path: Veltrunox-windows-x64-*.zip
+
+  macos-app:
+    needs: web
+    # Apple silicon, like the application.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: web
+          path: app/build/web
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+      - name: Runtime of the analysis program
+        run: scripts/fetch-onnxruntime.sh macos
+      - name: Application (signed ad hoc only)
+        working-directory: app
+        run: |
+          flutter pub get
+          if [ "$GITHUB_REF_TYPE" = tag ]; then set -- --build-name "${GITHUB_REF_NAME#v}"; fi
+          flutter build macos --release "$@"
+      - name: Archive
+        run: |
+          # ditto keeps the link to the network graphs inside the bundle.
+          ditto -c -k --sequesterRsrc --keepParent \
+            app/build/macos/Build/Products/Release/Veltrunox.app \
+            "Veltrunox-macos-arm64-$VERSION.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veltrunox-macos-arm64
+          path: Veltrunox-macos-arm64-*.zip
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux-server, windows-app, macos-app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: veltrunox-*
+          path: downloads
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --draft --verify-tag \
+            --title "Veltrunox ${GITHUB_REF_NAME#v}" \
+            --notes-file ../.github/release-notes.md --generate-notes

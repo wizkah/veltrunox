@@ -1,14 +1,16 @@
 #!/bin/sh
 # Builds the web app and a release server with the web app baked in.
 # Usage: scripts/build-release.sh [host|pi]   (default: host)
+# SKIP_WEB_BUILD=1 takes the web app already built in app/build/web.
 # Output: dist/veltrunox-server-<target>/ with the binary, veltrunox.toml and, on Linux,
 # install.sh. On Linux x64 also the analysis program with the network graphs, OpenVINO and
-# ONNX Runtime (ADR-018); there is no analysis on the Pi, and macOS is not delivered with it yet.
+# ONNX Runtime (ADR-018); there is no analysis on the Pi, and a server package for macOS has none
+# yet (the macOS application has it).
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 target=${1:-host}
 cd "$root"
-"$root/scripts/build-web.sh"
+if [ "${SKIP_WEB_BUILD:-}" != 1 ]; then "$root/scripts/build-web.sh"; fi
 case "$target" in
 host)
     cargo build --release --locked -p veltrunox-server --features embedded-web
