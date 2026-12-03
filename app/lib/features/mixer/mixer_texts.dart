@@ -24,6 +24,19 @@ abstract final class MixerTexts {
   static String splitJobs(int jobs) => jobs == 0
       ? split
       : tr('Aufteilen ($jobs Aufträge)', 'Split ($jobs jobs)');
+
+  /// "Create regions" for several recordings, when nothing is split.
+  static String regionsJobs(int jobs) =>
+      tr('Regionen erstellen ($jobs Aufträge)', 'Create regions ($jobs jobs)');
+  static String withRegions(String models) =>
+      tr('$models + Regionen', '$models + regions');
+  static String get batchRegions => tr(
+    'Regionen entstehen aus Spuren mit Schlagzeug, Bass und Gesang (4 oder 6 '
+        'Spuren), nach dem Aufteilen; Aufnahmen ohne solche werden '
+        'übersprungen.',
+    'Regions come from stems with drums, bass and vocals (4 or 6 stems), '
+        'after splitting; recordings without them are skipped.',
+  );
   static String get batchKeepsStems => tr(
     'Ein Auftrag je Aufnahme und Modell; sie laufen nacheinander. Wo es '
         'Spuren des Modells schon gibt, wird nichts ersetzt.',
@@ -36,15 +49,19 @@ abstract final class MixerTexts {
     required int queued,
     required int skipped,
     required int failed,
+    int withoutStems = 0,
   }) {
     final de = [
       '$queued ${queued == 1 ? 'Auftrag' : 'Aufträge'} eingereiht',
       if (skipped > 0) '$skipped übersprungen (Spuren schon vorhanden)',
+      if (withoutStems > 0)
+        '$withoutStems ohne Regionen (keine 4 oder 6 Spuren)',
       if (failed > 0) '$failed abgelehnt',
     ];
     final en = [
       '$queued ${queued == 1 ? 'job' : 'jobs'} queued',
       if (skipped > 0) '$skipped skipped (stems exist)',
+      if (withoutStems > 0) '$withoutStems without regions (no 4 or 6 stems)',
       if (failed > 0) '$failed refused',
     ];
     return tr(de.join(', '), en.join(', '));

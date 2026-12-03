@@ -218,6 +218,10 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Das Trennmodell ist nicht installiert.',
     'The separation model is not installed.',
   ),
+  'stems_missing' => tr(
+    'Die Aufnahme hat keine Spuren.',
+    'The recording has no stems.',
+  ),
   'stems_structure_unavailable' => tr(
     'Nichts Installiertes erkennt die Songstruktur.',
     'Nothing installed finds the song structure.',

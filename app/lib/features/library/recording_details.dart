@@ -66,8 +66,8 @@ class RecordingDetails extends StatelessWidget {
           const SizedBox(height: AppSpace.s3),
           AnalysisSummary(analysis: analysis),
           const SizedBox(height: AppSpace.s3),
-          if (recording.split.status != AnalysisStatus.none) ...[
-            SplitSummary(split: recording.split),
+          if (recording.stemJobShown) ...[
+            SplitSummary(recording: recording),
             const SizedBox(height: AppSpace.s3),
           ],
           if (recording.hasStems) ...[

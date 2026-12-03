@@ -1189,6 +1189,11 @@ class RecordingItem {
   /// Why splitting failed; only set in the state `Failed`.
   final String? splitFailure;
 
+  /// Where finding regions in its stems stands, as [`Self::split_state`].
+  final AnalysisState regionsState;
+  final int regionsPercent;
+  final String? regionsFailure;
+
   const RecordingItem({
     required this.id,
     required this.title,
@@ -1201,6 +1206,9 @@ class RecordingItem {
     required this.splitState,
     required this.splitPercent,
     this.splitFailure,
+    required this.regionsState,
+    required this.regionsPercent,
+    this.regionsFailure,
   });
 
   @override
@@ -1215,7 +1223,10 @@ class RecordingItem {
       analysis.hashCode ^
       splitState.hashCode ^
       splitPercent.hashCode ^
-      splitFailure.hashCode;
+      splitFailure.hashCode ^
+      regionsState.hashCode ^
+      regionsPercent.hashCode ^
+      regionsFailure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1232,7 +1243,10 @@ class RecordingItem {
           analysis == other.analysis &&
           splitState == other.splitState &&
           splitPercent == other.splitPercent &&
-          splitFailure == other.splitFailure;
+          splitFailure == other.splitFailure &&
+          regionsState == other.regionsState &&
+          regionsPercent == other.regionsPercent &&
+          regionsFailure == other.regionsFailure;
 }
 
 /// A named span of a recording.
@@ -1473,6 +1487,9 @@ class StemOverviewItem {
   /// Whether regions can be created from the listed stems.
   final bool regionsAvailable;
 
+  /// Whether the server can find the structure of a recording in its stems at all.
+  final bool findsStructure;
+
   const StemOverviewItem({
     required this.stems,
     required this.analysisAvailable,
@@ -1484,6 +1501,7 @@ class StemOverviewItem {
     this.selected,
     required this.splitModels,
     required this.regionsAvailable,
+    required this.findsStructure,
   });
 
   @override
@@ -1497,7 +1515,8 @@ class StemOverviewItem {
       sets.hashCode ^
       selected.hashCode ^
       splitModels.hashCode ^
-      regionsAvailable.hashCode;
+      regionsAvailable.hashCode ^
+      findsStructure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1513,7 +1532,8 @@ class StemOverviewItem {
           sets == other.sets &&
           selected == other.selected &&
           splitModels == other.splitModels &&
-          regionsAvailable == other.regionsAvailable;
+          regionsAvailable == other.regionsAvailable &&
+          findsStructure == other.findsStructure;
 }
 
 /// The speed that plays a recording of `recording_bpm` at `target_bpm`.

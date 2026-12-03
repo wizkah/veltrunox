@@ -8,8 +8,8 @@ import 'mixer_texts.dart';
 import 'model_choice_menu.dart';
 import 'stem_models.dart';
 
-/// Several chosen recordings: how many, the models to split them with and
-/// "Split". Unless splitting is [offered] (no right, no analysis program) only
+/// Several chosen recordings: how many, the models to split them with,
+/// whether to create regions and "Split". Unless splitting is [offered] (no right, no analysis program) only
 /// the count and the way out of the selection show.
 class BatchSplitPanel extends StatelessWidget {
   const BatchSplitPanel({
@@ -20,6 +20,9 @@ class BatchSplitPanel extends StatelessWidget {
     required this.onToggle,
     required this.onSplit,
     required this.onClear,
+    this.regionsOffered = false,
+    this.regions = false,
+    this.onToggleRegions,
     this.busy = false,
     this.notice,
     super.key,
@@ -33,6 +36,11 @@ class BatchSplitPanel extends StatelessWidget {
   final Set<String> available;
   final Set<SplitModel> chosen;
   final ValueChanged<SplitModel>? onToggle;
+
+  /// Whether regions can be created; [regions] is ticked.
+  final bool regionsOffered;
+  final bool regions;
+  final VoidCallback? onToggleRegions;
 
   /// Without it "Split" is disabled.
   final VoidCallback? onSplit;
@@ -48,6 +56,8 @@ class BatchSplitPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final ticked = chosen.where((model) => available.contains(model.name));
+    final withRegions = regionsOffered && regions;
+    final jobs = count * (ticked.length + (withRegions ? 1 : 0));
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.s4),
       child: Column(
@@ -82,17 +92,26 @@ class BatchSplitPanel extends StatelessWidget {
                   available: available,
                   chosen: chosen,
                   onToggle: busy ? null : onToggle,
+                  regionsOffered: regionsOffered,
+                  regions: regions,
+                  onToggleRegions: busy ? null : onToggleRegions,
                 ),
                 ActionButton(
-                  label: MixerTexts.splitJobs(count * ticked.length),
+                  label: ticked.isEmpty && withRegions
+                      ? MixerTexts.regionsJobs(jobs)
+                      : MixerTexts.splitJobs(jobs),
                   icon: Icons.call_split,
                   loading: busy,
-                  onPressed: ticked.isEmpty ? null : onSplit,
+                  onPressed: jobs == 0 ? null : onSplit,
                 ),
               ],
             ),
             const SizedBox(height: AppSpace.s2),
             Text(MixerTexts.batchKeepsStems, style: theme.bodySmall),
+            if (withRegions) ...[
+              const SizedBox(height: AppSpace.s1),
+              Text(MixerTexts.batchRegions, style: theme.bodySmall),
+            ],
           ],
           if (notice != null) ...[
             const SizedBox(height: AppSpace.s2),

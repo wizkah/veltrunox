@@ -81,6 +81,12 @@ pub struct StemSources {
 pub trait StemRepository: Send + Sync {
     /// The selected set; empty if the recording has no stems or does not exist.
     fn stem_set(&self, id: RecordingId) -> Result<StemSet, StorageError>;
+    /// The recording's set from `source`, if it has one.
+    fn stem_set_of(
+        &self,
+        id: RecordingId,
+        source: &StemSource,
+    ) -> Result<Option<StemSet>, StorageError>;
     fn stem_sources(&self, id: RecordingId) -> Result<StemSources, StorageError>;
     /// Adds the set or replaces the one of its source, and selects it.
     fn put_stem_set(&self, id: RecordingId, set: &StemSet) -> Result<(), StorageError>;

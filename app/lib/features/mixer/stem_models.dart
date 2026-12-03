@@ -27,6 +27,7 @@ class StemOverview {
     this.selectedSet,
     this.splitModels = const {},
     this.regionsAvailable = false,
+    this.findsStructure = false,
   });
 
   /// The names of the models the recording can be split with now.
@@ -34,6 +35,10 @@ class StemOverview {
 
   /// Whether regions can be created from these stems.
   final bool regionsAvailable;
+
+  /// Whether the server can find the structure of a recording in its stems
+  /// at all, so also once a split has made them.
+  final bool findsStructure;
 
   /// The stems of the selected set.
   final List<Stem> stems;

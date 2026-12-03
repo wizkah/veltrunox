@@ -4,7 +4,6 @@ import '../../design/tokens/app_colors.dart';
 import '../../design/tokens/app_geometry.dart';
 import '../../shared_ui/app_icon_button.dart';
 import 'analysis_format.dart';
-import 'analysis_info.dart';
 import 'analysis_summary.dart';
 import 'library_texts.dart';
 import 'recording_summary.dart';
@@ -39,7 +38,7 @@ class RecordingTile extends StatelessWidget {
 
   Widget? _subtitle() {
     final analysed = analysisLine(recording.analysis).isNotEmpty;
-    final splitting = recording.split.status != AnalysisStatus.none;
+    final splitting = recording.stemJobShown;
     if (!analysed && !recording.hasStems && !splitting) return null;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s1),
@@ -50,7 +49,7 @@ class RecordingTile extends StatelessWidget {
         children: [
           if (analysed) AnalysisSummary(analysis: recording.analysis),
           if (recording.hasStems) const StemsBadge(),
-          if (splitting) SplitSummary(split: recording.split),
+          if (splitting) SplitSummary(recording: recording),
         ],
       ),
     );

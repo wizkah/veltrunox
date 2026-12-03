@@ -96,6 +96,8 @@ pub struct LibraryEntry {
     pub has_stems: bool,
     /// Where splitting it into stems stands; never `Done`, a finished job is `None`.
     pub split_progress: AnalysisProgress,
+    /// Where finding regions in its stems stands, as [`Self::split_progress`].
+    pub regions_progress: AnalysisProgress,
 }
 
 #[cfg(test)]

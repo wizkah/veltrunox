@@ -61,6 +61,8 @@ async fn server(name: &str) -> Server {
 struct Prepared {
     package: std::sync::Mutex<Vec<u8>>,
     hold: std::sync::atomic::AtomicBool,
+    /// The names of the stems the structure was last looked for in.
+    structure_stems: std::sync::Mutex<Vec<String>>,
 }
 
 impl StemSeparator for Prepared {
@@ -99,6 +101,8 @@ impl StemSeparator for Prepared {
     ) -> Result<(), SeparationError> {
         report(50);
         assert!(stems.iter().all(|(_, path)| path.exists()));
+        *self.structure_stems.lock().unwrap() =
+            stems.iter().map(|(name, _)| (*name).to_owned()).collect();
         std::fs::write(
             output,
             r#"{"sections":[{"start_ms":0,"end_ms":400,"label":"outro"}]}"#,
@@ -417,6 +421,88 @@ async fn splits_with_several_models_wait_in_turn_and_show_in_the_list() {
     sets.sort();
     assert_eq!(sets, ["bs4", "demucs4"]);
     assert_eq!(progress().await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn regions_asked_for_while_a_split_waits_come_from_its_stems() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("regions-behind", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let listed = format!("{}/api/v1/recordings", server.url);
+    let progress = |field: &'static str| {
+        let listed = listed.clone();
+        async move { json_of(&get(listed).await.1)["recordings"][0][field].clone() }
+    };
+    // Without stems and without a split there is nothing to find it in.
+    assert!(link.request_stem_regions(id).await.is_err());
+
+    let hold = |on| {
+        separator
+            .hold
+            .store(on, std::sync::atomic::Ordering::SeqCst)
+    };
+    hold(true);
+    let full = [
+        ("drums", "stems/d.ogg", LOW),
+        ("bass", "stems/b.ogg", LOW),
+        ("vocals", "stems/v.ogg", HIGH),
+        ("other", "stems/o.ogg", HIGH),
+    ];
+    *separator.package.lock().unwrap() = package(&server.hash, &full, Value::Null);
+    link.request_stem_analysis(id, SplitModel::RoformerFour)
+        .await
+        .unwrap();
+    link.request_stem_regions(id).await.unwrap();
+    assert_eq!(progress("regions_progress").await["state"], "queued");
+    hold(false);
+    assert_eq!(wait_for_job(&link, id).await.job, StemJob::None);
+    let regions = json_of(&get(format!("{listed}/{}/bookmarks", server.id)).await.1);
+    assert_eq!(regions["regions"][0]["name"], "Outro 1");
+    assert_eq!(progress("regions_progress").await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn regions_are_looked_for_in_a_set_with_drums_bass_and_vocals() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("regions-set", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let split = |files: &[(&str, &str, &[u8])], model| {
+        *separator.package.lock().unwrap() = package(&server.hash, files, Value::Null);
+        let link = &link;
+        async move {
+            link.request_stem_analysis(id, model).await.unwrap();
+            wait_for_job(link, id).await
+        }
+    };
+    split(
+        &[
+            ("drums", "stems/d.ogg", LOW),
+            ("bass", "stems/b.ogg", LOW),
+            ("vocals", "stems/v.ogg", HIGH),
+            ("other", "stems/o.ogg", HIGH),
+        ],
+        SplitModel::RoformerFour,
+    )
+    .await;
+    let selected = split(
+        &[
+            ("vocals", "stems/v.ogg", HIGH),
+            ("other", "stems/o.ogg", LOW),
+        ],
+        SplitModel::Vocals,
+    )
+    .await
+    .selected;
+    assert_eq!(selected.as_deref(), Some("vocals"));
+
+    link.request_stem_regions(id).await.unwrap();
+    wait_for_job(&link, id).await;
+    assert_eq!(
+        *separator.structure_stems.lock().unwrap(),
+        ["drums", "bass", "vocals", "other"]
+    );
 }
 
 async fn wait_for_job(link: &HttpServerLink, id: RecordingId) -> StemOverview {

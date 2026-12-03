@@ -122,6 +122,11 @@ class BridgeRecordingSource implements RecordingSource {
       percent: item.splitPercent,
       failure: item.splitFailure,
     ),
+    regions: AnalysisInfo(
+      status: _status(item.regionsState),
+      percent: item.regionsPercent,
+      failure: item.regionsFailure,
+    ),
     lengthMs: item.lengthMs?.toInt(),
     analysis: AnalysisInfo(
       status: _status(item.analysisState),

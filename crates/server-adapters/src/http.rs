@@ -6,7 +6,7 @@ use crate::{
     events::events,
     exchange_http, models_http,
     state::AppState,
-    stem_analysis::{JobState, StemJobs},
+    stem_analysis::JobState,
     stems_http, tokens_http,
     upload::upload,
 };
@@ -156,7 +156,10 @@ async fn recordings(
             .map_err(|_| ApiError::Internal)?;
         for entry in &mut entries {
             entry.has_stems = split.contains(&entry.recording.id);
-            entry.split_progress = split_progress(app.stem_jobs.as_deref(), entry.recording.id);
+            let jobs = app.stem_jobs.as_deref();
+            let id = entry.recording.id;
+            entry.split_progress = progress(jobs.and_then(|jobs| jobs.split_state(id)));
+            entry.regions_progress = progress(jobs.and_then(|jobs| jobs.regions_state(id)));
         }
         Ok(entries)
     })
@@ -166,9 +169,9 @@ async fn recordings(
     }))
 }
 
-/// Where splitting the recording stands, for the list.
-fn split_progress(jobs: Option<&StemJobs>, id: RecordingId) -> AnalysisProgress {
-    match jobs.and_then(|jobs| jobs.split_state(id)) {
+/// Where a job for the stems of the recording stands, for the list.
+fn progress(state: Option<JobState>) -> AnalysisProgress {
+    match state {
         None => AnalysisProgress::None,
         Some(JobState::Queued) => AnalysisProgress::Queued,
         Some(JobState::Running(percent)) => AnalysisProgress::Running(percent),

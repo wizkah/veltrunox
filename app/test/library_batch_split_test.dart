@@ -48,15 +48,24 @@ class _Connected implements ConnectionSource {
   Future<void> reconnect() async {}
 }
 
-/// Recording 2 has Demucs stems already; every split is noted.
+/// Recording 2 has Demucs stems already, unless [sets] says otherwise; every
+/// split and every request for regions is noted.
 class _Splits implements MixerSource {
+  _Splits({
+    this.sets = const {
+      2: ['demucs4'],
+    },
+  });
+
+  final Map<int, List<String>> sets;
   final requested = <String>[];
 
   @override
   Future<StemOverview> stems(int recordingId) async => StemOverview(
     analysisAvailable: true,
     splitModels: const {'demucs4', 'bs4'},
-    sets: recordingId == 2 ? const ['demucs4'] : const [],
+    findsStructure: true,
+    sets: sets[recordingId] ?? const [],
   );
 
   @override
@@ -64,7 +73,8 @@ class _Splits implements MixerSource {
       requested.add('$recordingId ${model.name}');
 
   @override
-  Future<void> createRegions(int recordingId) async {}
+  Future<void> createRegions(int recordingId) async =>
+      requested.add('$recordingId regions');
   @override
   Future<LoadedWaveform?> waveform(int recordingId, int stem) async => null;
   @override
@@ -99,16 +109,20 @@ Future<_Splits> _show(
   WidgetTester tester, {
   double width = 1400,
   Rights rights = _manager,
+  _Splits? splits,
+  List<RecordingSummary>? recordings,
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final splits = _Splits();
+  splits ??= _Splits();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         playerSourceProvider.overrideWithValue(FakePlayerSource()),
-        recordingSourceProvider.overrideWithValue(_Recordings(_four)),
+        recordingSourceProvider.overrideWithValue(
+          _Recordings(recordings ?? _four),
+        ),
         mixerSourceProvider.overrideWithValue(splits),
         connectionSourceProvider.overrideWithValue(_Connected()),
         ...signedInAs(rights),
@@ -345,6 +359,97 @@ void main() {
     expect(
       LibraryTexts.splitFailed('stems_analysis_disk_full'),
       contains('Systemfestplatte fast voll'),
+    );
+  });
+
+  testWidgets('regions are created behind the splits where there are or will '
+      'be stems for them', (tester) async {
+    final splits = await _show(tester);
+    await tester.tap(find.text('Alpha'));
+    await _frames(tester);
+    await _clickWith(tester, 'Charlie', [LogicalKeyboardKey.shiftLeft]);
+
+    await tester.tap(find.text('Modelle wählen'));
+    await _frames(tester);
+    await tester.tap(find.text('Demucs: 4 Spuren'));
+    await tester.tap(find.text('Regionen erstellen'));
+    await _frames(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _frames(tester);
+
+    expect(find.text('Demucs: 4 Spuren + Regionen'), findsOneWidget);
+    await tester.tap(find.text('Aufteilen (6 Aufträge)'));
+    await _frames(tester);
+
+    expect(splits.requested, [
+      '1 demucs4',
+      '1 regions',
+      '2 regions',
+      '3 demucs4',
+      '3 regions',
+    ]);
+  });
+
+  testWidgets('regions alone skip recordings without stems for them', (
+    tester,
+  ) async {
+    final splits = await _show(
+      tester,
+      splits: _Splits(
+        sets: {
+          2: ['demucs6'],
+          3: ['vocals'],
+        },
+      ),
+    );
+    await tester.tap(find.text('Alpha'));
+    await _frames(tester);
+    await _clickWith(tester, 'Charlie', [LogicalKeyboardKey.shiftLeft]);
+
+    await tester.tap(find.text('Modelle wählen'));
+    await _frames(tester);
+    await tester.tap(find.text('Regionen erstellen'));
+    await _frames(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _frames(tester);
+
+    await tester.tap(find.text('Regionen erstellen (3 Aufträge)'));
+    await _frames(tester);
+
+    expect(splits.requested, ['2 regions']);
+    expect(
+      find.text(
+        '1 Auftrag eingereiht, 2 ohne Regionen (keine 4 oder 6 Spuren)',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('creating regions shows on its recording', (tester) async {
+    await _show(
+      tester,
+      recordings: const [
+        RecordingSummary(
+          id: 1,
+          title: 'Alpha',
+          regions: AnalysisInfo(status: AnalysisStatus.queued),
+        ),
+        RecordingSummary(
+          id: 2,
+          title: 'Bravo',
+          regions: AnalysisInfo(
+            status: AnalysisStatus.failed,
+            failure: 'stems_missing',
+          ),
+        ),
+      ],
+    );
+    expect(find.text('Regionen erstellen wartet …'), findsOneWidget);
+    expect(
+      find.text(
+        'Regionen erstellen fehlgeschlagen: Die Aufnahme hat keine Spuren.',
+      ),
+      findsOneWidget,
     );
   });
 }

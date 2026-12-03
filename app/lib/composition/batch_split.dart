@@ -48,20 +48,23 @@ class BatchSplit extends ConsumerWidget {
     final downloadable =
         ref.watch(modelsOfferedProvider(lacksModel && mayManageModels)).value ??
         false;
-    final chosen = ref.watch(batchSplitChoiceProvider);
+    final regionsOffered = offered && (overview?.findsStructure ?? false);
+    final choice = ref.watch(batchSplitChoiceProvider);
+    final choosing = ref.read(batchSplitChoiceProvider.notifier);
     return BatchSplitPanel(
       count: recordingIds.length,
       available: available,
-      chosen: chosen,
+      chosen: choice.models,
       offered: offered,
-      onToggle: connected
-          ? ref.read(batchSplitChoiceProvider.notifier).toggle
-          : null,
-      onSplit: connected && !lacksModel
+      regionsOffered: regionsOffered,
+      regions: choice.regions,
+      onToggle: connected ? choosing.toggle : null,
+      onToggleRegions: connected ? choosing.toggleRegions : null,
+      onSplit: connected && (!lacksModel || regionsOffered)
           ? () => BatchSplitActions(context, ref).split(recordingIds, {
-              for (final model in chosen)
+              for (final model in choice.models)
                 if (available.contains(model.name)) model,
-            })
+            }, regions: regionsOffered && choice.regions)
           : null,
       onClear: ref.read(librarySelectionProvider.notifier).clear,
       busy: ref.watch(batchSplitBusyProvider),
@@ -73,14 +76,20 @@ class BatchSplit extends ConsumerWidget {
 }
 
 /// Queues one split per recording and model, leaves out the models whose
-/// stems a recording has already and says what came of it.
+/// stems a recording has already, then, if asked, creating regions where
+/// there are or will be stems with drums, bass and vocals, and says what came
+/// of it.
 class BatchSplitActions {
   const BatchSplitActions(this.context, this.ref);
 
   final BuildContext context;
   final WidgetRef ref;
 
-  Future<void> split(List<int> recordingIds, Set<SplitModel> models) async {
+  Future<void> split(
+    List<int> recordingIds,
+    Set<SplitModel> models, {
+    bool regions = false,
+  }) async {
     final source = ref.read(mixerSourceProvider);
     final busy = ref.read(batchSplitBusyProvider.notifier);
     final container = ProviderScope.containerOf(context, listen: false);
@@ -92,6 +101,7 @@ class BatchSplitActions {
     var queued = 0;
     var skipped = 0;
     var failed = 0;
+    var withoutStems = 0;
     ServerReason? reason;
     busy.set(true);
     try {
@@ -100,10 +110,11 @@ class BatchSplitActions {
         try {
           existing = (await source.stems(id)).sets.toSet();
         } on StemFailure catch (failure) {
-          failed += ordered.length;
+          failed += ordered.length + (regions ? 1 : 0);
           reason = failure.reason;
           continue;
         }
+        var structured = existing.any(_showsStructure);
         for (final model in ordered) {
           if (existing.contains(model.name)) {
             skipped++;
@@ -112,10 +123,24 @@ class BatchSplitActions {
           try {
             await source.split(id, model);
             queued++;
+            structured = structured || _showsStructure(model.name);
           } on StemFailure catch (failure) {
             failed++;
             reason = failure.reason;
           }
+        }
+        if (!regions) continue;
+        if (!structured) {
+          withoutStems++;
+          continue;
+        }
+        try {
+          // Queued behind the splits, it finds the structure in their stems.
+          await source.createRegions(id);
+          queued++;
+        } on StemFailure catch (failure) {
+          failed++;
+          reason = failure.reason;
         }
       }
     } finally {
@@ -129,6 +154,7 @@ class BatchSplitActions {
       queued: queued,
       skipped: skipped,
       failed: failed,
+      withoutStems: withoutStems,
     );
     final why = reason;
     messenger.showSnackBar(
@@ -140,4 +166,7 @@ class BatchSplitActions {
       ),
     );
   }
+
+  /// Every set but that of the vocals alone has drums, bass and vocals.
+  static bool _showsStructure(String set) => set != SplitModel.vocals.name;
 }

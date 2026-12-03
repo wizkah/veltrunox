@@ -3210,6 +3210,9 @@ impl SseDecode for crate::api::RecordingItem {
         let mut var_splitState = <crate::api::AnalysisState>::sse_decode(deserializer);
         let mut var_splitPercent = <u8>::sse_decode(deserializer);
         let mut var_splitFailure = <Option<String>>::sse_decode(deserializer);
+        let mut var_regionsState = <crate::api::AnalysisState>::sse_decode(deserializer);
+        let mut var_regionsPercent = <u8>::sse_decode(deserializer);
+        let mut var_regionsFailure = <Option<String>>::sse_decode(deserializer);
         return crate::api::RecordingItem {
             id: var_id,
             title: var_title,
@@ -3222,6 +3225,9 @@ impl SseDecode for crate::api::RecordingItem {
             split_state: var_splitState,
             split_percent: var_splitPercent,
             split_failure: var_splitFailure,
+            regions_state: var_regionsState,
+            regions_percent: var_regionsPercent,
+            regions_failure: var_regionsFailure,
         };
     }
 }
@@ -3455,6 +3461,7 @@ impl SseDecode for crate::api::StemOverviewItem {
         let mut var_selected = <Option<String>>::sse_decode(deserializer);
         let mut var_splitModels = <Vec<String>>::sse_decode(deserializer);
         let mut var_regionsAvailable = <bool>::sse_decode(deserializer);
+        let mut var_findsStructure = <bool>::sse_decode(deserializer);
         return crate::api::StemOverviewItem {
             stems: var_stems,
             analysis_available: var_analysisAvailable,
@@ -3466,6 +3473,7 @@ impl SseDecode for crate::api::StemOverviewItem {
             selected: var_selected,
             split_models: var_splitModels,
             regions_available: var_regionsAvailable,
+            finds_structure: var_findsStructure,
         };
     }
 }
@@ -4255,6 +4263,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::RecordingItem {
             self.split_state.into_into_dart().into_dart(),
             self.split_percent.into_into_dart().into_dart(),
             self.split_failure.into_into_dart().into_dart(),
+            self.regions_state.into_into_dart().into_dart(),
+            self.regions_percent.into_into_dart().into_dart(),
+            self.regions_failure.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4516,6 +4527,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::StemOverviewItem {
             self.selected.into_into_dart().into_dart(),
             self.split_models.into_into_dart().into_dart(),
             self.regions_available.into_into_dart().into_dart(),
+            self.finds_structure.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5356,6 +5368,9 @@ impl SseEncode for crate::api::RecordingItem {
         <crate::api::AnalysisState>::sse_encode(self.split_state, serializer);
         <u8>::sse_encode(self.split_percent, serializer);
         <Option<String>>::sse_encode(self.split_failure, serializer);
+        <crate::api::AnalysisState>::sse_encode(self.regions_state, serializer);
+        <u8>::sse_encode(self.regions_percent, serializer);
+        <Option<String>>::sse_encode(self.regions_failure, serializer);
     }
 }
 
@@ -5541,6 +5556,7 @@ impl SseEncode for crate::api::StemOverviewItem {
         <Option<String>>::sse_encode(self.selected, serializer);
         <Vec<String>>::sse_encode(self.split_models, serializer);
         <bool>::sse_encode(self.regions_available, serializer);
+        <bool>::sse_encode(self.finds_structure, serializer);
     }
 }
 

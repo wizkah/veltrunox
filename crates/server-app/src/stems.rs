@@ -148,6 +148,27 @@ impl StemService {
         Ok(count)
     }
 
+    /// The set to find the song structure in: the selected one if it has drums, bass and
+    /// vocals, else another set of the recording that has them, else the selected one as it
+    /// is; `None` without stems.
+    pub fn structure_set(&self, id: RecordingId) -> Result<Option<StemSet>, StorageError> {
+        let selected = self.stems.stem_set(id)?;
+        if shows_structure(&selected) {
+            return Ok(Some(selected));
+        }
+        for source in self.stems.stem_sources(id)?.all {
+            if source == selected.source {
+                continue;
+            }
+            if let Some(set) = self.stems.stem_set_of(id, &source)?
+                && shows_structure(&set)
+            {
+                return Ok(Some(set));
+            }
+        }
+        Ok((!selected.stems.is_empty()).then_some(selected))
+    }
+
     pub fn recordings_with_stems(&self) -> Result<Vec<RecordingId>, StorageError> {
         self.stems.recordings_with_stems()
     }
@@ -186,4 +207,12 @@ fn checked_length(set: &StemSet, recording: Option<Millis>) -> Result<Millis, St
         .iter()
         .all(|stem| stem.length.value().abs_diff(length.value()) <= LENGTH_TOLERANCE_MS);
     fits.then_some(length).ok_or(StemError::LengthMismatch)
+}
+
+/// The structure is found in the drums, the bass and the vocals, with the rest beside them;
+/// a set of the vocals alone does not show it.
+fn shows_structure(set: &StemSet) -> bool {
+    ["drums", "bass", "vocals"]
+        .iter()
+        .all(|name| set.stems.iter().any(|stem| stem.name.as_str() == *name))
 }

@@ -54,6 +54,10 @@ pub struct RecordingItem {
     pub split_percent: u8,
     /// Why splitting failed; only set in the state `Failed`.
     pub split_failure: Option<String>,
+    /// Where finding regions in its stems stands, as [`Self::split_state`].
+    pub regions_state: AnalysisState,
+    pub regions_percent: u8,
+    pub regions_failure: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,6 +104,8 @@ impl From<&LibraryEntry> for RecordingItem {
         let (analysis_state, analysis_percent, analysis_failure) =
             progress_parts(&entry.analysis.progress);
         let (split_state, split_percent, split_failure) = progress_parts(&entry.split_progress);
+        let (regions_state, regions_percent, regions_failure) =
+            progress_parts(&entry.regions_progress);
         Self {
             has_stems: entry.has_stems,
             id: entry.recording.id.value(),
@@ -110,6 +116,9 @@ impl From<&LibraryEntry> for RecordingItem {
             split_state,
             split_percent,
             split_failure,
+            regions_state,
+            regions_percent,
+            regions_failure,
             analysis_failure,
             analysis: entry.analysis.result.map(|found| AnalysisValues {
                 tuning_hz: found.tuning.hertz(),
@@ -205,6 +214,8 @@ pub struct StemOverviewItem {
     pub split_models: Vec<String>,
     /// Whether regions can be created from the listed stems.
     pub regions_available: bool,
+    /// Whether the server can find the structure of a recording in its stems at all.
+    pub finds_structure: bool,
 }
 
 /// One model of the analysis the server can download.
@@ -355,6 +366,7 @@ pub async fn recording_stems(
         selected: overview.selected,
         split_models: overview.split_models,
         regions_available: overview.regions_available,
+        finds_structure: overview.finds_structure,
     })
 }
 

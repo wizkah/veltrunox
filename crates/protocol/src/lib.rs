@@ -566,6 +566,9 @@ pub struct RecordingSummaryDto {
     /// Where splitting it into stems stands; left out while nothing is planned.
     #[serde(default, skip_serializing_if = "AnalysisProgressDto::is_none")]
     pub split_progress: AnalysisProgressDto,
+    /// Where finding regions in its stems stands; left out while nothing is planned.
+    #[serde(default, skip_serializing_if = "AnalysisProgressDto::is_none")]
+    pub regions_progress: AnalysisProgressDto,
 }
 
 impl AnalysisProgressDto {
@@ -598,6 +601,7 @@ mod tests {
             recordings: vec![RecordingSummaryDto {
                 has_stems: false,
                 split_progress: AnalysisProgressDto::None,
+                regions_progress: AnalysisProgressDto::None,
                 id: 1,
                 title: "Intro".into(),
                 length_ms: Some(61_000),

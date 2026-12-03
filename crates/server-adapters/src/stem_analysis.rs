@@ -18,7 +18,7 @@ use veltrunox_core::GRAPHICS_CARD_VARIABLE;
 use veltrunox_core::{CatalogueModel, RecordingId, SplitModel};
 use veltrunox_server_app::{
     MediaCatalog, PlaybackBroadcast, PlaybackService, RecordingRepository, SeparationError,
-    StemRepository, StemSeparator, StemService,
+    StemRepository, StemSeparator, StemService, StemSet, Structure,
 };
 
 /// The configured program: `PROGRAM INPUT OUTPUT.zip TITLE` splits with its
@@ -503,6 +503,12 @@ impl StemJobs {
             .map(|job| job.state)
     }
 
+    /// The job of the recording that finds its structure, chosen as in [`Self::state`].
+    pub fn regions_state(&self, id: RecordingId) -> Option<JobState> {
+        self.shown(id, |task| task == StemTask::Regions)
+            .map(|job| job.state)
+    }
+
     fn shown(&self, id: RecordingId, of: impl Fn(StemTask) -> bool) -> Option<Job> {
         let states = lock(&self.states);
         let jobs: Vec<&Job> = states.get(&id)?.iter().filter(|job| of(job.task)).collect();
@@ -622,8 +628,16 @@ fn create_regions(
 ) -> Result<(), &'static str> {
     let set = context
         .stems
-        .stem_set(id)
-        .map_err(|error| failed("storage_failed")(error.to_string()))?;
+        .structure_set(id)
+        .map_err(|error| failed("storage_failed")(error.to_string()))?
+        .ok_or("stems_missing")?;
+    if let Some((structure, analysis)) = stored_structure(&set) {
+        return context
+            .stems
+            .add_structure(id, &set, &structure, analysis)
+            .map(|_| ())
+            .map_err(|error| failed("stems_analysis_failed")(error.to_string()));
+    }
     let stems: Vec<(&str, &Path)> = set
         .stems
         .iter()
@@ -642,6 +656,14 @@ fn create_regions(
         .add_structure(id, &set, &structure, &analysis)
         .map(|_| ())
         .map_err(|error| failed("stems_analysis_failed")(error.to_string()))
+}
+
+/// The structure the set came with, with the analysis it was read from, if it has sections
+/// that regions can be made from.
+pub(crate) fn stored_structure(set: &StemSet) -> Option<(Structure, &str)> {
+    let analysis = set.analysis.as_deref()?;
+    let structure = read_structure(analysis).ok()?;
+    (!structure.sections.is_empty()).then_some((structure, analysis))
 }
 
 #[cfg(test)]

@@ -30,6 +30,23 @@ abstract final class LibraryTexts {
     return tr('Aufteilen fehlgeschlagen: $shown', 'Split failed: $shown');
   }
 
+  static String get regionsQueued =>
+      tr('Regionen erstellen wartet …', 'Creating regions waits …');
+  static String regionsRunning(int percent) => tr(
+    'Regionen werden erstellt … $percent %',
+    'Creating regions … $percent %',
+  );
+  static String regionsFailed(String? code) {
+    final shown = code == null ? null : knownReasonText(ServerReason(code));
+    if (shown == null) {
+      return tr('Regionen erstellen fehlgeschlagen', 'Creating regions failed');
+    }
+    return tr(
+      'Regionen erstellen fehlgeschlagen: $shown',
+      'Creating regions failed: $shown',
+    );
+  }
+
   static String get search =>
       tr('Suchen: Titel, Tonart, Tempo', 'Search: title, key, tempo');
   static String get clearSearch => tr('Suche löschen', 'Clear search');
