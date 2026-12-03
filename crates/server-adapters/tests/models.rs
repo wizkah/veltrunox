@@ -19,7 +19,8 @@ use veltrunox_server_adapters::{
     SystemClock, SystemWallClock, router,
 };
 use veltrunox_server_app::{
-    AccountService, MediaCatalog, RecordingRepository, SessionTokens, StemSeparator,
+    AccountService, MediaCatalog, RecordingRepository, SeparationError, SessionTokens,
+    StemSeparator,
 };
 
 const SPLIT: SplitModel = SplitModel::DemucsFour;
@@ -230,9 +231,9 @@ impl StemSeparator for Busy {
         _model: SplitModel,
         _package: &Path,
         _report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         let _ = self.0.lock().unwrap().recv_timeout(Duration::from_secs(20));
-        Err("stopped".to_owned())
+        Err("stopped".into())
     }
 
     fn find_structure(
@@ -240,8 +241,8 @@ impl StemSeparator for Busy {
         _stems: &[(&str, &Path)],
         _output: &Path,
         _report: &dyn Fn(u8),
-    ) -> Result<(), String> {
-        Err("not asked".to_owned())
+    ) -> Result<(), SeparationError> {
+        Err("not asked".into())
     }
 }
 

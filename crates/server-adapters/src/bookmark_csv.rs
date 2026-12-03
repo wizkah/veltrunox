@@ -213,6 +213,8 @@ mod tests {
             recordings: vec![ExportedRecordingDto {
                 recording: RecordingSummaryDto {
                     has_stems: false,
+                    split_progress: AnalysisProgressDto::None,
+                    regions_progress: AnalysisProgressDto::None,
                     id: 3,
                     title: "Song".into(),
                     length_ms: None,

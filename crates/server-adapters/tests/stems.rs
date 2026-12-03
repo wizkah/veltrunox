@@ -16,7 +16,7 @@ use veltrunox_core::{Intent, RecordingId, SplitModel};
 use veltrunox_server_adapters::{
     AppState, SqliteStore, StemStore, SystemClock, UploadStore, router,
 };
-use veltrunox_server_app::StemSeparator;
+use veltrunox_server_app::{SeparationError, StemSeparator};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const LOW: &[u8] = include_bytes!("fixtures/stem-110.ogg");
@@ -55,9 +55,14 @@ async fn server(name: &str) -> Server {
     server_with(name, None).await
 }
 
-/// Writes the package it was prepared with, as the analysis program would.
+/// Writes the package it was prepared with, as the analysis program would. While a test
+/// sets [`Prepared::hold`], splitting waits.
+#[derive(Default)]
 struct Prepared {
     package: std::sync::Mutex<Vec<u8>>,
+    hold: std::sync::atomic::AtomicBool,
+    /// The names of the stems the structure was last looked for in.
+    structure_stems: std::sync::Mutex<Vec<String>>,
 }
 
 impl StemSeparator for Prepared {
@@ -76,13 +81,16 @@ impl StemSeparator for Prepared {
         _model: SplitModel,
         package: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         report(50);
+        while self.hold.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let bytes = self.package.lock().unwrap().clone();
         if bytes.is_empty() {
-            return Err("nothing prepared".to_owned());
+            return Err("nothing prepared".into());
         }
-        std::fs::write(package, bytes).map_err(|error| error.to_string())
+        std::fs::write(package, bytes).map_err(|error| error.to_string().into())
     }
 
     fn find_structure(
@@ -90,14 +98,16 @@ impl StemSeparator for Prepared {
         stems: &[(&str, &Path)],
         output: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         report(50);
         assert!(stems.iter().all(|(_, path)| path.exists()));
+        *self.structure_stems.lock().unwrap() =
+            stems.iter().map(|(name, _)| (*name).to_owned()).collect();
         std::fs::write(
             output,
             r#"{"sections":[{"start_ms":0,"end_ms":400,"label":"outro"}]}"#,
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string().into())
     }
 }
 
@@ -337,9 +347,7 @@ async fn the_client_adapter_imports_lists_exports_and_removes() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_analysis_job_gives_the_recording_what_the_program_wrote() {
-    let separator = Arc::new(Prepared {
-        package: Default::default(),
-    });
+    let separator = Arc::new(Prepared::default());
     let server = server_with("analysis", Some(separator.clone())).await;
     *separator.package.lock().unwrap() = two_stems(&server.hash);
     let link = HttpServerLink::new(&server.url);
@@ -377,6 +385,126 @@ async fn an_analysis_job_gives_the_recording_what_the_program_wrote() {
     assert_eq!(failed.stems.len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn splits_with_several_models_wait_in_turn_and_show_in_the_list() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("queued", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let listed = format!("{}/api/v1/recordings", server.url);
+    let progress = || async {
+        json_of(&get(listed.clone()).await.1)["recordings"][0]["split_progress"].clone()
+    };
+    assert_eq!(progress().await, Value::Null);
+
+    separator
+        .hold
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    for model in [
+        SplitModel::DemucsFour,
+        SplitModel::RoformerFour,
+        SplitModel::DemucsFour,
+    ] {
+        link.request_stem_analysis(id, model).await.unwrap();
+    }
+    assert!(matches!(
+        progress().await["state"].as_str(),
+        Some("queued" | "running")
+    ));
+    *separator.package.lock().unwrap() = two_stems(&server.hash);
+    separator
+        .hold
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+
+    assert_eq!(wait_for_job(&link, id).await.job, StemJob::None);
+    let mut sets = link.fetch_stems(id).await.unwrap().sets;
+    sets.sort();
+    assert_eq!(sets, ["bs4", "demucs4"]);
+    assert_eq!(progress().await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn regions_asked_for_while_a_split_waits_come_from_its_stems() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("regions-behind", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let listed = format!("{}/api/v1/recordings", server.url);
+    let progress = |field: &'static str| {
+        let listed = listed.clone();
+        async move { json_of(&get(listed).await.1)["recordings"][0][field].clone() }
+    };
+    // Without stems and without a split there is nothing to find it in.
+    assert!(link.request_stem_regions(id).await.is_err());
+
+    let hold = |on| {
+        separator
+            .hold
+            .store(on, std::sync::atomic::Ordering::SeqCst)
+    };
+    hold(true);
+    let full = [
+        ("drums", "stems/d.ogg", LOW),
+        ("bass", "stems/b.ogg", LOW),
+        ("vocals", "stems/v.ogg", HIGH),
+        ("other", "stems/o.ogg", HIGH),
+    ];
+    *separator.package.lock().unwrap() = package(&server.hash, &full, Value::Null);
+    link.request_stem_analysis(id, SplitModel::RoformerFour)
+        .await
+        .unwrap();
+    link.request_stem_regions(id).await.unwrap();
+    assert_eq!(progress("regions_progress").await["state"], "queued");
+    hold(false);
+    assert_eq!(wait_for_job(&link, id).await.job, StemJob::None);
+    let regions = json_of(&get(format!("{listed}/{}/bookmarks", server.id)).await.1);
+    assert_eq!(regions["regions"][0]["name"], "Outro 1");
+    assert_eq!(progress("regions_progress").await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn regions_are_looked_for_in_a_set_with_drums_bass_and_vocals() {
+    let separator = Arc::new(Prepared::default());
+    let server = server_with("regions-set", Some(separator.clone())).await;
+    let link = HttpServerLink::new(&server.url);
+    let id = RecordingId::new(server.id);
+    let split = |files: &[(&str, &str, &[u8])], model| {
+        *separator.package.lock().unwrap() = package(&server.hash, files, Value::Null);
+        let link = &link;
+        async move {
+            link.request_stem_analysis(id, model).await.unwrap();
+            wait_for_job(link, id).await
+        }
+    };
+    split(
+        &[
+            ("drums", "stems/d.ogg", LOW),
+            ("bass", "stems/b.ogg", LOW),
+            ("vocals", "stems/v.ogg", HIGH),
+            ("other", "stems/o.ogg", HIGH),
+        ],
+        SplitModel::RoformerFour,
+    )
+    .await;
+    let selected = split(
+        &[
+            ("vocals", "stems/v.ogg", HIGH),
+            ("other", "stems/o.ogg", LOW),
+        ],
+        SplitModel::Vocals,
+    )
+    .await
+    .selected;
+    assert_eq!(selected.as_deref(), Some("vocals"));
+
+    link.request_stem_regions(id).await.unwrap();
+    wait_for_job(&link, id).await;
+    assert_eq!(
+        *separator.structure_stems.lock().unwrap(),
+        ["drums", "bass", "vocals", "other"]
+    );
+}
+
 async fn wait_for_job(link: &HttpServerLink, id: RecordingId) -> StemOverview {
     for _ in 0..500 {
         let overview = link.fetch_stems(id).await.unwrap();
@@ -390,9 +518,7 @@ async fn wait_for_job(link: &HttpServerLink, id: RecordingId) -> StemOverview {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn regions_come_from_the_stored_structure_or_else_from_the_program() {
-    let separator = Arc::new(Prepared {
-        package: Default::default(),
-    });
+    let separator = Arc::new(Prepared::default());
     let server = server_with("regions", Some(separator)).await;
     let link = HttpServerLink::new(&server.url);
     let id = RecordingId::new(server.id);

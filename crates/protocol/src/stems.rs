@@ -101,6 +101,10 @@ pub struct StemListDto {
     /// Whether regions can be created from the listed stems.
     #[serde(default)]
     pub regions_available: bool,
+    /// Whether the server can find the structure of a recording in its stems at all, so
+    /// also once a split has made them.
+    #[serde(default)]
+    pub finds_structure: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

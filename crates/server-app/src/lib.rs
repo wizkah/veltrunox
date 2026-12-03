@@ -21,8 +21,9 @@ pub use ports::{
     AnalysisFailure, AnalysisRepository, ApiTokenRecord, ApiTokenRepository, BookmarkError,
     BookmarkRepository, Clock, HashFailure, MediaCatalog, ModelStore, Owned, PasswordHasher,
     PlaybackBroadcast, RecordingAnalyzer, RecordingLengths, RecordingRepository, RecordingScan,
-    SessionRepository, SessionTokens, Stem, StemRepository, StemSeparator, StemSet, StemSources,
-    StorageError, UserRecord, UserRepository, UserStoreError, WallClock, WaveformRepository,
+    SeparationError, SessionRepository, SessionTokens, Stem, StemRepository, StemSeparator,
+    StemSet, StemSources, StorageError, UserRecord, UserRepository, UserStoreError, WallClock,
+    WaveformRepository,
 };
 pub use stems::{ImportedStems, StemError, StemService, Structure};
 

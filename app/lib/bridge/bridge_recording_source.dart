@@ -105,19 +105,31 @@ class BridgeRecordingSource implements RecordingSource {
     }
   }
 
+  static AnalysisStatus _status(rust.AnalysisState state) => switch (state) {
+    rust.AnalysisState.none => AnalysisStatus.none,
+    rust.AnalysisState.queued => AnalysisStatus.queued,
+    rust.AnalysisState.running => AnalysisStatus.running,
+    rust.AnalysisState.failed => AnalysisStatus.failed,
+    rust.AnalysisState.done => AnalysisStatus.done,
+  };
+
   static RecordingSummary _summary(rust.RecordingItem item) => RecordingSummary(
     id: item.id.toInt(),
     title: item.title,
     hasStems: item.hasStems,
+    split: AnalysisInfo(
+      status: _status(item.splitState),
+      percent: item.splitPercent,
+      failure: item.splitFailure,
+    ),
+    regions: AnalysisInfo(
+      status: _status(item.regionsState),
+      percent: item.regionsPercent,
+      failure: item.regionsFailure,
+    ),
     lengthMs: item.lengthMs?.toInt(),
     analysis: AnalysisInfo(
-      status: switch (item.analysisState) {
-        rust.AnalysisState.none => AnalysisStatus.none,
-        rust.AnalysisState.queued => AnalysisStatus.queued,
-        rust.AnalysisState.running => AnalysisStatus.running,
-        rust.AnalysisState.failed => AnalysisStatus.failed,
-        rust.AnalysisState.done => AnalysisStatus.done,
-      },
+      status: _status(item.analysisState),
       percent: item.analysisPercent,
       failure: item.analysisFailure,
       values: item.analysis.let(

@@ -8,6 +8,8 @@ class RecordingSummary {
     this.lengthMs,
     this.analysis = const AnalysisInfo(),
     this.hasStems = false,
+    this.split = const AnalysisInfo(),
+    this.regions = const AnalysisInfo(),
   });
 
   final int id;
@@ -19,4 +21,16 @@ class RecordingSummary {
 
   /// Whether it has been split into stems.
   final bool hasStems;
+
+  /// Where splitting it into stems stands; it carries no values and is never
+  /// [AnalysisStatus.done].
+  final AnalysisInfo split;
+
+  /// Where finding regions in its stems stands, as [split].
+  final AnalysisInfo regions;
+
+  /// Whether a job for its stems waits, runs or has failed.
+  bool get stemJobShown =>
+      split.status != AnalysisStatus.none ||
+      regions.status != AnalysisStatus.none;
 }

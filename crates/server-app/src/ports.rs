@@ -81,6 +81,12 @@ pub struct StemSources {
 pub trait StemRepository: Send + Sync {
     /// The selected set; empty if the recording has no stems or does not exist.
     fn stem_set(&self, id: RecordingId) -> Result<StemSet, StorageError>;
+    /// The recording's set from `source`, if it has one.
+    fn stem_set_of(
+        &self,
+        id: RecordingId,
+        source: &StemSource,
+    ) -> Result<Option<StemSet>, StorageError>;
     fn stem_sources(&self, id: RecordingId) -> Result<StemSources, StorageError>;
     /// Adds the set or replaces the one of its source, and selects it.
     fn put_stem_set(&self, id: RecordingId, set: &StemSet) -> Result<(), StorageError>;
@@ -115,6 +121,30 @@ pub trait ModelStore: Send + Sync {
     fn set_graphics_card_enabled(&self, enabled: bool) -> Result<(), StorageError>;
 }
 
+/// Why the analysis program did not finish its work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeparationError {
+    /// It stopped itself before the machine ran out of memory.
+    OutOfMemory,
+    /// It stopped itself because the system disk, which holds the swap files, is nearly
+    /// full.
+    DiskFull,
+    /// Anything else, described for the log.
+    Failed(String),
+}
+
+impl From<String> for SeparationError {
+    fn from(detail: String) -> Self {
+        Self::Failed(detail)
+    }
+}
+
+impl From<&str> for SeparationError {
+    fn from(detail: &str) -> Self {
+        Self::Failed(detail.to_owned())
+    }
+}
+
 /// Port: separates an audio file into stems and finds the structure of a recording from its
 /// stems (ADR-015). Both run for minutes and block.
 pub trait StemSeparator: Send + Sync {
@@ -124,8 +154,7 @@ pub trait StemSeparator: Send + Sync {
     /// Whether it can find the structure of a recording.
     fn finds_structure(&self) -> bool;
 
-    /// `report` is told how far it has come in percent. `Err` describes what went wrong,
-    /// for the log.
+    /// `report` is told how far it has come in percent.
     fn separate(
         &self,
         audio: &Path,
@@ -133,7 +162,7 @@ pub trait StemSeparator: Send + Sync {
         model: SplitModel,
         package: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String>;
+    ) -> Result<(), SeparationError>;
 
     /// Writes what it finds in the named stem files to `output`, as the analysis part of a
     /// package manifest. Reports and fails like `separate`.
@@ -142,7 +171,7 @@ pub trait StemSeparator: Send + Sync {
         stems: &[(&str, &Path)],
         output: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String>;
+    ) -> Result<(), SeparationError>;
 }
 
 /// Port: stored analysis results. A new result replaces the old one.

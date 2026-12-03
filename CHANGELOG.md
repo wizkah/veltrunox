@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Library: several recordings can be chosen with Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A or by dragging a frame with the mouse (with Ctrl/Cmd it adds). For two or more, the details give way to “Split” with a drop-down of models to tick: one job per recording and model, models whose stems a recording has are skipped. Each recording shows its split waiting, running or failed.
+- Library: the drop-down for several recordings also offers “Create regions”. It is queued per recording behind its splits, and only where a set of four or six stems exists or is being made; the others are counted as skipped. The server queues a request for regions while a split of the recording waits or runs, looks for the structure in the selected set or else in one with drums, bass and vocals, and names `regions_progress` in the recording list and `finds_structure` in the stem list.
+- A split or structure analysis that the analysis program stops before the machine runs out of memory or disk now says so: new failure codes `stems_analysis_out_of_memory` and `stems_analysis_disk_full` instead of `stems_analysis_failed`. The program's error output is passed on to the server's.
+- Server: split jobs for a recording wait behind each other instead of being dropped while one runs; the same job is not queued twice. The recording list names `split_progress` while a split waits, runs or has failed.
 - The analysis program also splits with `mel4` (Mel-Band RoFormer, four stems, Apache-2.0, 3.8 GB), so no model needs Python any more.
 - The models of the analysis moved from the account menu into the settings behind the gear icon, which now also appears for an admin in the browser.
 - Graphics card in the settings: on Windows and Linux with an NVIDIA driver the admin downloads the CUDA libraries (about 1.3 or 1.6 GB, NVIDIA’s terms) and switches their use for Demucs on and off. New: `PUT /api/v1/graphics-card`, and the model list names `graphics_card`.
