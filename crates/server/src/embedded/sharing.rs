@@ -4,7 +4,7 @@
 use super::{Places, SharingError, SharingSettings};
 use crate::{
     config::{Config, TlsMode},
-    serve::listen,
+    serve::{bind_any, serve_on},
     tls, web,
 };
 use std::io;
@@ -49,12 +49,12 @@ impl Sharing {
             .enable_all()
             .build()
             .map_err(|error| failed(&error))?;
-        let (address, serving) = listen(&format!("0.0.0.0:{}", wanted.port), routes, tls).map_err(
-            |error| match error.kind() {
+        let (address, serving) = bind_any(wanted.port)
+            .and_then(|listener| serve_on(listener, routes, tls))
+            .map_err(|error| match error.kind() {
                 io::ErrorKind::AddrInUse => SharingError::PortInUse,
                 _ => failed(&error),
-            },
-        )?;
+            })?;
         runtime.spawn(async move {
             if let Err(error) = serving.await {
                 eprintln!("the network endpoint stopped: {error}");
