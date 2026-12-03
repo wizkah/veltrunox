@@ -534,21 +534,21 @@ A recording is playable while its analysis runs (D-20). Until the analysis deliv
 
 ### 8.5 Choosing several recordings and splitting them [B for the behaviour, V for the arrangement]
 
-Several recordings are split in one step from the library. Choosing several is meant for a computer with mouse and keyboard; touch keeps the single choice of section 8.3.
+Several recordings are split, and regions created for them, in one step from the library. Choosing several is meant for a computer with mouse and keyboard; touch keeps the single choice of section 8.3.
 
 - [B] A plain click chooses one recording and shows its details. Ctrl+click (Cmd+click on a Mac) adds or removes one; Shift+click chooses the range from the last clicked recording; both keys together add the range. Ctrl+A (Cmd+A) chooses all listed recordings, Escape none.
 - [B] Dragging a frame with the mouse over the list chooses the rows it touches; with Ctrl (Cmd) held it adds to what is chosen. The list scrolls while the pointer stays near its top or bottom edge.
 - [B] Only listed recordings count: a search or filter that hides a chosen recording leaves it out of the action.
 - [V] Chosen recordings are outlined like the one whose details are shown. With two or more chosen, the **selection panel** takes the place of the details; where the details have no panel of their own, it stands above the list.
-- [B] The selection panel names how many recordings are chosen and offers to clear the choice. For those allowed to split (section 4.3), with an analysis program set up, it offers a drop-down of the models the server can split with now, each named with its stems and ticked independently, and "Split" with the number of jobs. Without a usable model it says why, as in section 5.7.
-- [B] "Split" queues one job per recording and model; the jobs run one after another. A model whose stem set a recording has already is skipped for that recording; nothing is replaced. A notice says how many jobs were queued, skipped and refused.
-- [B] Each recording shows in the list and in its details whether its split waits, runs (with progress) or has failed, in words.
+- [B] The selection panel names how many recordings are chosen and offers to clear the choice. For those allowed to split (section 4.3), with an analysis program set up, it offers a drop-down of the models the server can split with now, each named with its stems and ticked independently, and "Split" with the number of jobs. Where the server can find the song structure, the drop-down also offers "Create regions", set apart below the models and ticked on its own; ticked alone, the action reads "Create regions" with the number of jobs. Without a usable model it says why, as in section 5.7; "Create regions" stays available.
+- [B] "Split" queues one job per recording and model; the jobs run one after another. A model whose stem set a recording has already is skipped for that recording; nothing is replaced. With "Create regions" ticked, each recording also gets one job for its regions, queued behind its splits; it is skipped for a recording that has no stem set with drums, bass and vocals (four or six stems) and gets none in this step. A notice says how many jobs were queued, skipped and refused, and how many recordings got no regions.
+- [B] Each recording shows in the list and in its details whether its split waits, runs (with progress) or has failed, in words; while no split is shown, the same for creating its regions.
 
 ```text
 ┌──────────────────────────────────────────┬───────────────────────────┐
 │ ▶ Back to …      (chosen)                │ ☑ 3 recordings selected ✕ │
-│ ▶ Tight Verse    (chosen) Splitting 34 % │ [Demucs: 4 stems, … ▾]    │
-│ ▶ New Groove     (chosen)                │ [Split (6 jobs)]          │
+│ ▶ Tight Verse    (chosen) Splitting 34 % │ [2 models + regions ▾]    │
+│ ▶ New Groove     (chosen)                │ [Split (9 jobs)]          │
 │ ▶ Late Night                             │ One job per recording …   │
 └──────────────────────────────────────────┴───────────────────────────┘
 ```
@@ -665,10 +665,10 @@ Rules [V]:
 | `SliderControl` | normal/dragging/disabled | tempo, volume; no too-small handles |
 | `ConnectionStatus` | connected/connecting/reconnecting/disconnected | live connection display |
 | `ActivityStatus` | idle/loading/progress/success/error | upload and analysis progress |
-| `RecordingListItem` | normal/selected/chosen/analysing/splitting/unavailable | title, values, split state, direct play action |
+| `RecordingListItem` | normal/selected/chosen/analysing/splitting/creating regions/unavailable | title, values, split or regions state, direct play action |
 | `SelectionFrame` | idle/dragging | mouse frame over the list that chooses rows |
-| `SelectionPanel` | count only/splittable/no model/queuing | several chosen recordings, models to split with, "Split" |
-| `ModelChoiceMenu` | closed/open/disabled | models ticked independently in a drop-down |
+| `SelectionPanel` | count only/splittable/no model/queuing | several chosen recordings, models to split with, regions, "Split" |
+| `ModelChoiceMenu` | closed/open/disabled | models and "Create regions" ticked independently in a drop-down |
 | `RecordingDetails` | read/edit | data and management actions |
 | `TransportBar` | no recording/loaded/offline; one row/two rows/mobile | loaded recording and global playback controls on every main page |
 | `TransportControls` | stopped/playing/paused | playback control |
@@ -808,6 +808,7 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-47 | Choose recordings with Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A and a dragged frame, with and without Ctrl/Cmd | The chosen ones are outlined; from two on the selection panel names their number; Escape clears it |
 | UI-AC-48 | Tick two models for three recordings, one of which has stems of one model, and split | Five jobs are queued and one skipped; the notice says so; nothing is replaced |
 | UI-AC-49 | Look at the library while jobs wait and run | Each affected recording shows its split waiting or running with progress; a failure is named in words |
+| UI-AC-50 | Tick one model and "Create regions" for three recordings, one of which has only a vocals set, and run it | Each recording gets its split; regions are queued behind it for all three; with "Create regions" alone, the recording with only vocals is skipped and the notice counts it |
 
 These are target criteria, not statements about existing code.
 
@@ -847,7 +848,7 @@ These are target criteria, not statements about existing code.
 - **D-29:** one transport bar on Player, Stems and Library shows the loaded recording with transport, a scrubbable overview waveform, "Original | Mix" and volume; on wide screens in one row (section 4.4).
 - **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
-- **D-32:** on a computer several recordings are chosen in the library with mouse and keyboard and split with several models in one step; one job per recording and model, existing stem sets are kept (section 8.5).
+- **D-32:** on a computer several recordings are chosen in the library with mouse and keyboard and split with several models in one step; one job per recording and model, existing stem sets are kept; regions can be created in the same step, behind the splits (section 8.5).
 
 ### 15.2 Proposals to validate [V]
 
@@ -870,6 +871,6 @@ Two isolated layers, first without server and audio:
 1. Foundations from `design-tokens.json` and the visual base components (button, slider, input, status, modal) with all states.
 2. `WaveformViewport` and `RegionLaneLayout` with deterministic test data: three overlapping regions, two labels, one marker group, region creation, handles, pan/zoom/scrub, direct play intent.
 3. Compose the library and the player from the same components.
-4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-49.
+4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-50.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
 6. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.
