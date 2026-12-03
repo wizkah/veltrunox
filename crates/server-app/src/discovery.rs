@@ -17,10 +17,12 @@ pub enum PresenceError {
 }
 
 /// The network endpoint while it is on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Endpoint {
     port: u16,
     tls: bool,
+    /// Of its own certificate authority, if it has one.
+    fingerprint: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -73,10 +75,20 @@ impl NetworkPresence {
         }
     }
 
-    /// The network endpoint is on; announces it unless the server is not visible.
-    pub fn endpoint_opened(&self, port: u16, tls: bool) -> Result<(), PresenceError> {
+    /// The network endpoint is on; announces it unless the server is not visible. `fingerprint`
+    /// is that of its own certificate authority, if it has one.
+    pub fn endpoint_opened(
+        &self,
+        port: u16,
+        tls: bool,
+        fingerprint: Option<String>,
+    ) -> Result<(), PresenceError> {
         let mut state = self.lock();
-        state.endpoint = Some(Endpoint { port, tls });
+        state.endpoint = Some(Endpoint {
+            port,
+            tls,
+            fingerprint,
+        });
         self.refresh(&mut state)
     }
 
@@ -97,6 +109,14 @@ impl NetworkPresence {
         let mut state = self.lock();
         self.peers.set_network_visible(visible)?;
         self.refresh(&mut state)
+    }
+
+    /// The fingerprint of the certificate authority of the network endpoint while it is on.
+    pub fn fingerprint(&self) -> Option<String> {
+        self.lock()
+            .endpoint
+            .as_ref()
+            .and_then(|endpoint| endpoint.fingerprint.clone())
     }
 
     /// Whether the server announces itself now.
@@ -133,8 +153,8 @@ impl NetworkPresence {
 
     fn refresh(&self, state: &mut State) -> Result<(), PresenceError> {
         state.announcing = false;
-        let endpoint = match state.endpoint {
-            Some(endpoint) if self.visible()? => endpoint,
+        let endpoint = match &state.endpoint {
+            Some(endpoint) if self.visible()? => endpoint.clone(),
             _ => {
                 self.discovery.withdraw();
                 return Ok(());

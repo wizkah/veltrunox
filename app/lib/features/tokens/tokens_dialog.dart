@@ -5,7 +5,6 @@ import '../../design/tokens/app_geometry.dart';
 import '../../shared_ui/action_button.dart';
 import '../../shared_ui/activity_status.dart';
 import '../../shared_ui/confirm_dialog.dart';
-import '../access/access_controller.dart';
 import '../access/access_models.dart';
 import '../access/access_texts.dart';
 import 'new_token_form.dart';
@@ -143,10 +142,7 @@ class _TokensDialogState extends ConsumerState<TokensDialog> {
       for (final token in tokens)
         TokenRow(token: token, onRevoke: () => _revoke(token)),
       const Divider(),
-      NewTokenForm(
-        onCreate: _create,
-        offerSync: ref.watch(rightsProvider)?.canSyncLibrary ?? false,
-      ),
+      NewTokenForm(onCreate: _create),
     ],
   );
 }

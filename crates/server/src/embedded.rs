@@ -137,10 +137,10 @@ impl Embedded {
         self.require_a_way_in()?;
         let sharing = Sharing::open(&self.app, &self.places, wanted)?;
         // Not being found is no reason to stay off: the address can be typed.
-        if let Err(error) = self
-            .app
-            .presence
-            .endpoint_opened(sharing.port(), wanted.https)
+        if let Err(error) =
+            self.app
+                .presence
+                .endpoint_opened(sharing.port(), wanted.https, sharing.fingerprint())
         {
             eprintln!("not announced on the local network: {error}");
         }

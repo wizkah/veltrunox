@@ -99,8 +99,8 @@ class SyncDialog extends ConsumerWidget {
       message: serverReasonText(reason),
       icon: Icons.error_outline,
       tone: NoticeTone.error,
-      actionLabel: SyncTexts.retry,
-      onAction: controller.preview,
+      actionLabel: controller.peerId == null ? null : SyncTexts.retry,
+      onAction: controller.retry,
     ),
   };
 

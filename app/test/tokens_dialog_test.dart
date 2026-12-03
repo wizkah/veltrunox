@@ -178,30 +178,24 @@ void main() {
     expect(find.text('Das Token gibt es nicht (mehr).'), findsOneWidget);
   });
 
-  testWidgets(
-    'the reach "library sync" is offered only to somebody who may sync',
-    (tester) async {
-      await _open(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
-      await tester.pumpAndSettle();
-      expect(find.text('Bibliothek abgleichen'), findsNothing);
-      expect(find.text('Nur lesen'), findsWidgets);
-    },
-  );
-
-  testWidgets('somebody who may sync can make a token for it', (tester) async {
-    final (source, _) = await _open(tester, mayOfferSync: true);
+  testWidgets('the reach "library sync" is not offered, since pairing makes '
+      'those tokens, but one made so is listed', (tester) async {
+    await _open(
+      tester,
+      tokens: const [
+        ApiToken(
+          id: 3,
+          name: 'Laptop',
+          scope: TokenScope.sync,
+          createdAt: 1700000000,
+        ),
+      ],
+      mayOfferSync: true,
+    );
+    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
     await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bibliothek abgleichen').last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('einem anderen Server'), findsOneWidget);
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Pi');
-    final create = find.widgetWithText(FilledButton, 'Anlegen');
-    await tester.ensureVisible(create);
-    await tester.pumpAndSettle();
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    expect(source.calls, contains('create Pi sync'));
+    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
+    expect(find.text('Nur lesen'), findsWidgets);
   });
 }

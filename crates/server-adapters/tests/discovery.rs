@@ -105,7 +105,7 @@ async fn on(network: &Network, blocked: bool) -> Server {
     }));
     let (url, port) = serve(app.clone()).await;
     // The stand-in network cannot fail to announce unless it is blocked.
-    let opened = app.presence.endpoint_opened(port, false);
+    let opened = app.presence.endpoint_opened(port, false, None);
     assert_eq!(opened.is_ok(), !blocked);
     let (status, session) = call(
         &url,
@@ -223,11 +223,17 @@ async fn an_invisible_server_or_one_without_network_endpoint_is_not_found() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(answer, json!({"visible": true, "announced": true}));
+    assert_eq!(
+        answer,
+        json!({"visible": true, "announced": true, "fingerprint": null})
+    );
 
     let (status, answer) = other.set_visible(&other.admin, false).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(answer, json!({"visible": false, "announced": false}));
+    assert_eq!(
+        answer,
+        json!({"visible": false, "announced": false, "fingerprint": null})
+    );
     assert!(local.search().await.is_empty());
     assert!(!other.store.network_visible().unwrap());
 
@@ -285,5 +291,8 @@ async fn a_network_without_multicast_is_told_and_the_choice_is_kept() {
 
     let (status, answer) = local.set_visible(&local.admin, true).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(answer, json!({"visible": true, "announced": false}));
+    assert_eq!(
+        answer,
+        json!({"visible": true, "announced": false, "fingerprint": null})
+    );
 }

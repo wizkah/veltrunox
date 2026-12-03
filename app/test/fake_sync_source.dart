@@ -2,14 +2,22 @@ import 'package:veltrunox_app/features/sync/sync_models.dart';
 import 'package:veltrunox_app/features/sync/sync_source.dart';
 import 'package:veltrunox_app/shared_ui/server_reason.dart';
 
-/// The sync of a server with its peer, in memory; a test scripts what it
-/// answers and reads what it was asked.
+/// The sync of a server with its peers, in memory; a test scripts what it
+/// answers and reads what it was asked. Passwords are never recorded.
 class FakeSyncSource implements SyncSource {
   FakeSyncSource({
-    this.peerNow,
+    List<SyncPeer> peers = const [],
     SyncPreview? preview,
     List<SyncCounterpart> counterparts = const [],
+    this.found = const [],
+    Map<String, ProbedServer> probes = const {},
+    this.visibilityNow = const NetworkVisibility(
+      visible: true,
+      announced: true,
+    ),
   }) : previewNow = preview ?? emptyPreview,
+       peersNow = [...peers],
+       probes = {...probes},
        counterpartsNow = [...counterparts];
 
   static const emptyPreview = SyncPreview(
@@ -24,12 +32,24 @@ class FakeSyncSource implements SyncSource {
     entries: [],
   );
 
-  SyncPeer? peerNow;
+  final List<SyncPeer> peersNow;
   SyncPreview previewNow;
   final List<SyncCounterpart> counterpartsNow;
+  List<FoundServer> found;
+
+  /// What a server says about itself, by the address asked; any other
+  /// address is not reachable.
+  final Map<String, ProbedServer> probes;
+
+  /// How each peer answers its check; a peer not listed is ready.
+  final Map<int, PeerCheck> checks = {};
+  NetworkVisibility visibilityNow;
   final calls = <String>[];
 
-  /// Makes the next request about the peer or the preview fail.
+  /// Whether the last pairing was given a password.
+  bool passwordGiven = false;
+
+  /// Makes the next request that can fail, fail.
   ServerReason? failure;
 
   /// What the status says after each start, one answer per poll; the last
@@ -47,32 +67,98 @@ class FakeSyncSource implements SyncSource {
   }
 
   @override
-  Future<SyncPeer?> peer() async {
-    calls.add('peer');
-    return peerNow;
+  Future<List<SyncPeer>> peers() async {
+    calls.add('peers');
+    return List.of(peersNow);
   }
 
   @override
-  Future<void> setPeer(SyncPeerSetup setup) async {
-    calls.add('setPeer ${setup.name} ${setup.url} ${setup.caPem != null}');
+  Future<void> removePeer(int id) async {
+    calls.add('removePeer $id');
     _maybeFail();
-    peerNow = SyncPeer(
-      name: setup.name,
-      url: setup.url,
-      hasCertificate: setup.caPem != null,
+    peersNow.removeWhere((peer) => peer.id == id);
+  }
+
+  @override
+  Future<PeerCheck> checkPeer(int id) async {
+    calls.add('checkPeer $id');
+    return checks[id] ?? const PeerCheck(PeerCondition.ready);
+  }
+
+  @override
+  Future<SyncPeer> trustPeer(int id, String fingerprint) async {
+    calls.add('trustPeer $id $fingerprint');
+    _maybeFail();
+    checks.remove(id);
+    return peersNow.firstWhere((peer) => peer.id == id);
+  }
+
+  @override
+  Future<List<FoundServer>> search() async {
+    calls.add('search');
+    _maybeFail();
+    return List.of(found);
+  }
+
+  @override
+  Future<ProbedServer> probe(String url) async {
+    calls.add('probe $url');
+    _maybeFail();
+    final server = probes[url];
+    if (server == null) {
+      throw const SyncFailure(ServerReason('peer_unreachable'));
+    }
+    return server;
+  }
+
+  @override
+  Future<SyncPeer> pair(PairRequest request) async {
+    calls.add(
+      'pair ${request.url} ${request.userName} ${request.fingerprint} '
+      '${request.allowPlain}',
     );
-  }
-
-  @override
-  Future<void> clearPeer() async {
-    calls.add('clearPeer');
+    passwordGiven = request.password.isNotEmpty;
     _maybeFail();
-    peerNow = null;
+    final server = probes.values.firstWhere((s) => s.url == request.url);
+    final known = peersNow.indexWhere((peer) => peer.url == request.url);
+    final peer = SyncPeer(
+      id: known >= 0 ? peersNow[known].id : peersNow.length + 10,
+      name: server.name,
+      url: server.url,
+      hasCertificate: request.fingerprint != null,
+      allowPlain: request.allowPlain,
+      lastSyncMs: known >= 0 ? peersNow[known].lastSyncMs : null,
+    );
+    if (known >= 0) {
+      peersNow[known] = peer;
+    } else {
+      peersNow.add(peer);
+    }
+    checks.remove(peer.id);
+    return peer;
   }
 
   @override
-  Future<SyncPreview> makePreview() async {
-    calls.add('makePreview');
+  Future<NetworkVisibility> visibility() async {
+    calls.add('visibility');
+    return visibilityNow;
+  }
+
+  @override
+  Future<NetworkVisibility> setVisibility(bool visible) async {
+    calls.add('setVisibility $visible');
+    _maybeFail();
+    visibilityNow = NetworkVisibility(
+      visible: visible,
+      announced: visible,
+      fingerprint: visibilityNow.fingerprint,
+    );
+    return visibilityNow;
+  }
+
+  @override
+  Future<SyncPreview> makePreview(int peerId) async {
+    calls.add('makePreview $peerId');
     _maybeFail();
     return previewNow;
   }

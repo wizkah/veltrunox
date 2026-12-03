@@ -569,56 +569,67 @@ fn code(answer: &(StatusCode, Value)) -> (StatusCode, Option<&str>) {
     (answer.0, answer.1["code"].as_str())
 }
 
+/// Keeps a peer as a pairing would and returns its id.
+fn keep_peer(local: &Node, url: &str, token: &str) -> u64 {
+    local
+        .store
+        .save_peer(
+            None,
+            &PeerConfig {
+                name: "Pi".into(),
+                url: url.into(),
+                token: token.into(),
+                ca_pem: None,
+                allow_plain: true,
+            },
+        )
+        .unwrap()
+}
+
 #[tokio::test]
-async fn the_peer_is_set_up_only_once_it_answers_and_its_token_is_never_shown() {
+async fn a_peer_check_names_what_to_do_and_the_token_is_never_shown() {
     let (local, peer, token) = unconfigured("peer").await;
-    let (_, shown) = local
-        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
-        .await;
-    assert!(shown["peer"].is_null());
+    let check = |id: u64| {
+        let path = format!("/api/v1/sync/peers/{id}/check");
+        let local = &local;
+        async move { local.call(Method::POST, &path, Value::Null).await.1 }
+    };
+    let ready = keep_peer(&local, &peer.url, &token);
+    let revoked = keep_peer(&local, &peer.url, "vxt_wrong");
+    let gone = keep_peer(&local, "http://127.0.0.1:1", &token);
+    assert_eq!(check(ready).await["state"], "ready");
+    assert_eq!(check(revoked).await["state"], "pair_again");
+    let unreachable = check(gone).await;
+    assert_eq!(unreachable["state"], "unreachable");
+    assert!(unreachable["detail"].is_string());
+    assert_eq!(
+        code(
+            &local
+                .call(Method::POST, "/api/v1/sync/peers/999/check", Value::Null)
+                .await
+        ),
+        (StatusCode::NOT_FOUND, Some("sync_unknown_peer"))
+    );
 
-    let setup = |url: &str, token: &str| json!({"name": "Pi", "url": url, "token": token});
-    let put = |body: Value| local.call(Method::PUT, "/api/v1/sync/peer", body);
-    assert_eq!(
-        code(&put(setup(&peer.url, "vxt_wrong")).await),
-        (StatusCode::BAD_REQUEST, Some("peer_sign_in_refused"))
-    );
-    assert_eq!(
-        code(&put(setup("http://127.0.0.1:1", &token)).await),
-        (StatusCode::BAD_GATEWAY, Some("peer_unreachable"))
-    );
-    assert_eq!(
-        code(&put(setup("pi.local", &token)).await),
-        (StatusCode::BAD_REQUEST, Some("peer_config_invalid"))
-    );
-    assert_eq!(
-        code(&put(json!({"name": "  ", "url": peer.url, "token": token})).await),
-        (StatusCode::BAD_REQUEST, Some("peer_config_invalid"))
-    );
-    let (_, shown) = local
-        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
+    let (_, listed) = local
+        .call(Method::GET, "/api/v1/sync/peers", Value::Null)
         .await;
-    assert!(shown["peer"].is_null(), "nothing was kept");
-
-    assert_eq!(
-        put(setup(&peer.url, &token)).await.0,
-        StatusCode::NO_CONTENT
-    );
-    let (_, shown) = local
-        .call(Method::GET, "/api/v1/sync/peer", Value::Null)
-        .await;
-    assert_eq!(shown["peer"]["name"], "Pi");
-    assert_eq!(shown["peer"]["has_certificate"], false);
-    assert!(!shown.to_string().contains(&token));
+    assert_eq!(listed["peers"].as_array().unwrap().len(), 3);
+    assert!(!listed.to_string().contains(&token));
 
     let (status, _) = local
-        .call(Method::DELETE, "/api/v1/sync/peer", Value::Null)
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/sync/peers/{gone}"),
+            Value::Null,
+        )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (_, shown) = local
+    // The single-peer path of the first interface is gone.
+    let (status, _) = local
         .call(Method::GET, "/api/v1/sync/peer", Value::Null)
         .await;
-    assert!(shown["peer"].is_null());
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let _ = std::fs::remove_dir_all(&local.root);
     let _ = std::fs::remove_dir_all(&peer.root);
@@ -771,41 +782,59 @@ async fn a_sync_is_run_through_the_endpoints_with_a_conflict_decided_on_the_way(
 }
 
 #[tokio::test]
-async fn the_client_core_sets_up_the_peer_and_runs_a_sync() {
+async fn the_client_core_pairs_with_a_peer_and_runs_a_sync() {
     use veltrunox_client_adapters::HttpServerLink;
-    use veltrunox_client_app::{LinkError, PeerSetup, PreviewKind, SyncLink};
+    use veltrunox_client_app::{
+        LinkError, PairRequest, PeerState, PreviewKind, SyncLink, Transport,
+    };
 
-    let (local, peer, token) = unconfigured("client").await;
+    let (local, peer, _) = unconfigured("client").await;
     local.upload("Client", wav(380.0)).await;
     let link = HttpServerLink::new(&local.url);
-    assert_eq!(link.fetch_peer().await.unwrap(), None);
+    assert!(link.fetch_peers().await.unwrap().is_empty());
+
+    let probed = link.probe_server(&peer.url).await.unwrap();
+    assert_eq!(probed.transport, Transport::Plain);
+    assert_eq!(probed.url, peer.url);
 
     // A refusal arrives with the code the interface words.
-    let wrong = PeerSetup {
-        name: "Pi".into(),
-        url: peer.url.clone(),
-        token: "vxt_wrong".into(),
-        ca_pem: None,
+    let request = PairRequest {
+        url: probed.url.clone(),
+        fingerprint: None,
+        allow_plain: true,
+        user_name: "root".into(),
+        password: "not the password".into(),
     };
-    match link.set_peer(&wrong).await {
-        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_sign_in_refused"),
+    match link.pair(&request).await {
+        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_password_refused"),
         other => panic!("a refusal was expected, got {other:?}"),
     }
-    let unreachable = PeerSetup {
-        url: "http://127.0.0.1:1".into(),
-        token: token.clone(),
-        ..wrong.clone()
+    let unconfirmed = PairRequest {
+        allow_plain: false,
+        password: PASSWORD.into(),
+        ..request.clone()
     };
-    match link.set_peer(&unreachable).await {
-        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_unreachable"),
+    match link.pair(&unconfirmed).await {
+        Err(LinkError::Refused(reason)) => assert_eq!(reason.code, "peer_plain_not_confirmed"),
         other => panic!("a refusal was expected, got {other:?}"),
     }
+    assert!(link.fetch_peers().await.unwrap().is_empty(), "nothing kept");
 
-    link.set_peer(&PeerSetup { token, ..wrong }).await.unwrap();
-    let peer_info = link.fetch_peer().await.unwrap().unwrap();
-    assert_eq!(peer_info.name, "Pi");
+    let paired = link
+        .pair(&PairRequest {
+            password: PASSWORD.into(),
+            ..request
+        })
+        .await
+        .unwrap();
+    assert!(paired.allow_plain);
+    assert_eq!(link.fetch_peers().await.unwrap(), vec![paired.clone()]);
+    assert_eq!(link.check_peer(paired.id).await.unwrap(), PeerState::Ready);
+    let visibility = link.fetch_visibility().await.unwrap();
+    assert!(visibility.visible);
+    assert!(!link.set_visibility(false).await.unwrap().visible);
 
-    let preview = link.make_sync_preview().await.unwrap();
+    let preview = link.make_sync_preview(paired.id).await.unwrap();
     assert!(preview.first_sync);
     assert_eq!(preview.items[0].kind, PreviewKind::ToPeer);
     assert_eq!(preview.undecided, 0);
@@ -828,8 +857,8 @@ async fn the_client_core_sets_up_the_peer_and_runs_a_sync() {
         .await
         .unwrap();
     assert!(link.fetch_counterparts().await.unwrap().is_empty());
-    link.clear_peer().await.unwrap();
-    assert_eq!(link.fetch_peer().await.unwrap(), None);
+    link.remove_peer(paired.id).await.unwrap();
+    assert!(link.fetch_peers().await.unwrap().is_empty());
 
     let _ = std::fs::remove_dir_all(&local.root);
     let _ = std::fs::remove_dir_all(&peer.root);

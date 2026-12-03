@@ -22,6 +22,7 @@ mod models_http;
 mod paced;
 mod peer_link;
 mod peer_pairing;
+mod peer_state;
 mod peer_trust;
 mod security;
 mod sqlite;
@@ -54,6 +55,7 @@ pub use mdns_discovery::{MdnsDiscovery, SERVICE_TYPE};
 pub use model_files::{MODEL_FILE, ModelFiles};
 pub use peer_link::{PeerError, PeerLink};
 pub use peer_pairing::{AdminSignIn, Consent, pair};
+pub use peer_state::{PeerState, TrustError, check as check_peer, trust_again};
 pub use peer_trust::{
     OfferedAuthority, Probe, Transport, certificate_fingerprint, normalise_address, probe,
 };

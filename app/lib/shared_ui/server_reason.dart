@@ -320,11 +320,11 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'The other server cannot be reached. Check the address and the network.',
   ),
   'peer_certificate' => tr(
-    'Dem Zertifikat des anderen Servers wird nicht vertraut. Das Zertifikat '
-        'seiner Zertifizierungsstelle lässt sich hinzufügen.'
+    'Dem Zertifikat des anderen Servers wird nicht vertraut, und er bietet '
+        'keine eigene Zertifizierungsstelle zum Vergleich an.'
         '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
-    'The certificate of the other server is not trusted. The certificate of '
-        'its certificate authority can be added.'
+    'The certificate of the other server is not trusted, and it offers no '
+        'certificate authority of its own to compare.'
         '${reason.message.isEmpty ? '' : '\n(${reason.message})'}',
   ),
   'peer_certificate_name' => tr(
@@ -381,8 +381,8 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'The other server speaks another version of the sync.',
   ),
   'peer_config_invalid' => tr(
-    'Name, Adresse oder Token sind nicht brauchbar.',
-    'The name, address or token is not usable.',
+    'Die Adresse ist nicht brauchbar.',
+    'The address is not usable.',
   ),
   'peer_refused' => tr(
     'Der andere Server hat die Anfrage abgelehnt.',

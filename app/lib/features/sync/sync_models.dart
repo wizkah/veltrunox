@@ -1,31 +1,137 @@
-/// The other server this server syncs with. Its token is never shown.
+/// A server this one syncs with. Its token is never shown.
 class SyncPeer {
   const SyncPeer({
+    required this.id,
     required this.name,
     required this.url,
     this.hasCertificate = false,
+    this.allowPlain = false,
+    this.lastSyncMs,
   });
 
+  final int id;
   final String name;
   final String url;
+
+  /// Its own certificate authority was accepted by comparing the fingerprint.
   final bool hasCertificate;
+
+  /// Paired over plain HTTP: the connection is not encrypted.
+  final bool allowPlain;
+
+  /// `null` until a sync with it was completed.
+  final int? lastSyncMs;
 }
 
-/// What it takes to set the other server up.
-class SyncPeerSetup {
-  const SyncPeerSetup({
+/// How a peer can be used now, as it answered a check.
+enum PeerCondition {
+  ready,
+  unreachable,
+  pairAgain,
+  tooOld,
+  certificateChanged,
+  nameMismatch,
+  otherServer,
+}
+
+class PeerCheck {
+  const PeerCheck(this.condition, {this.detail});
+
+  final PeerCondition condition;
+
+  /// Why it is not reachable, in the words of the network.
+  final String? detail;
+}
+
+/// A server found on the local network; being found says nothing about trust.
+class FoundServer {
+  const FoundServer({
+    required this.instanceId,
     required this.name,
     required this.url,
-    required this.token,
-    this.caPem,
   });
 
+  final String instanceId;
   final String name;
   final String url;
-  final String token;
+}
 
-  /// The certificate authority of the other server as PEM text.
-  final String? caPem;
+/// How the connection to a server can be trusted.
+enum ServerTransport {
+  /// Plain HTTP: nothing is encrypted.
+  plain,
+
+  /// The system trusts its certificate; nothing to compare.
+  systemTrusted,
+
+  /// Its own certificate authority, to be compared by fingerprint.
+  untrusted,
+}
+
+/// What a server said about itself before pairing.
+class ProbedServer {
+  const ProbedServer({
+    required this.url,
+    required this.instanceId,
+    required this.name,
+    required this.transport,
+    this.authorityName,
+    this.fingerprint,
+  });
+
+  /// The address as it will be kept, with its scheme.
+  final String url;
+  final String instanceId;
+  final String name;
+  final ServerTransport transport;
+
+  /// Name and SHA-256 fingerprint of its certificate authority, where
+  /// [transport] is [ServerTransport.untrusted].
+  final String? authorityName;
+  final String? fingerprint;
+}
+
+/// Pairing by the sign-in of an admin of the other server. The password is
+/// only passed on, never kept.
+class PairRequest {
+  const PairRequest({
+    required this.url,
+    required this.userName,
+    required this.password,
+    this.fingerprint,
+    this.allowPlain = false,
+  });
+
+  final String url;
+  final String userName;
+  final String password;
+
+  /// The fingerprint the person compared, for an untrusted authority.
+  final String? fingerprint;
+
+  /// The person confirmed that the connection is not encrypted.
+  final bool allowPlain;
+
+  @override
+  String toString() => 'PairRequest($url, $userName)';
+}
+
+/// Whether this server announces itself on the local network.
+class NetworkVisibility {
+  const NetworkVisibility({
+    required this.visible,
+    required this.announced,
+    this.fingerprint,
+  });
+
+  /// The switch "visible on the network".
+  final bool visible;
+
+  /// It is announced right now (its network endpoint is on).
+  final bool announced;
+
+  /// SHA-256 of its certificate authority, to compare when pairing with it.
+  final String? fingerprint;
 }
 
 enum SyncSide {

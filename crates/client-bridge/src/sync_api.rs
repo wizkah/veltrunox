@@ -1,24 +1,98 @@
-//! The library sync with another server (ADR-019), as the Flutter interface calls it.
+//! The library sync with other servers (ADR-019, ADR-020), as the Flutter interface calls it.
 
 use crate::api::{RecordingActionError, action_failure, link};
 use veltrunox_client_app::{
-    ConflictKind, ItemOutcome, PeerSetup, PreviewKind, SyncChoice, SyncLink, SyncPreview, SyncSide,
+    ConflictKind, ItemOutcome, NetworkVisibility, PairRequest, PeerEntry, PeerState, PreviewKind,
+    SyncChoice, SyncLink, SyncPreview, SyncSide, Transport,
 };
 
-/// The other server this server syncs with. Its token is never shown.
+/// A server this server syncs with. Its token is never shown.
 pub struct SyncPeerItem {
+    pub id: u64,
     pub name: String,
     pub url: String,
     pub has_certificate: bool,
+    /// Paired over plain HTTP after the confirmation.
+    pub allow_plain: bool,
+    pub last_sync_ms: Option<u64>,
 }
 
-/// What it takes to set the other server up.
-pub struct SyncPeerSetup {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SyncPeerState {
+    Ready,
+    Unreachable,
+    PairAgain,
+    TooOld,
+    CertificateChanged,
+    NameMismatch,
+    OtherServer,
+}
+
+/// How a peer can be used now.
+pub struct SyncPeerCheck {
+    pub state: SyncPeerState,
+    /// Why it cannot be reached, in English.
+    pub detail: Option<String>,
+}
+
+/// A server found on the local network.
+pub struct SyncFoundServer {
+    pub instance_id: String,
     pub name: String,
     pub url: String,
-    pub token: String,
-    /// The certificate authority of the other server as PEM text.
-    pub ca_pem: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SyncTransport {
+    Plain,
+    SystemTrusted,
+    Untrusted,
+}
+
+/// What a check of a server before pairing found.
+pub struct SyncProbeItem {
+    /// The address as it will be used.
+    pub url: String,
+    pub instance_id: String,
+    pub name: String,
+    pub transport: SyncTransport,
+    /// For an untrusted authority: its name and fingerprint, to be compared.
+    pub authority_name: Option<String>,
+    pub fingerprint: Option<String>,
+}
+
+/// A pairing; the password is used once at the other server and never kept.
+pub struct SyncPairRequest {
+    pub url: String,
+    pub fingerprint: Option<String>,
+    pub allow_plain: bool,
+    pub user_name: String,
+    pub password: String,
+}
+
+pub struct SyncVisibilityItem {
+    pub visible: bool,
+    pub announced: bool,
+    pub fingerprint: Option<String>,
+}
+
+fn peer_item(peer: PeerEntry) -> SyncPeerItem {
+    SyncPeerItem {
+        id: peer.id,
+        name: peer.name,
+        url: peer.url,
+        has_certificate: peer.has_certificate,
+        allow_plain: peer.allow_plain,
+        last_sync_ms: peer.last_sync_ms,
+    }
+}
+
+fn visibility_item(visibility: NetworkVisibility) -> SyncVisibilityItem {
+    SyncVisibilityItem {
+        visible: visibility.visible,
+        announced: visibility.announced,
+        fingerprint: visibility.fingerprint,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -192,45 +266,150 @@ fn preview_item(preview: SyncPreview) -> SyncPreviewItem {
     }
 }
 
-/// The peer this server syncs with; `None` before one is set up.
-pub async fn sync_peer(server_url: String) -> Result<Option<SyncPeerItem>, RecordingActionError> {
-    let peer = link(&server_url)
-        .fetch_peer()
+/// The servers this server syncs with.
+pub async fn sync_peers(server_url: String) -> Result<Vec<SyncPeerItem>, RecordingActionError> {
+    let peers = link(&server_url)
+        .fetch_peers()
         .await
         .map_err(action_failure)?;
-    Ok(peer.map(|peer| SyncPeerItem {
-        name: peer.name,
-        url: peer.url,
-        has_certificate: peer.has_certificate,
-    }))
+    Ok(peers.into_iter().map(peer_item).collect())
 }
 
-/// Sets the peer up once it answers with the token; nothing is kept before.
-pub async fn sync_set_peer(
-    server_url: String,
-    setup: SyncPeerSetup,
-) -> Result<(), RecordingActionError> {
+/// Forgets the peer and the state kept for it.
+pub async fn sync_remove_peer(server_url: String, id: u64) -> Result<(), RecordingActionError> {
     link(&server_url)
-        .set_peer(&PeerSetup {
-            name: setup.name,
-            url: setup.url,
-            token: setup.token,
-            ca_pem: setup.ca_pem,
-        })
+        .remove_peer(id)
         .await
         .map_err(action_failure)
 }
 
-pub async fn sync_clear_peer(server_url: String) -> Result<(), RecordingActionError> {
-    link(&server_url).clear_peer().await.map_err(action_failure)
+/// Asks the peer how it can be used now.
+pub async fn sync_check_peer(
+    server_url: String,
+    id: u64,
+) -> Result<SyncPeerCheck, RecordingActionError> {
+    let state = link(&server_url)
+        .check_peer(id)
+        .await
+        .map_err(action_failure)?;
+    let (state, detail) = match state {
+        PeerState::Ready => (SyncPeerState::Ready, None),
+        PeerState::Unreachable(detail) => (SyncPeerState::Unreachable, detail),
+        PeerState::PairAgain => (SyncPeerState::PairAgain, None),
+        PeerState::TooOld => (SyncPeerState::TooOld, None),
+        PeerState::CertificateChanged => (SyncPeerState::CertificateChanged, None),
+        PeerState::NameMismatch => (SyncPeerState::NameMismatch, None),
+        PeerState::OtherServer => (SyncPeerState::OtherServer, None),
+    };
+    Ok(SyncPeerCheck { state, detail })
 }
 
-/// Reads both libraries and keeps what a sync would do.
+/// Accepts the authority the peer offers now, after the person compared `fingerprint`.
+pub async fn sync_trust_peer(
+    server_url: String,
+    id: u64,
+    fingerprint: String,
+) -> Result<SyncPeerItem, RecordingActionError> {
+    link(&server_url)
+        .trust_peer(id, &fingerprint)
+        .await
+        .map(peer_item)
+        .map_err(action_failure)
+}
+
+/// Looks for servers on the local network; takes a few seconds.
+pub async fn sync_search(server_url: String) -> Result<Vec<SyncFoundServer>, RecordingActionError> {
+    let found = link(&server_url)
+        .search_servers()
+        .await
+        .map_err(action_failure)?;
+    Ok(found
+        .into_iter()
+        .map(|server| SyncFoundServer {
+            instance_id: server.instance_id,
+            name: server.name,
+            url: server.url,
+        })
+        .collect())
+}
+
+/// Checks a server before pairing: who it is and how it can be trusted.
+pub async fn sync_probe(
+    server_url: String,
+    url: String,
+) -> Result<SyncProbeItem, RecordingActionError> {
+    let probed = link(&server_url)
+        .probe_server(&url)
+        .await
+        .map_err(action_failure)?;
+    let (transport, authority_name, fingerprint) = match probed.transport {
+        Transport::Plain => (SyncTransport::Plain, None, None),
+        Transport::SystemTrusted => (SyncTransport::SystemTrusted, None, None),
+        Transport::Untrusted {
+            authority_name,
+            fingerprint,
+        } => (
+            SyncTransport::Untrusted,
+            Some(authority_name),
+            Some(fingerprint),
+        ),
+    };
+    Ok(SyncProbeItem {
+        url: probed.url,
+        instance_id: probed.instance_id,
+        name: probed.name,
+        transport,
+        authority_name,
+        fingerprint,
+    })
+}
+
+/// Pairs with a server by a sign-in of one of its admins and keeps it as a peer.
+pub async fn sync_pair(
+    server_url: String,
+    request: SyncPairRequest,
+) -> Result<SyncPeerItem, RecordingActionError> {
+    link(&server_url)
+        .pair(&PairRequest {
+            url: request.url,
+            fingerprint: request.fingerprint,
+            allow_plain: request.allow_plain,
+            user_name: request.user_name,
+            password: request.password,
+        })
+        .await
+        .map(peer_item)
+        .map_err(action_failure)
+}
+
+pub async fn sync_visibility(
+    server_url: String,
+) -> Result<SyncVisibilityItem, RecordingActionError> {
+    link(&server_url)
+        .fetch_visibility()
+        .await
+        .map(visibility_item)
+        .map_err(action_failure)
+}
+
+pub async fn sync_set_visibility(
+    server_url: String,
+    visible: bool,
+) -> Result<SyncVisibilityItem, RecordingActionError> {
+    link(&server_url)
+        .set_visibility(visible)
+        .await
+        .map(visibility_item)
+        .map_err(action_failure)
+}
+
+/// Reads both libraries and keeps what a sync with the peer would do.
 pub async fn sync_make_preview(
     server_url: String,
+    peer_id: u64,
 ) -> Result<SyncPreviewItem, RecordingActionError> {
     link(&server_url)
-        .make_sync_preview()
+        .make_sync_preview(peer_id)
         .await
         .map(preview_item)
         .map_err(action_failure)

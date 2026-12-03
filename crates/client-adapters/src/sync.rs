@@ -2,16 +2,71 @@
 
 use crate::HttpServerLink;
 use veltrunox_client_app::{
-    ConflictKind, ItemOutcome, ItemReport, LastRun, LinkError, PeerInfo, PeerSetup, PreviewItem,
-    PreviewKind, SyncChoice, SyncConflict, SyncCounterpart, SyncLink, SyncPreview, SyncProgress,
-    SyncReport, SyncSide, SyncStatus,
+    ConflictKind, FoundServer, ItemOutcome, ItemReport, LastRun, LinkError, NetworkVisibility,
+    PairRequest, PeerEntry, PeerState, PreviewItem, PreviewKind, ProbedServer, SyncChoice,
+    SyncConflict, SyncCounterpart, SyncLink, SyncPreview, SyncProgress, SyncReport, SyncSide,
+    SyncStatus, Transport,
 };
 use veltrunox_protocol::{
-    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartListDto, OutcomeDto, PeerSetupDto,
-    PeerStatusDto, PreviewDto, PreviewKindDto, ReportDto, SYNC_CANCEL_PATH, SYNC_CHOICES_PATH,
-    SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_PEER_PATH, SYNC_PREVIEW_PATH,
-    SYNC_RUN_PATH, SYNC_STATUS_PATH, SideDto, SyncConflictDto, SyncStatusDto,
+    ChoiceDto, ChoicesDto, ConflictKindDto, CounterpartListDto, FoundServerListDto, OutcomeDto,
+    PairRequestDto, PeerCheckDto, PeerEntryDto, PeerListDto, PeerStateDto, PreviewDto,
+    PreviewKindDto, PreviewRequestDto, ProbeDto, ProbeRequestDto, ReportDto, SYNC_CANCEL_PATH,
+    SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_PAIR_PATH,
+    SYNC_PEER_CHECK_PATH, SYNC_PEER_ITEM_PATH, SYNC_PEER_TRUST_PATH, SYNC_PEERS_PATH,
+    SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_SEARCH_PATH, SYNC_STATUS_PATH,
+    SYNC_VISIBILITY_PATH, SideDto, SyncConflictDto, SyncStatusDto, TransportDto, TrustRequestDto,
+    VisibilityDto, VisibilitySetDto,
 };
+
+fn peer_from(dto: PeerEntryDto) -> PeerEntry {
+    PeerEntry {
+        id: dto.id,
+        name: dto.name,
+        url: dto.url,
+        has_certificate: dto.has_certificate,
+        allow_plain: dto.allow_plain,
+        last_sync_ms: dto.last_sync_ms,
+    }
+}
+
+fn state_from(dto: PeerCheckDto) -> PeerState {
+    match dto.state {
+        PeerStateDto::Ready => PeerState::Ready,
+        PeerStateDto::Unreachable => PeerState::Unreachable(dto.detail),
+        PeerStateDto::PairAgain => PeerState::PairAgain,
+        PeerStateDto::TooOld => PeerState::TooOld,
+        PeerStateDto::CertificateChanged => PeerState::CertificateChanged,
+        PeerStateDto::NameMismatch => PeerState::NameMismatch,
+        PeerStateDto::OtherServer => PeerState::OtherServer,
+    }
+}
+
+fn visibility_from(dto: VisibilityDto) -> NetworkVisibility {
+    NetworkVisibility {
+        visible: dto.visible,
+        announced: dto.announced,
+        fingerprint: dto.fingerprint,
+    }
+}
+
+fn probed_from(dto: ProbeDto) -> ProbedServer {
+    ProbedServer {
+        url: dto.url,
+        instance_id: dto.identity.instance_id,
+        name: dto.identity.name,
+        transport: match dto.transport {
+            TransportDto::Plain => Transport::Plain,
+            TransportDto::SystemTrusted => Transport::SystemTrusted,
+            TransportDto::Untrusted {
+                authority_name,
+                fingerprint,
+            } => Transport::Untrusted {
+                authority_name,
+                fingerprint,
+            },
+        },
+    }
+}
 
 fn side_from(side: SideDto) -> SyncSide {
     match side {
@@ -119,34 +174,83 @@ impl HttpServerLink {
 }
 
 impl SyncLink for HttpServerLink {
-    async fn fetch_peer(&self) -> Result<Option<PeerInfo>, LinkError> {
-        let status: PeerStatusDto =
-            Self::account_json(self.get(self.sync_url(SYNC_PEER_PATH))).await?;
-        Ok(status.peer.map(|peer| PeerInfo {
-            name: peer.name,
-            url: peer.url,
-            has_certificate: peer.has_certificate,
-        }))
+    async fn fetch_peers(&self) -> Result<Vec<PeerEntry>, LinkError> {
+        let list: PeerListDto =
+            Self::account_json(self.get(self.sync_url(SYNC_PEERS_PATH))).await?;
+        Ok(list.peers.into_iter().map(peer_from).collect())
     }
 
-    async fn set_peer(&self, setup: &PeerSetup) -> Result<(), LinkError> {
-        let body = PeerSetupDto {
-            name: setup.name.clone(),
-            url: setup.url.clone(),
-            token: setup.token.clone(),
-            ca_pem: setup.ca_pem.clone(),
+    async fn remove_peer(&self, id: u64) -> Result<(), LinkError> {
+        let url = self.sync_url(&SYNC_PEER_ITEM_PATH.replace("{id}", &id.to_string()));
+        Self::account_call(self.delete(url)).await.map(|_| ())
+    }
+
+    async fn check_peer(&self, id: u64) -> Result<PeerState, LinkError> {
+        let url = self.sync_url(&SYNC_PEER_CHECK_PATH.replace("{id}", &id.to_string()));
+        Ok(state_from(Self::account_json(self.post(url)).await?))
+    }
+
+    async fn trust_peer(&self, id: u64, fingerprint: &str) -> Result<PeerEntry, LinkError> {
+        let url = self.sync_url(&SYNC_PEER_TRUST_PATH.replace("{id}", &id.to_string()));
+        let body = TrustRequestDto {
+            fingerprint: fingerprint.to_owned(),
         };
-        let request = self.put(self.sync_url(SYNC_PEER_PATH)).json(&body);
-        Self::account_call(request).await.map(|_| ())
+        Ok(peer_from(
+            Self::account_json(self.post(url).json(&body)).await?,
+        ))
     }
 
-    async fn clear_peer(&self) -> Result<(), LinkError> {
-        let request = self.delete(self.sync_url(SYNC_PEER_PATH));
-        Self::account_call(request).await.map(|_| ())
+    async fn search_servers(&self) -> Result<Vec<FoundServer>, LinkError> {
+        let list: FoundServerListDto =
+            Self::account_json(self.post(self.sync_url(SYNC_SEARCH_PATH))).await?;
+        Ok(list
+            .servers
+            .into_iter()
+            .map(|server| FoundServer {
+                instance_id: server.instance_id,
+                name: server.name,
+                url: server.url,
+            })
+            .collect())
     }
 
-    async fn make_sync_preview(&self) -> Result<SyncPreview, LinkError> {
-        let request = self.post(self.sync_url(SYNC_PREVIEW_PATH));
+    async fn probe_server(&self, url: &str) -> Result<ProbedServer, LinkError> {
+        let body = ProbeRequestDto {
+            url: url.to_owned(),
+        };
+        let request = self.post(self.sync_url(SYNC_PROBE_PATH)).json(&body);
+        Ok(probed_from(Self::account_json(request).await?))
+    }
+
+    async fn pair(&self, request: &PairRequest) -> Result<PeerEntry, LinkError> {
+        let body = PairRequestDto {
+            url: request.url.clone(),
+            fingerprint: request.fingerprint.clone(),
+            allow_plain: request.allow_plain,
+            user_name: request.user_name.clone(),
+            password: request.password.clone(),
+        };
+        let request = self.post(self.sync_url(SYNC_PAIR_PATH)).json(&body);
+        Ok(peer_from(Self::account_json(request).await?))
+    }
+
+    async fn fetch_visibility(&self) -> Result<NetworkVisibility, LinkError> {
+        let dto: VisibilityDto =
+            Self::account_json(self.get(self.sync_url(SYNC_VISIBILITY_PATH))).await?;
+        Ok(visibility_from(dto))
+    }
+
+    async fn set_visibility(&self, visible: bool) -> Result<NetworkVisibility, LinkError> {
+        let request = self
+            .put(self.sync_url(SYNC_VISIBILITY_PATH))
+            .json(&VisibilitySetDto { visible });
+        Ok(visibility_from(Self::account_json(request).await?))
+    }
+
+    async fn make_sync_preview(&self, peer_id: u64) -> Result<SyncPreview, LinkError> {
+        let request = self
+            .post(self.sync_url(SYNC_PREVIEW_PATH))
+            .json(&PreviewRequestDto { peer_id });
         Ok(preview_from(Self::account_json(request).await?))
     }
 

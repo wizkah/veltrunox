@@ -5,8 +5,9 @@
 use crate::{
     access::Caller,
     http::{ApiError, blocking},
-    peer_link::{PeerError, PeerLink},
+    peer_link::PeerError,
     peer_pairing::{self, AdminSignIn, Consent},
+    peer_state::{self, PeerState, TrustError},
     peer_trust::{self, Transport},
     state::AppState,
     sync_run::{Outcome, PlanItem, Preview, Report, SyncError, own_name},
@@ -24,23 +25,22 @@ use veltrunox_core::{
 };
 use veltrunox_protocol::{
     ChoicesDto, ConflictKindDto, CounterpartDto, CounterpartListDto, ItemReportDto, LastRunDto,
-    OutcomeDto, PairRequestDto, PeerDto, PeerSetupDto, PeerStatusDto, PreviewDto, PreviewItemDto,
+    OutcomeDto, PairRequestDto, PeerCheckDto, PeerStateDto, PreviewDto, PreviewItemDto,
     PreviewKindDto, ProbeDto, ProbeRequestDto, ProgressDto, ReportDto, SYNC_CANCEL_PATH,
     SYNC_CHOICES_PATH, SYNC_COUNTERPART_PATH, SYNC_COUNTERPARTS_PATH, SYNC_FORMAT_VERSION,
-    SYNC_IDENTITY_PATH, SYNC_PAIR_PATH, SYNC_PEER_PATH, SYNC_PREVIEW_PATH, SYNC_PROBE_PATH,
-    SYNC_RUN_PATH, SYNC_STATUS_PATH, ServerIdentityDto, SideDto, SyncConflictDto, SyncStatusDto,
-    TransportDto,
+    SYNC_IDENTITY_PATH, SYNC_PAIR_PATH, SYNC_PEER_CHECK_PATH, SYNC_PEER_TRUST_PATH,
+    SYNC_PREVIEW_PATH, SYNC_PROBE_PATH, SYNC_RUN_PATH, SYNC_STATUS_PATH, ServerIdentityDto,
+    SideDto, SyncConflictDto, SyncStatusDto, TransportDto,
 };
 use veltrunox_protocol::{
     FoundServerDto, FoundServerListDto, PeerEntryDto, PeerListDto, PreviewRequestDto,
-    SYNC_PEER_ITEM_PATH, SYNC_PEERS_PATH, SYNC_SEARCH_PATH, SYNC_VISIBILITY_PATH, VisibilityDto,
-    VisibilitySetDto,
+    SYNC_PEER_ITEM_PATH, SYNC_PEERS_PATH, SYNC_SEARCH_PATH, SYNC_VISIBILITY_PATH, TrustRequestDto,
+    VisibilityDto, VisibilitySetDto,
 };
-use veltrunox_server_app::{Peer, PeerConfig, PresenceError};
+use veltrunox_server_app::{Peer, PresenceError};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(SYNC_PEER_PATH, get(peer).put(set_peer).delete(clear_peer))
         .route(SYNC_PREVIEW_PATH, post(make_preview).get(kept_preview))
         .route(SYNC_CHOICES_PATH, put(choose))
         .route(SYNC_RUN_PATH, post(start))
@@ -53,6 +53,8 @@ pub fn routes() -> Router<AppState> {
         .route(SYNC_PAIR_PATH, post(pair))
         .route(SYNC_PEERS_PATH, get(peers))
         .route(SYNC_PEER_ITEM_PATH, delete(remove_peer))
+        .route(SYNC_PEER_CHECK_PATH, post(check_peer))
+        .route(SYNC_PEER_TRUST_PATH, post(trust_peer))
         .route(SYNC_SEARCH_PATH, post(search))
         .route(SYNC_VISIBILITY_PATH, get(visibility).put(set_visibility))
 }
@@ -171,78 +173,59 @@ fn remove(app: &AppState, id: u64) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// The first peer, for the interface that knows only one.
-fn first_peer(app: &AppState) -> Result<Option<Peer>, ApiError> {
-    Ok(app
-        .peers
-        .peers()
+fn known_peer(app: &AppState, id: u64) -> Result<Peer, ApiError> {
+    app.peers
+        .peer(id)
         .map_err(storage_failed)?
-        .into_iter()
-        .next())
+        .ok_or_else(|| sync_refusal(&SyncError::UnknownPeer))
 }
 
-async fn peer(
+/// How the peer can be used now; asks it.
+async fn check_peer(
     State(app): State<AppState>,
     caller: Caller,
-) -> Result<Json<PeerStatusDto>, ApiError> {
+    Path(id): Path<u64>,
+) -> Result<Json<PeerCheckDto>, ApiError> {
     caller.require(Capability::SyncLibrary)?;
-    let first = blocking(move || first_peer(&app)).await?;
-    Ok(Json(PeerStatusDto {
-        peer: first.map(|peer| PeerDto {
-            name: peer.config.name,
-            url: peer.config.url,
-            has_certificate: peer.config.ca_pem.is_some(),
-        }),
-    }))
-}
-
-/// Adds a peer with a token made by hand once it has answered with the token. Nothing is kept
-/// before. A plain HTTP address counts as confirmed: it was typed in on purpose.
-async fn set_peer(
-    State(app): State<AppState>,
-    caller: Caller,
-    Json(body): Json<PeerSetupDto>,
-) -> Result<StatusCode, ApiError> {
-    caller.require(Capability::SyncLibrary)?;
-    let name = body.name.trim().to_owned();
-    if name.is_empty() || name.chars().count() > 64 {
-        return Err(refused(
-            StatusCode::BAD_REQUEST,
-            "peer_config_invalid",
-            "the name must have 1 to 64 characters",
-        ));
-    }
-    let url = body.url.trim().to_owned();
-    let config = PeerConfig {
-        name,
-        allow_plain: url.starts_with("http://"),
-        url,
-        token: body.token.trim().to_owned(),
-        ca_pem: body.ca_pem.filter(|pem| !pem.trim().is_empty()),
+    let state = blocking(move || known_peer(&app, id).map(|peer| peer_state::check(&peer))).await?;
+    let (state, detail) = match state {
+        PeerState::Ready => (PeerStateDto::Ready, None),
+        PeerState::Unreachable(why) => (PeerStateDto::Unreachable, Some(why)),
+        PeerState::PairAgain => (PeerStateDto::PairAgain, None),
+        PeerState::TooOld => (PeerStateDto::TooOld, None),
+        PeerState::CertificateChanged => (PeerStateDto::CertificateChanged, None),
+        PeerState::NameMismatch => (PeerStateDto::NameMismatch, None),
+        PeerState::OtherServer => (PeerStateDto::OtherServer, None),
     };
-    blocking(move || {
-        let link = PeerLink::new(&config).map_err(|error| peer_refusal(&error))?;
-        let manifest = link.manifest().map_err(|error| peer_refusal(&error))?;
-        let own = app.sync.instance_id().map_err(storage_failed)?;
-        if manifest.instance_id == own {
-            return Err(sync_refusal(&SyncError::Itself));
-        }
-        app.peers
-            .save_peer(Some(&manifest.instance_id), &config)
-            .map_err(storage_failed)
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(PeerCheckDto { state, detail }))
 }
 
-async fn clear_peer(State(app): State<AppState>, caller: Caller) -> Result<StatusCode, ApiError> {
+/// Keeps the certificate authority the peer offers now, after the person compared it.
+async fn trust_peer(
+    State(app): State<AppState>,
+    caller: Caller,
+    Path(id): Path<u64>,
+    Json(body): Json<TrustRequestDto>,
+) -> Result<Json<PeerEntryDto>, ApiError> {
     caller.require(Capability::SyncLibrary)?;
-    blocking(move || match first_peer(&app)? {
-        Some(peer) => remove(&app, peer.id),
-        None => Ok(()),
+    let peer = blocking(move || {
+        let peer = known_peer(&app, id)?;
+        let (instance_id, config) =
+            peer_state::trust_again(&peer, &body.fingerprint).map_err(|error| match error {
+                TrustError::Peer(error) => peer_refusal(&error),
+                TrustError::OtherServer => sync_refusal(&SyncError::OtherServer),
+            })?;
+        // A peer kept from before may not know its identity yet; saving finds it by it.
+        app.peers
+            .set_peer_instance(id, &instance_id)
+            .map_err(storage_failed)?;
+        app.peers
+            .save_peer(Some(&instance_id), &config)
+            .map_err(storage_failed)?;
+        known_peer(&app, id)
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(entry_to_dto(&peer)))
 }
 
 /// How long a search listens for answers on the local network.
@@ -299,6 +282,7 @@ fn visibility_of(app: &AppState) -> Result<VisibilityDto, ApiError> {
     Ok(VisibilityDto {
         visible: app.presence.visible().map_err(storage_failed)?,
         announced: app.presence.announced(),
+        fingerprint: app.presence.fingerprint(),
     })
 }
 

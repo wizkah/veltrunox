@@ -90,6 +90,10 @@ class SyncController extends Notifier<SyncState> {
 
   Timer? _timer;
 
+  /// The peer of the sync started here; `null` for one taken up with [resume].
+  int? get peerId => _peerId;
+  int? _peerId;
+
   SyncSource get _source => ref.read(syncSourceProvider);
 
   @override
@@ -117,16 +121,23 @@ class SyncController extends Notifier<SyncState> {
     }
   }
 
-  /// Reads both libraries and shows what a sync would do.
-  Future<void> preview() async {
+  /// Reads both libraries and shows what a sync with the peer would do.
+  Future<void> preview(int peerId) async {
     if (state is SyncReading || state is SyncRunning) return;
+    _peerId = peerId;
     state = const SyncReading();
     try {
-      final preview = await _source.makePreview();
+      final preview = await _source.makePreview(peerId);
       if (ref.mounted) state = SyncPreviewing(preview);
     } on SyncFailure catch (error) {
       if (ref.mounted) state = SyncFailed(error.reason);
     }
+  }
+
+  /// Makes the preview with the same peer again.
+  Future<void> retry() async {
+    final peerId = _peerId;
+    if (peerId != null) await preview(peerId);
   }
 
   /// Decides one conflict; the server answers the preview as it is then.
@@ -180,6 +191,7 @@ class SyncController extends Notifier<SyncState> {
   void close() {
     if (state is SyncRunning || state is SyncReading) return;
     _timer?.cancel();
+    _peerId = null;
     state = const SyncIdle();
   }
 

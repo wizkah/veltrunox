@@ -54,7 +54,10 @@ pub fn pair(
 }
 
 /// The authority to keep for the peer, after checking the consent against what was found.
-fn accepted_authority(found: &Probe, consent: Consent<'_>) -> Result<Option<String>, PeerError> {
+pub(crate) fn accepted_authority(
+    found: &Probe,
+    consent: Consent<'_>,
+) -> Result<Option<String>, PeerError> {
     match &found.transport {
         Transport::Plain if consent.plain => Ok(None),
         Transport::Plain => Err(PeerError::PlainNotConfirmed),

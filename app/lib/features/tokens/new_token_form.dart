@@ -10,14 +10,7 @@ import 'tokens_texts.dart';
 /// Makes a token: a name and how far it reaches. A refusal of the server
 /// shows above the fields, where the person just acted.
 class NewTokenForm extends StatefulWidget {
-  const NewTokenForm({
-    required this.onCreate,
-    this.offerSync = false,
-    super.key,
-  });
-
-  /// Whether the reach "Library sync" is offered, which only an admin has.
-  final bool offerSync;
+  const NewTokenForm({required this.onCreate, super.key});
 
   /// Resolves to the failure, or `null` once the token is made.
   final Future<AccessFailure?> Function(String name, TokenScope scope) onCreate;
@@ -87,7 +80,8 @@ class _NewTokenFormState extends State<NewTokenForm> {
         ),
         items: [
           for (final scope in TokenScope.values)
-            if (scope != TokenScope.sync || widget.offerSync)
+            // "Library sync" tokens are made by pairing, not here.
+            if (scope != TokenScope.sync)
               DropdownMenuItem(
                 value: scope,
                 child: Text(TokensTexts.scope(scope)),
@@ -95,10 +89,6 @@ class _NewTokenFormState extends State<NewTokenForm> {
         ],
         onChanged: (scope) => setState(() => _scope = scope ?? _scope),
       ),
-      if (_scope == TokenScope.sync) ...[
-        const SizedBox(height: AppSpace.s2),
-        Text(TokensTexts.syncHint),
-      ],
       const SizedBox(height: AppSpace.s3),
       Align(
         alignment: Alignment.centerLeft,

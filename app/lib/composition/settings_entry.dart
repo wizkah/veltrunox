@@ -47,7 +47,8 @@ class SettingsEntry extends ConsumerWidget {
               title: ModelsTexts.graphicsCardTitle,
               content: const GraphicsCardPanel(),
             ),
-          if (maySync) (title: SyncTexts.title, content: const SyncSection()),
+          if (maySync)
+            (title: SyncTexts.title, content: SyncSection(withPeers: server)),
           if (models)
             (
               title: ModelsTexts.title,

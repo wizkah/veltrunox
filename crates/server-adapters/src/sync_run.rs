@@ -367,8 +367,13 @@ pub(crate) fn own_name() -> String {
         })
         // A service under systemd has neither variable; the system knows the name anyway.
         .or_else(|| {
-            Some(gethostname::gethostname().to_string_lossy().trim().to_owned())
-                .filter(|name| !name.is_empty())
+            Some(
+                gethostname::gethostname()
+                    .to_string_lossy()
+                    .trim()
+                    .to_owned(),
+            )
+            .filter(|name| !name.is_empty())
         })
         .unwrap_or_else(|| "a Veltrunox server".to_owned())
 }

@@ -84,10 +84,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SharingProblem dco_decode_box_autoadd_sharing_problem(dynamic raw);
 
   @protected
-  SyncPeerItem dco_decode_box_autoadd_sync_peer_item(dynamic raw);
-
-  @protected
-  SyncPeerSetup dco_decode_box_autoadd_sync_peer_setup(dynamic raw);
+  SyncPairRequest dco_decode_box_autoadd_sync_pair_request(dynamic raw);
 
   @protected
   SyncReportItem dco_decode_box_autoadd_sync_report_item(dynamic raw);
@@ -195,6 +192,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SyncCounterpartItem> dco_decode_list_sync_counterpart_item(dynamic raw);
 
   @protected
+  List<SyncFoundServer> dco_decode_list_sync_found_server(dynamic raw);
+
+  @protected
+  List<SyncPeerItem> dco_decode_list_sync_peer_item(dynamic raw);
+
+  @protected
   List<SyncPreviewEntry> dco_decode_list_sync_preview_entry(dynamic raw);
 
   @protected
@@ -229,9 +232,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SharingProblem? dco_decode_opt_box_autoadd_sharing_problem(dynamic raw);
-
-  @protected
-  SyncPeerItem? dco_decode_opt_box_autoadd_sync_peer_item(dynamic raw);
 
   @protected
   SyncReportItem? dco_decode_opt_box_autoadd_sync_report_item(dynamic raw);
@@ -321,13 +321,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SyncCounterpartItem dco_decode_sync_counterpart_item(dynamic raw);
 
   @protected
+  SyncFoundServer dco_decode_sync_found_server(dynamic raw);
+
+  @protected
   SyncItemOutcome dco_decode_sync_item_outcome(dynamic raw);
+
+  @protected
+  SyncPairRequest dco_decode_sync_pair_request(dynamic raw);
+
+  @protected
+  SyncPeerCheck dco_decode_sync_peer_check(dynamic raw);
 
   @protected
   SyncPeerItem dco_decode_sync_peer_item(dynamic raw);
 
   @protected
-  SyncPeerSetup dco_decode_sync_peer_setup(dynamic raw);
+  SyncPeerState dco_decode_sync_peer_state(dynamic raw);
 
   @protected
   SyncPreviewEntry dco_decode_sync_preview_entry(dynamic raw);
@@ -337,6 +346,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SyncPreviewKind dco_decode_sync_preview_kind(dynamic raw);
+
+  @protected
+  SyncProbeItem dco_decode_sync_probe_item(dynamic raw);
 
   @protected
   SyncReportEntry dco_decode_sync_report_entry(dynamic raw);
@@ -349,6 +361,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SyncStatusItem dco_decode_sync_status_item(dynamic raw);
+
+  @protected
+  SyncTransport dco_decode_sync_transport(dynamic raw);
+
+  @protected
+  SyncVisibilityItem dco_decode_sync_visibility_item(dynamic raw);
 
   @protected
   TargetTempo dco_decode_target_tempo(dynamic raw);
@@ -456,12 +474,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  SyncPeerItem sse_decode_box_autoadd_sync_peer_item(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  SyncPeerSetup sse_decode_box_autoadd_sync_peer_setup(
+  SyncPairRequest sse_decode_box_autoadd_sync_pair_request(
     SseDeserializer deserializer,
   );
 
@@ -599,6 +612,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SyncFoundServer> sse_decode_list_sync_found_server(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncPeerItem> sse_decode_list_sync_peer_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SyncPreviewEntry> sse_decode_list_sync_preview_entry(
     SseDeserializer deserializer,
   );
@@ -643,11 +666,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SharingProblem? sse_decode_opt_box_autoadd_sharing_problem(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  SyncPeerItem? sse_decode_opt_box_autoadd_sync_peer_item(
     SseDeserializer deserializer,
   );
 
@@ -751,13 +769,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SyncFoundServer sse_decode_sync_found_server(SseDeserializer deserializer);
+
+  @protected
   SyncItemOutcome sse_decode_sync_item_outcome(SseDeserializer deserializer);
+
+  @protected
+  SyncPairRequest sse_decode_sync_pair_request(SseDeserializer deserializer);
+
+  @protected
+  SyncPeerCheck sse_decode_sync_peer_check(SseDeserializer deserializer);
 
   @protected
   SyncPeerItem sse_decode_sync_peer_item(SseDeserializer deserializer);
 
   @protected
-  SyncPeerSetup sse_decode_sync_peer_setup(SseDeserializer deserializer);
+  SyncPeerState sse_decode_sync_peer_state(SseDeserializer deserializer);
 
   @protected
   SyncPreviewEntry sse_decode_sync_preview_entry(SseDeserializer deserializer);
@@ -767,6 +794,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SyncPreviewKind sse_decode_sync_preview_kind(SseDeserializer deserializer);
+
+  @protected
+  SyncProbeItem sse_decode_sync_probe_item(SseDeserializer deserializer);
 
   @protected
   SyncReportEntry sse_decode_sync_report_entry(SseDeserializer deserializer);
@@ -779,6 +809,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SyncStatusItem sse_decode_sync_status_item(SseDeserializer deserializer);
+
+  @protected
+  SyncTransport sse_decode_sync_transport(SseDeserializer deserializer);
+
+  @protected
+  SyncVisibilityItem sse_decode_sync_visibility_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TargetTempo sse_decode_target_tempo(SseDeserializer deserializer);
@@ -914,14 +952,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_sync_peer_item(
-    SyncPeerItem self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_sync_peer_setup(
-    SyncPeerSetup self,
+  void sse_encode_box_autoadd_sync_pair_request(
+    SyncPairRequest self,
     SseSerializer serializer,
   );
 
@@ -1106,6 +1138,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_sync_found_server(
+    List<SyncFoundServer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_peer_item(
+    List<SyncPeerItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_sync_preview_entry(
     List<SyncPreviewEntry> self,
     SseSerializer serializer,
@@ -1156,12 +1200,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_sharing_problem(
     SharingProblem? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_sync_peer_item(
-    SyncPeerItem? self,
     SseSerializer serializer,
   );
 
@@ -1298,16 +1336,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_sync_found_server(
+    SyncFoundServer self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_sync_item_outcome(
     SyncItemOutcome self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_sync_pair_request(
+    SyncPairRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_peer_check(SyncPeerCheck self, SseSerializer serializer);
+
+  @protected
   void sse_encode_sync_peer_item(SyncPeerItem self, SseSerializer serializer);
 
   @protected
-  void sse_encode_sync_peer_setup(SyncPeerSetup self, SseSerializer serializer);
+  void sse_encode_sync_peer_state(SyncPeerState self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_preview_entry(
@@ -1326,6 +1379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SyncPreviewKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_sync_probe_item(SyncProbeItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_report_entry(
@@ -1348,6 +1404,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_sync_status_item(
     SyncStatusItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_transport(SyncTransport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_visibility_item(
+    SyncVisibilityItem self,
     SseSerializer serializer,
   );
 

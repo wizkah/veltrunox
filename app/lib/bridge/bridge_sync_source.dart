@@ -12,37 +12,112 @@ class BridgeSyncSource implements SyncSource {
   final String serverUrl;
 
   @override
-  Future<SyncPeer?> peer() => _reasoned(() async {
-    final found = await rust_sync.syncPeer(serverUrl: serverUrl);
-    return found == null
-        ? null
-        : SyncPeer(
-            name: found.name,
-            url: found.url,
-            hasCertificate: found.hasCertificate,
-          );
+  Future<List<SyncPeer>> peers() => _reasoned(() async {
+    final found = await rust_sync.syncPeers(serverUrl: serverUrl);
+    return [for (final item in found) _peer(item)];
   });
 
   @override
-  Future<void> setPeer(SyncPeerSetup setup) => _reasoned(
-    () => rust_sync.syncSetPeer(
+  Future<void> removePeer(int id) => _reasoned(
+    () => rust_sync.syncRemovePeer(serverUrl: serverUrl, id: BigInt.from(id)),
+  );
+
+  @override
+  Future<PeerCheck> checkPeer(int id) => _reasoned(() async {
+    final found = await rust_sync.syncCheckPeer(
       serverUrl: serverUrl,
-      setup: rust_sync.SyncPeerSetup(
-        name: setup.name,
-        url: setup.url,
-        token: setup.token,
-        caPem: setup.caPem,
+      id: BigInt.from(id),
+    );
+    return PeerCheck(switch (found.state) {
+      rust_sync.SyncPeerState.ready => PeerCondition.ready,
+      rust_sync.SyncPeerState.unreachable => PeerCondition.unreachable,
+      rust_sync.SyncPeerState.pairAgain => PeerCondition.pairAgain,
+      rust_sync.SyncPeerState.tooOld => PeerCondition.tooOld,
+      rust_sync.SyncPeerState.certificateChanged =>
+        PeerCondition.certificateChanged,
+      rust_sync.SyncPeerState.nameMismatch => PeerCondition.nameMismatch,
+      rust_sync.SyncPeerState.otherServer => PeerCondition.otherServer,
+    }, detail: found.detail);
+  });
+
+  @override
+  Future<SyncPeer> trustPeer(int id, String fingerprint) => _reasoned(
+    () async => _peer(
+      await rust_sync.syncTrustPeer(
+        serverUrl: serverUrl,
+        id: BigInt.from(id),
+        fingerprint: fingerprint,
       ),
     ),
   );
 
   @override
-  Future<void> clearPeer() =>
-      _reasoned(() => rust_sync.syncClearPeer(serverUrl: serverUrl));
+  Future<List<FoundServer>> search() => _reasoned(() async {
+    final found = await rust_sync.syncSearch(serverUrl: serverUrl);
+    return [
+      for (final item in found)
+        FoundServer(
+          instanceId: item.instanceId,
+          name: item.name,
+          url: item.url,
+        ),
+    ];
+  });
 
   @override
-  Future<SyncPreview> makePreview() => _reasoned(
-    () async => _preview(await rust_sync.syncMakePreview(serverUrl: serverUrl)),
+  Future<ProbedServer> probe(String url) => _reasoned(() async {
+    final found = await rust_sync.syncProbe(serverUrl: serverUrl, url: url);
+    return ProbedServer(
+      url: found.url,
+      instanceId: found.instanceId,
+      name: found.name,
+      transport: switch (found.transport) {
+        rust_sync.SyncTransport.plain => ServerTransport.plain,
+        rust_sync.SyncTransport.systemTrusted => ServerTransport.systemTrusted,
+        rust_sync.SyncTransport.untrusted => ServerTransport.untrusted,
+      },
+      authorityName: found.authorityName,
+      fingerprint: found.fingerprint,
+    );
+  });
+
+  @override
+  Future<SyncPeer> pair(PairRequest request) => _reasoned(
+    () async => _peer(
+      await rust_sync.syncPair(
+        serverUrl: serverUrl,
+        request: rust_sync.SyncPairRequest(
+          url: request.url,
+          fingerprint: request.fingerprint,
+          allowPlain: request.allowPlain,
+          userName: request.userName,
+          password: request.password,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<NetworkVisibility> visibility() => _reasoned(
+    () async =>
+        _visibility(await rust_sync.syncVisibility(serverUrl: serverUrl)),
+  );
+
+  @override
+  Future<NetworkVisibility> setVisibility(bool visible) => _reasoned(
+    () async => _visibility(
+      await rust_sync.syncSetVisibility(serverUrl: serverUrl, visible: visible),
+    ),
+  );
+
+  @override
+  Future<SyncPreview> makePreview(int peerId) => _reasoned(
+    () async => _preview(
+      await rust_sync.syncMakePreview(
+        serverUrl: serverUrl,
+        peerId: BigInt.from(peerId),
+      ),
+    ),
   );
 
   @override
@@ -128,6 +203,22 @@ class BridgeSyncSource implements SyncSource {
       instanceId: instanceId,
     ),
   );
+
+  static SyncPeer _peer(rust_sync.SyncPeerItem item) => SyncPeer(
+    id: item.id.toInt(),
+    name: item.name,
+    url: item.url,
+    hasCertificate: item.hasCertificate,
+    allowPlain: item.allowPlain,
+    lastSyncMs: item.lastSyncMs?.toInt(),
+  );
+
+  static NetworkVisibility _visibility(rust_sync.SyncVisibilityItem item) =>
+      NetworkVisibility(
+        visible: item.visible,
+        announced: item.announced,
+        fingerprint: item.fingerprint,
+      );
 
   static SyncPreview _preview(rust_sync.SyncPreviewItem item) => SyncPreview(
     peerName: item.peerName,

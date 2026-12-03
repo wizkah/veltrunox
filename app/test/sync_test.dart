@@ -14,7 +14,25 @@ import 'package:veltrunox_app/shared_ui/server_reason.dart';
 
 import 'fake_sync_source.dart';
 
-const _pi = SyncPeer(name: 'Proberaum-Pi', url: 'https://pinsplayer.local');
+const _pi = SyncPeer(
+  id: 1,
+  name: 'Proberaum-Pi',
+  url: 'https://pinsplayer.local',
+);
+
+const _fingerprint =
+    'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:'
+    'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
+
+const _studioUrl = 'https://studio.local:8443';
+const _studio = ProbedServer(
+  url: _studioUrl,
+  instanceId: 'studio',
+  name: 'Studio',
+  transport: ServerTransport.untrusted,
+  authorityName: 'Veltrunox local CA',
+  fingerprint: _fingerprint,
+);
 
 const _conflict = SyncConflict(
   kind: ConflictKind.label,
@@ -42,7 +60,7 @@ SyncPreview _preview({
 );
 
 Future<void> _open(WidgetTester tester, FakeSyncSource source) async {
-  tester.view.physicalSize = const Size(900, 1600);
+  tester.view.physicalSize = const Size(900, 2000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -50,76 +68,283 @@ Future<void> _open(WidgetTester tester, FakeSyncSource source) async {
       overrides: [syncSourceProvider.overrideWithValue(source)],
       child: MaterialApp(
         theme: buildAppTheme(),
-        home: const Scaffold(body: SingleChildScrollView(child: SyncSection())),
+        home: const Scaffold(
+          body: SingleChildScrollView(child: SyncSection(withPeers: true)),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
+/// The buttons labelled [label], of any kind.
+Finder _buttons(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+);
+
+Future<void> _tapButton(WidgetTester tester, String label) async {
+  final button = _buttons(label).last;
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+ButtonStyleButton _button(WidgetTester tester, String label) =>
+    tester.widget(_buttons(label).last);
+
 void main() {
-  testWidgets('without another server it offers to set one up, and checks the '
-      'form before it asks', (tester) async {
-    final source = FakeSyncSource();
-    await _open(tester, source);
-    expect(find.text('Noch kein anderer Server eingerichtet.'), findsOneWidget);
-    expect(find.text('Vergleichen'), findsNothing);
-
-    await tester.tap(find.text('Einrichten'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Prüfen und speichern'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bitte ausfüllen'), findsNWidgets(3));
-    expect(source.calls.where((call) => call.startsWith('setPeer')), isEmpty);
-
-    // The other server refuses the token: the dialog stays and says why.
-    source.failure = const ServerReason('peer_sign_in_refused');
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Pi');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Adresse'),
-      'https://pi.local',
+  testWidgets('a found server is trusted by its fingerprint and paired by an '
+      'admin sign-in; the password is not kept', (tester) async {
+    final source = FakeSyncSource(
+      found: const [
+        FoundServer(instanceId: 'studio', name: 'Studio', url: _studioUrl),
+      ],
+      probes: const {_studioUrl: _studio},
     );
-    await tester.enterText(find.widgetWithText(TextField, 'Token'), 'vxt_x');
-    await tester.tap(find.text('Prüfen und speichern'));
+    await _open(tester, source);
+    expect(find.text('Noch kein anderer Server gekoppelt.'), findsOneWidget);
+
+    await _tapButton(tester, 'Server hinzufügen');
+    await _tapButton(tester, 'Suchen');
+    expect(source.calls, contains('search'));
+    await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
+
+    expect(find.text('Diesem Server wird nicht vertraut'), findsOneWidget);
+    expect(find.textContaining('Veltrunox local CA'), findsOneWidget);
     expect(
       find.text(
-        'Der andere Server lehnt den Zugang ab; vielleicht wurde er dort '
-        'widerrufen. Erneut koppeln.',
+        'AB:CD:EF:01:23:45:67:89\nAB:CD:EF:01:23:45:67:89\n'
+        'AB:CD:EF:01:23:45:67:89\nAB:CD:EF:01:23:45:67:89',
       ),
       findsOneWidget,
     );
-    expect(find.text('Anderer Server'), findsOneWidget);
+    await _tapButton(tester, 'Diesem Server vertrauen');
+    expect(find.text('Bei „Studio“ als Admin anmelden'), findsOneWidget);
 
-    await tester.tap(find.text('Prüfen und speichern'));
-    await tester.pumpAndSettle();
-    expect(source.calls, contains('setPeer Pi https://pi.local false'));
-    expect(find.text('Anderer Server'), findsNothing);
-    expect(find.text('Pi'), findsOneWidget);
-    expect(find.text('Vergleichen'), findsOneWidget);
+    await _tapButton(tester, 'Koppeln');
+    expect(find.text('Bitte ausfüllen'), findsNWidgets(2));
+    expect(source.calls.where((call) => call.startsWith('pair')), isEmpty);
+
+    // A refused password is named; the dialog stays and asks for it again.
+    source.failure = const ServerReason('peer_password_refused');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Benutzername'),
+      'root',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Passwort'),
+      'geheim',
+    );
+    await _tapButton(tester, 'Koppeln');
+    expect(
+      find.text(
+        'Benutzername oder Passwort werden vom anderen Server abgelehnt.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('geheim'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Passwort'),
+      'geheim',
+    );
+    await _tapButton(tester, 'Koppeln');
+    expect(source.passwordGiven, isTrue);
+    expect(source.calls, contains('pair $_studioUrl root $_fingerprint false'));
+    expect(source.calls.any((call) => call.contains('geheim')), isFalse);
+    expect(find.text('Bei „Studio“ als Admin anmelden'), findsNothing);
+    expect(find.text('„Studio“ ist gekoppelt.'), findsOneWidget);
+    expect(find.text('Studio'), findsOneWidget);
+    expect(find.text('Bereit'), findsOneWidget);
   });
 
-  testWidgets('the peer is removed only after a confirmation', (tester) async {
-    final source = FakeSyncSource(peerNow: _pi);
+  testWidgets('an address typed by hand is checked; a plain connection needs a '
+      'deliberate confirmation and stays marked', (tester) async {
+    const plainUrl = 'http://10.0.0.5:8080';
+    final source = FakeSyncSource(
+      probes: const {
+        plainUrl: ProbedServer(
+          url: plainUrl,
+          instanceId: 'plain',
+          name: 'Keller',
+          transport: ServerTransport.plain,
+        ),
+      },
+    );
     await _open(tester, source);
-    await tester.tap(find.text('Entfernen'));
+    await _tapButton(tester, 'Server hinzufügen');
+
+    await _tapButton(tester, 'Prüfen');
+    expect(find.text('Bitte ausfüllen'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Adresse'),
+      'nirgends.local',
+    );
+    await _tapButton(tester, 'Prüfen');
+    expect(
+      find.text(
+        'Der andere Server ist nicht erreichbar. Adresse und Netz prüfen.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.widgetWithText(TextField, 'Adresse'), plainUrl);
+    await _tapButton(tester, 'Prüfen');
+    expect(find.text('Die Verbindung ist unverschlüsselt'), findsOneWidget);
+    expect(_button(tester, 'Unverschlüsselt koppeln').onPressed, isNull);
+    await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
+    await _tapButton(tester, 'Unverschlüsselt koppeln');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Benutzername'),
+      'root',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'x');
+    await _tapButton(tester, 'Koppeln');
+    expect(source.calls, contains('pair $plainUrl root null true'));
+    expect(find.text('Keller'), findsOneWidget);
+    expect(find.text('unverschlüsselt'), findsOneWidget);
+  });
+
+  testWidgets('each peer names its state and offers what helps; only a ready '
+      'one can be compared', (tester) async {
+    const revoked = SyncPeer(
+      id: 2,
+      name: 'Laptop',
+      url: 'https://laptop.local',
+    );
+    const changed = SyncPeer(id: 3, name: 'Studio', url: _studioUrl);
+    const away = SyncPeer(id: 4, name: 'Bühne', url: 'https://buehne.local');
+    final source =
+        FakeSyncSource(
+            peers: const [_pi, revoked, changed, away],
+            probes: const {
+              'https://laptop.local': ProbedServer(
+                url: 'https://laptop.local',
+                instanceId: 'laptop',
+                name: 'Laptop',
+                transport: ServerTransport.systemTrusted,
+              ),
+              _studioUrl: _studio,
+            },
+          )
+          ..checks.addAll({
+            2: const PeerCheck(PeerCondition.pairAgain),
+            3: const PeerCheck(PeerCondition.certificateChanged),
+            4: const PeerCheck(
+              PeerCondition.unreachable,
+              detail: 'connection refused',
+            ),
+          });
+    await _open(tester, source);
+
+    expect(find.text('Bereit'), findsOneWidget);
+    expect(find.textContaining('Erneut koppeln: '), findsOneWidget);
+    expect(find.textContaining('Zertifikat geändert'), findsOneWidget);
+    expect(find.textContaining('(connection refused)'), findsOneWidget);
+    final compares = tester
+        .widgetList<ButtonStyleButton>(_buttons('Vergleichen'))
+        .map((button) => button.onPressed != null)
+        .toList();
+    expect(compares, [true, false, false, false]);
+
+    // Pairing again goes straight to the sign-in where the system trusts the
+    // server, and keeps the peer.
+    await _tapButton(tester, 'Erneut koppeln');
+    expect(find.text('Bei „Laptop“ als Admin anmelden'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Benutzername'),
+      'root',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Passwort'), 'x');
+    await _tapButton(tester, 'Koppeln');
+    expect(source.calls, contains('pair https://laptop.local root null false'));
+    expect(source.peersNow.where((peer) => peer.id == 2), hasLength(1));
+    expect(find.textContaining('Erneut koppeln: '), findsNothing);
+
+    // A changed authority is accepted only after comparing, with a warning.
+    await _tapButton(tester, 'Fingerabdruck vergleichen');
+    expect(
+      find.text('Die Zertifizierungsstelle hat sich geändert'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('anderer Server sein'), findsOneWidget);
+    await _tapButton(tester, 'Diesem Server vertrauen');
+    expect(source.calls, contains('trustPeer 3 $_fingerprint'));
+    expect(
+      find.text('Die neue Zertifizierungsstelle von „Studio“ ist angenommen.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zertifikat geändert'), findsNothing);
+
+    // An unreachable one can be asked again.
+    source.checks.remove(4);
+    await _tapButton(tester, 'Erneut prüfen');
+    expect(find.text('Bereit'), findsNWidgets(4));
+  });
+
+  testWidgets('a peer is removed only after a confirmation that says its token '
+      'stays there', (tester) async {
+    final source = FakeSyncSource(peers: const [_pi]);
+    await _open(tester, source);
+    await _tapButton(tester, 'Entfernen');
+    expect(find.text('„Proberaum-Pi“ entfernen?'), findsOneWidget);
+    expect(
+      find.textContaining('Das Token auf dem anderen Server bleibt'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
-    expect(source.calls, isNot(contains('clearPeer')));
+    expect(source.calls, isNot(contains('removePeer 1')));
 
-    await tester.tap(find.text('Entfernen'));
-    await tester.pumpAndSettle();
+    await _tapButton(tester, 'Entfernen');
     await tester.tap(find.widgetWithText(FilledButton, 'Entfernen'));
     await tester.pumpAndSettle();
-    expect(source.calls, contains('clearPeer'));
-    expect(find.text('Noch kein anderer Server eingerichtet.'), findsOneWidget);
+    expect(source.calls, contains('removePeer 1'));
+    expect(find.text('Noch kein anderer Server gekoppelt.'), findsOneWidget);
+  });
+
+  testWidgets('the switch "visible on the network" shows the fingerprint and '
+      'stays as it was when the server refuses', (tester) async {
+    final source = FakeSyncSource(
+      visibilityNow: const NetworkVisibility(
+        visible: true,
+        announced: true,
+        fingerprint: _fingerprint,
+      ),
+    );
+    await _open(tester, source);
+    expect(find.text('Im Netzwerk sichtbar'), findsOneWidget);
+    expect(find.textContaining('Fingerabdruck dieses Servers'), findsOneWidget);
+    expect(
+      find.text(
+        'AB:CD:EF:01:23:45:67:89\nAB:CD:EF:01:23:45:67:89\n'
+        'AB:CD:EF:01:23:45:67:89\nAB:CD:EF:01:23:45:67:89',
+      ),
+      findsOneWidget,
+    );
+
+    source.failure = const ServerReason('discovery_unavailable');
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(source.calls, contains('setVisibility false'));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(find.textContaining('nicht durchsuchen'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 
   testWidgets('the preview names a first sync, removals and clocks before '
       'anything is applied', (tester) async {
     final source = FakeSyncSource(
-      peerNow: _pi,
+      peers: const [_pi],
       preview: _preview(
         firstSync: true,
         removalsOnPeer: 1,
@@ -162,7 +387,7 @@ void main() {
     'is',
     (tester) async {
       final source = FakeSyncSource(
-        peerNow: _pi,
+        peers: const [_pi],
         preview: _preview(
           undecided: 1,
           entries: const [
@@ -213,7 +438,7 @@ void main() {
   ) async {
     final source =
         FakeSyncSource(
-            peerNow: _pi,
+            peers: const [_pi],
             preview: _preview(
               entries: const [
                 PreviewEntry(
@@ -286,7 +511,7 @@ void main() {
   testWidgets('a preview that cannot be made says why and can be tried again', (
     tester,
   ) async {
-    final source = FakeSyncSource(peerNow: _pi)
+    final source = FakeSyncSource(peers: const [_pi])
       ..failure = const ServerReason('peer_unreachable');
     await _open(tester, source);
     await tester.tap(find.text('Vergleichen'));
@@ -307,7 +532,7 @@ void main() {
   testWidgets('servers that have synced are listed and forgotten after a '
       'confirmation', (tester) async {
     final source = FakeSyncSource(
-      peerNow: _pi,
+      peers: const [_pi],
       counterparts: const [
         SyncCounterpart(instanceId: 'x', name: 'Laptop', syncedUntilMs: 0),
         SyncCounterpart(
@@ -352,7 +577,8 @@ void main() {
       expect(find.byIcon(Icons.settings_outlined), findsNothing);
     });
 
-    testWidgets('the admin finds it', (tester) async {
+    testWidgets('outside the desktop application the admin finds only the '
+        'servers that synced and the switch', (tester) async {
       await pump(
         tester,
         const Rights(role: UserRole.admin, canSyncLibrary: true),
@@ -361,9 +587,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Abgleich'), findsOneWidget);
       expect(
-        find.text('Noch kein anderer Server eingerichtet.'),
+        find.text('Server, die mit diesem abgeglichen haben'),
         findsOneWidget,
       );
+      expect(find.text('Im Netzwerk sichtbar'), findsOneWidget);
+      expect(find.text('Server hinzufügen'), findsNothing);
+      expect(find.text('Andere Server'), findsNothing);
     });
   });
 }

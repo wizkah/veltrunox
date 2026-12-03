@@ -8,28 +8,79 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `conflict_kind`, `preview_item`, `side_choice`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`
+// These functions are ignored because they are not marked as `pub`: `conflict_kind`, `peer_item`, `preview_item`, `side_choice`, `visibility_item`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`
 
-/// The peer this server syncs with; `None` before one is set up.
-Future<SyncPeerItem?> syncPeer({required String serverUrl}) =>
-    RustLib.instance.api.crateSyncApiSyncPeer(serverUrl: serverUrl);
+/// The servers this server syncs with.
+Future<List<SyncPeerItem>> syncPeers({required String serverUrl}) =>
+    RustLib.instance.api.crateSyncApiSyncPeers(serverUrl: serverUrl);
 
-/// Sets the peer up once it answers with the token; nothing is kept before.
-Future<void> syncSetPeer({
+/// Forgets the peer and the state kept for it.
+Future<void> syncRemovePeer({required String serverUrl, required BigInt id}) =>
+    RustLib.instance.api.crateSyncApiSyncRemovePeer(
+      serverUrl: serverUrl,
+      id: id,
+    );
+
+/// Asks the peer how it can be used now.
+Future<SyncPeerCheck> syncCheckPeer({
   required String serverUrl,
-  required SyncPeerSetup setup,
-}) => RustLib.instance.api.crateSyncApiSyncSetPeer(
+  required BigInt id,
+}) => RustLib.instance.api.crateSyncApiSyncCheckPeer(
   serverUrl: serverUrl,
-  setup: setup,
+  id: id,
 );
 
-Future<void> syncClearPeer({required String serverUrl}) =>
-    RustLib.instance.api.crateSyncApiSyncClearPeer(serverUrl: serverUrl);
+/// Accepts the authority the peer offers now, after the person compared `fingerprint`.
+Future<SyncPeerItem> syncTrustPeer({
+  required String serverUrl,
+  required BigInt id,
+  required String fingerprint,
+}) => RustLib.instance.api.crateSyncApiSyncTrustPeer(
+  serverUrl: serverUrl,
+  id: id,
+  fingerprint: fingerprint,
+);
 
-/// Reads both libraries and keeps what a sync would do.
-Future<SyncPreviewItem> syncMakePreview({required String serverUrl}) =>
-    RustLib.instance.api.crateSyncApiSyncMakePreview(serverUrl: serverUrl);
+/// Looks for servers on the local network; takes a few seconds.
+Future<List<SyncFoundServer>> syncSearch({required String serverUrl}) =>
+    RustLib.instance.api.crateSyncApiSyncSearch(serverUrl: serverUrl);
+
+/// Checks a server before pairing: who it is and how it can be trusted.
+Future<SyncProbeItem> syncProbe({
+  required String serverUrl,
+  required String url,
+}) =>
+    RustLib.instance.api.crateSyncApiSyncProbe(serverUrl: serverUrl, url: url);
+
+/// Pairs with a server by a sign-in of one of its admins and keeps it as a peer.
+Future<SyncPeerItem> syncPair({
+  required String serverUrl,
+  required SyncPairRequest request,
+}) => RustLib.instance.api.crateSyncApiSyncPair(
+  serverUrl: serverUrl,
+  request: request,
+);
+
+Future<SyncVisibilityItem> syncVisibility({required String serverUrl}) =>
+    RustLib.instance.api.crateSyncApiSyncVisibility(serverUrl: serverUrl);
+
+Future<SyncVisibilityItem> syncSetVisibility({
+  required String serverUrl,
+  required bool visible,
+}) => RustLib.instance.api.crateSyncApiSyncSetVisibility(
+  serverUrl: serverUrl,
+  visible: visible,
+);
+
+/// Reads both libraries and keeps what a sync with the peer would do.
+Future<SyncPreviewItem> syncMakePreview({
+  required String serverUrl,
+  required BigInt peerId,
+}) => RustLib.instance.api.crateSyncApiSyncMakePreview(
+  serverUrl: serverUrl,
+  peerId: peerId,
+);
 
 /// Decides conflicts of the kept preview; answers the preview as it is then.
 Future<SyncPreviewItem> syncDecide({
@@ -173,62 +224,140 @@ class SyncCounterpartItem {
           syncedUntilMs == other.syncedUntilMs;
 }
 
+/// A server found on the local network.
+class SyncFoundServer {
+  final String instanceId;
+  final String name;
+  final String url;
+
+  const SyncFoundServer({
+    required this.instanceId,
+    required this.name,
+    required this.url,
+  });
+
+  @override
+  int get hashCode => instanceId.hashCode ^ name.hashCode ^ url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncFoundServer &&
+          runtimeType == other.runtimeType &&
+          instanceId == other.instanceId &&
+          name == other.name &&
+          url == other.url;
+}
+
 enum SyncItemOutcome { done, skipped, failed }
 
-/// The other server this server syncs with. Its token is never shown.
+/// A pairing; the password is used once at the other server and never kept.
+class SyncPairRequest {
+  final String url;
+  final String? fingerprint;
+  final bool allowPlain;
+  final String userName;
+  final String password;
+
+  const SyncPairRequest({
+    required this.url,
+    this.fingerprint,
+    required this.allowPlain,
+    required this.userName,
+    required this.password,
+  });
+
+  @override
+  int get hashCode =>
+      url.hashCode ^
+      fingerprint.hashCode ^
+      allowPlain.hashCode ^
+      userName.hashCode ^
+      password.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncPairRequest &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          fingerprint == other.fingerprint &&
+          allowPlain == other.allowPlain &&
+          userName == other.userName &&
+          password == other.password;
+}
+
+/// How a peer can be used now.
+class SyncPeerCheck {
+  final SyncPeerState state;
+
+  /// Why it cannot be reached, in English.
+  final String? detail;
+
+  const SyncPeerCheck({required this.state, this.detail});
+
+  @override
+  int get hashCode => state.hashCode ^ detail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncPeerCheck &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          detail == other.detail;
+}
+
+/// A server this server syncs with. Its token is never shown.
 class SyncPeerItem {
+  final BigInt id;
   final String name;
   final String url;
   final bool hasCertificate;
 
+  /// Paired over plain HTTP after the confirmation.
+  final bool allowPlain;
+  final BigInt? lastSyncMs;
+
   const SyncPeerItem({
+    required this.id,
     required this.name,
     required this.url,
     required this.hasCertificate,
+    required this.allowPlain,
+    this.lastSyncMs,
   });
 
   @override
-  int get hashCode => name.hashCode ^ url.hashCode ^ hasCertificate.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      url.hashCode ^
+      hasCertificate.hashCode ^
+      allowPlain.hashCode ^
+      lastSyncMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SyncPeerItem &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
           name == other.name &&
           url == other.url &&
-          hasCertificate == other.hasCertificate;
+          hasCertificate == other.hasCertificate &&
+          allowPlain == other.allowPlain &&
+          lastSyncMs == other.lastSyncMs;
 }
 
-/// What it takes to set the other server up.
-class SyncPeerSetup {
-  final String name;
-  final String url;
-  final String token;
-
-  /// The certificate authority of the other server as PEM text.
-  final String? caPem;
-
-  const SyncPeerSetup({
-    required this.name,
-    required this.url,
-    required this.token,
-    this.caPem,
-  });
-
-  @override
-  int get hashCode =>
-      name.hashCode ^ url.hashCode ^ token.hashCode ^ caPem.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SyncPeerSetup &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          url == other.url &&
-          token == other.token &&
-          caPem == other.caPem;
+enum SyncPeerState {
+  ready,
+  unreachable,
+  pairAgain,
+  tooOld,
+  certificateChanged,
+  nameMismatch,
+  otherServer,
 }
 
 class SyncPreviewEntry {
@@ -327,6 +456,49 @@ class SyncPreviewItem {
 }
 
 enum SyncPreviewKind { toPeer, fromPeer, removedHere, removedOnPeer, changes }
+
+/// What a check of a server before pairing found.
+class SyncProbeItem {
+  /// The address as it will be used.
+  final String url;
+  final String instanceId;
+  final String name;
+  final SyncTransport transport;
+
+  /// For an untrusted authority: its name and fingerprint, to be compared.
+  final String? authorityName;
+  final String? fingerprint;
+
+  const SyncProbeItem({
+    required this.url,
+    required this.instanceId,
+    required this.name,
+    required this.transport,
+    this.authorityName,
+    this.fingerprint,
+  });
+
+  @override
+  int get hashCode =>
+      url.hashCode ^
+      instanceId.hashCode ^
+      name.hashCode ^
+      transport.hashCode ^
+      authorityName.hashCode ^
+      fingerprint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncProbeItem &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          instanceId == other.instanceId &&
+          name == other.name &&
+          transport == other.transport &&
+          authorityName == other.authorityName &&
+          fingerprint == other.fingerprint;
+}
 
 class SyncReportEntry {
   final String hash;
@@ -444,4 +616,31 @@ class SyncStatusItem {
           hasLastRun == other.hasLastRun &&
           report == other.report &&
           error == other.error;
+}
+
+enum SyncTransport { plain, systemTrusted, untrusted }
+
+class SyncVisibilityItem {
+  final bool visible;
+  final bool announced;
+  final String? fingerprint;
+
+  const SyncVisibilityItem({
+    required this.visible,
+    required this.announced,
+    this.fingerprint,
+  });
+
+  @override
+  int get hashCode =>
+      visible.hashCode ^ announced.hashCode ^ fingerprint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncVisibilityItem &&
+          runtimeType == other.runtimeType &&
+          visible == other.visible &&
+          announced == other.announced &&
+          fingerprint == other.fingerprint;
 }

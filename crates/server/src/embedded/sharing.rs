@@ -14,6 +14,8 @@ use veltrunox_server_adapters::{AppState, router};
 pub struct Sharing {
     runtime: Option<Runtime>,
     scheme: &'static str,
+    /// Of the certificate authority of the endpoint, if it has one of its own.
+    fingerprint: Option<String>,
     port: u16,
 }
 
@@ -34,6 +36,10 @@ impl Sharing {
             ..Config::default()
         };
         let tls = tls::prepare(&config).map_err(|error| failed(&error))?;
+        let fingerprint = tls
+            .as_ref()
+            .and_then(|tls| tls.authority_fingerprint())
+            .map(str::to_owned);
         let routes = web::with_web_app(
             router(app.clone().without_setup()),
             places.web_dir.as_deref(),
@@ -56,9 +62,14 @@ impl Sharing {
         });
         Ok(Self {
             runtime: Some(runtime),
+            fingerprint,
             scheme: if wanted.https { "https" } else { "http" },
             port: address.port(),
         })
+    }
+
+    pub fn fingerprint(&self) -> Option<String> {
+        self.fingerprint.clone()
     }
 
     pub fn port(&self) -> u16 {

@@ -40,6 +40,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let presence = app.presence.clone();
     let tls = prepare_tls(&config)?;
     let secure = tls.is_some();
+    let fingerprint = tls
+        .as_ref()
+        .and_then(|tls| tls.authority_fingerprint())
+        .map(str::to_owned);
     let scheme = if secure { "https" } else { "http" };
     let routes = with_web_app(
         with_cors(router(app), config.allowed_origin.as_deref()),
@@ -49,7 +53,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("listening on {scheme}://{}", config.address);
     // Only this machine reaches a loopback address; there is nobody to announce it to.
     if !address.ip().is_loopback() {
-        match presence.endpoint_opened(address.port(), secure) {
+        match presence.endpoint_opened(address.port(), secure, fingerprint) {
             Ok(()) if presence.announced() => println!("announced on the local network"),
             Ok(()) => println!("not announced on the local network: switched off"),
             Err(error) => eprintln!("not announced on the local network: {error}"),

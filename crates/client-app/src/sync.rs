@@ -4,33 +4,102 @@
 use crate::LinkError;
 use std::future::Future;
 
-/// The other server, as the admin set it up. Its token is never shown.
+/// A server this one syncs with (ADR-020). Its token is never shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PeerInfo {
+pub struct PeerEntry {
+    pub id: u64,
     pub name: String,
     pub url: String,
+    /// Connections are checked against an authority accepted for it.
     pub has_certificate: bool,
+    /// Paired over plain HTTP after the confirmation.
+    pub allow_plain: bool,
+    /// Server time at the last complete sync with it; none before one.
+    pub last_sync_ms: Option<u64>,
 }
 
-/// What it takes to set the other server up.
-#[derive(Clone, PartialEq, Eq)]
-pub struct PeerSetup {
+/// How a peer can be used now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PeerState {
+    Ready,
+    /// Why, in English, where the server said.
+    Unreachable(Option<String>),
+    /// Its token was revoked or refused.
+    PairAgain,
+    /// It takes no part in a sync, or speaks another version of it.
+    TooOld,
+    /// Its authority changed; it has to be compared and accepted again.
+    CertificateChanged,
+    /// The address does not match the names in its certificate.
+    NameMismatch,
+    /// Another server than the paired one answers at the address.
+    OtherServer,
+}
+
+/// A server found on the local network: an address and a name, no trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundServer {
+    pub instance_id: String,
     pub name: String,
     pub url: String,
-    pub token: String,
-    /// The certificate authority of the other server as PEM text.
-    pub ca_pem: Option<String>,
 }
 
-impl std::fmt::Debug for PeerSetup {
+/// How a connection to a server is secured.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Transport {
+    /// Plain HTTP: everything travels readable.
+    Plain,
+    /// HTTPS with a certificate the system trusts.
+    SystemTrusted,
+    /// HTTPS with the server's own authority, to be compared and accepted.
+    Untrusted {
+        authority_name: String,
+        fingerprint: String,
+    },
+}
+
+/// What a check of a server before pairing found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbedServer {
+    /// The address as it will be used.
+    pub url: String,
+    pub instance_id: String,
+    pub name: String,
+    pub transport: Transport,
+}
+
+/// A pairing with a server the check found. The password is used once there and never kept.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PairRequest {
+    pub url: String,
+    /// The fingerprint the person compared and accepted.
+    pub fingerprint: Option<String>,
+    /// The person confirmed that plain HTTP carries everything readable.
+    pub allow_plain: bool,
+    pub user_name: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for PairRequest {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("PeerSetup")
-            .field("name", &self.name)
+            .debug_struct("PairRequest")
             .field("url", &self.url)
-            .field("token", &"…")
+            .field("fingerprint", &self.fingerprint)
+            .field("allow_plain", &self.allow_plain)
+            .field("user_name", &self.user_name)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether the server announces itself on the local network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkVisibility {
+    pub visible: bool,
+    /// Announced now: visible and its network endpoint on.
+    pub announced: bool,
+    /// The fingerprint of its own certificate authority, for comparing while pairing.
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,12 +231,32 @@ pub struct SyncCounterpart {
 
 /// Port: what an admin asks the server about the sync with its peer.
 pub trait SyncLink {
-    fn fetch_peer(&self) -> impl Future<Output = Result<Option<PeerInfo>, LinkError>>;
-    /// Sets the peer up once it answers with the token.
-    fn set_peer(&self, setup: &PeerSetup) -> impl Future<Output = Result<(), LinkError>>;
-    fn clear_peer(&self) -> impl Future<Output = Result<(), LinkError>>;
-    /// Reads both libraries and keeps what a sync would do.
-    fn make_sync_preview(&self) -> impl Future<Output = Result<SyncPreview, LinkError>>;
+    fn fetch_peers(&self) -> impl Future<Output = Result<Vec<PeerEntry>, LinkError>>;
+    /// Forgets the peer and the state kept for it.
+    fn remove_peer(&self, id: u64) -> impl Future<Output = Result<(), LinkError>>;
+    /// Asks the peer how it can be used now.
+    fn check_peer(&self, id: u64) -> impl Future<Output = Result<PeerState, LinkError>>;
+    /// Accepts the authority the peer offers now, after the person compared `fingerprint`.
+    fn trust_peer(
+        &self,
+        id: u64,
+        fingerprint: &str,
+    ) -> impl Future<Output = Result<PeerEntry, LinkError>>;
+    /// Looks for servers on the local network, without this one and paired peers.
+    fn search_servers(&self) -> impl Future<Output = Result<Vec<FoundServer>, LinkError>>;
+    /// Checks a server before pairing: who it is and how it can be trusted.
+    fn probe_server(&self, url: &str) -> impl Future<Output = Result<ProbedServer, LinkError>>;
+    fn pair(&self, request: &PairRequest) -> impl Future<Output = Result<PeerEntry, LinkError>>;
+    fn fetch_visibility(&self) -> impl Future<Output = Result<NetworkVisibility, LinkError>>;
+    fn set_visibility(
+        &self,
+        visible: bool,
+    ) -> impl Future<Output = Result<NetworkVisibility, LinkError>>;
+    /// Reads both libraries and keeps what a sync with the peer would do.
+    fn make_sync_preview(
+        &self,
+        peer_id: u64,
+    ) -> impl Future<Output = Result<SyncPreview, LinkError>>;
     fn decide_conflicts(
         &self,
         choices: &[SyncChoice],

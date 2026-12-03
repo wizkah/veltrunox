@@ -3,10 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The single peer of the first interface: `GET` shows the first peer, `PUT` (`PeerSetupDto`) adds
-/// one with a token made by hand after checking it, `DELETE` removes the first peer. Replaced by
-/// `SYNC_PEERS_PATH` and `SYNC_PAIR_PATH`; kept until the interface uses those.
-pub const SYNC_PEER_PATH: &str = "/api/v1/sync/peer";
 /// `POST` (`PreviewRequestDto`; without a body: the only peer) reads both libraries and keeps what
 /// a sync would do (answer: `PreviewDto`); `GET` shows the kept preview.
 pub const SYNC_PREVIEW_PATH: &str = "/api/v1/sync/preview";
@@ -14,6 +10,11 @@ pub const SYNC_PREVIEW_PATH: &str = "/api/v1/sync/preview";
 pub const SYNC_PEERS_PATH: &str = "/api/v1/sync/peers";
 /// `DELETE` removes a peer and the state kept for it; `{id}` is `PeerEntryDto::id`.
 pub const SYNC_PEER_ITEM_PATH: &str = "/api/v1/sync/peers/{id}";
+/// `POST`: how the peer can be used now (`PeerCheckDto`); asks the peer.
+pub const SYNC_PEER_CHECK_PATH: &str = "/api/v1/sync/peers/{id}/check";
+/// `POST` (`TrustRequestDto`) accepts the certificate authority the peer offers now, after the
+/// person compared its fingerprint; the token stays (answer: `PeerEntryDto`).
+pub const SYNC_PEER_TRUST_PATH: &str = "/api/v1/sync/peers/{id}/trust";
 /// `POST` looks for servers on the local network for a few seconds (`FoundServerListDto`);
 /// this one and those already paired are left out.
 pub const SYNC_SEARCH_PATH: &str = "/api/v1/sync/search";
@@ -36,7 +37,7 @@ pub const SYNC_IDENTITY_PATH: &str = "/api/v1/sync/identity";
 /// `POST` (`ProbeRequestDto`): checks a server before pairing with it (answer: `ProbeDto`).
 pub const SYNC_PROBE_PATH: &str = "/api/v1/sync/probe";
 /// `POST` (`PairRequestDto`): pairs with a server by an admin sign-in there and keeps it as the
-/// peer (answer: `PeerDto`).
+/// peer (answer: `PeerEntryDto`).
 pub const SYNC_PAIR_PATH: &str = "/api/v1/sync/pair";
 /// Public `GET`: the certificate authority of a server that runs one of its own
 /// (`TlsAuthorityDto`); not found on a server without one (ADR-020).
@@ -116,14 +117,6 @@ pub struct ProbeDto {
     pub transport: TransportDto,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PeerDto {
-    pub name: String,
-    pub url: String,
-    /// Whether a certificate authority was given for it.
-    pub has_certificate: bool,
-}
-
 /// A server this one syncs with. Its token is never shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerEntryDto {
@@ -160,12 +153,48 @@ pub struct FoundServerListDto {
     pub servers: Vec<FoundServerDto>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VisibilityDto {
     /// The setting; on unless switched off.
     pub visible: bool,
     /// Whether the server announces itself now: visible and its network endpoint on.
     pub announced: bool,
+    /// The SHA-256 fingerprint of the certificate authority of the network endpoint, for a
+    /// person who compares it while pairing; absent without an authority of its own.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
+}
+
+/// How a peer can be used now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerStateDto {
+    Ready,
+    Unreachable,
+    /// Its token was revoked or refused.
+    PairAgain,
+    /// It takes no part in a sync, or speaks another version of it.
+    TooOld,
+    /// Its authority changed; it has to be compared and accepted again.
+    CertificateChanged,
+    /// The address does not match the names in its certificate.
+    NameMismatch,
+    /// Another server than the paired one answers at the address.
+    OtherServer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeerCheckDto {
+    pub state: PeerStateDto,
+    /// Why it cannot be reached, in English, for `Unreachable`.
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrustRequestDto {
+    /// The fingerprint the person compared, as `ProbeDto` showed it.
+    pub fingerprint: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,33 +205,6 @@ pub struct VisibilitySetDto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreviewRequestDto {
     pub peer_id: u64,
-}
-
-/// The peer, if one is set up. Its token is never shown.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PeerStatusDto {
-    pub peer: Option<PeerDto>,
-}
-
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PeerSetupDto {
-    pub name: String,
-    pub url: String,
-    pub token: String,
-    /// The certificate authority of the peer as PEM text.
-    #[serde(default)]
-    pub ca_pem: Option<String>,
-}
-
-impl std::fmt::Debug for PeerSetupDto {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PeerSetupDto")
-            .field("name", &self.name)
-            .field("url", &self.url)
-            .field("token", &"…")
-            .finish_non_exhaustive()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

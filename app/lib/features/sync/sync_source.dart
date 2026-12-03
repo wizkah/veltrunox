@@ -10,18 +10,37 @@ class SyncFailure implements Exception {
   final ServerReason reason;
 }
 
-/// Port: the library sync of the server with its peer. Failures are
+/// Port: the library sync of the server with its peers. Failures are
 /// [SyncFailure]s.
 abstract interface class SyncSource {
-  Future<SyncPeer?> peer();
+  Future<List<SyncPeer>> peers();
 
-  /// Sets the other server up once it answers with the token.
-  Future<void> setPeer(SyncPeerSetup setup);
+  /// Forgets the peer and the state kept for it; its token on the peer stays.
+  Future<void> removePeer(int id);
 
-  Future<void> clearPeer();
+  /// Asks the peer how it can be used now.
+  Future<PeerCheck> checkPeer(int id);
 
-  /// Reads both libraries and keeps what a sync would do.
-  Future<SyncPreview> makePreview();
+  /// Accepts the authority the peer offers now, after the person compared
+  /// [fingerprint].
+  Future<SyncPeer> trustPeer(int id, String fingerprint);
+
+  /// Looks for servers on the local network; takes a few seconds.
+  Future<List<FoundServer>> search();
+
+  /// Asks a server who it is and how it can be trusted, before pairing.
+  Future<ProbedServer> probe(String url);
+
+  /// Pairs by an admin sign-in and keeps the server as a peer; a peer paired
+  /// before keeps its sync state.
+  Future<SyncPeer> pair(PairRequest request);
+
+  Future<NetworkVisibility> visibility();
+
+  Future<NetworkVisibility> setVisibility(bool visible);
+
+  /// Reads both libraries and keeps what a sync with the peer would do.
+  Future<SyncPreview> makePreview(int peerId);
 
   /// Decides conflicts of the kept preview; answers the preview as it is then.
   Future<SyncPreview> decide(List<SyncChoice> choices);

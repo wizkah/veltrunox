@@ -47,14 +47,6 @@ abstract final class TokensTexts {
         'sync, never more than read and edit bookmarks: no playing, no '
         'uploading, no administration.',
   );
-  static String get syncHint => tr(
-    '„Bibliothek abgleichen“ erlaubt einem anderen Server, die ganze '
-        'Bibliothek zu lesen und zu schreiben: Aufnahmen, Bookmarks, '
-        'Einstellungen und Spuren. Benutzer und Modelle bleiben tabu.',
-    '“Library sync” lets another server read and write the whole library: '
-        'recordings, bookmarks, settings and stems. Users and models stay '
-        'out of reach.',
-  );
   static String get create => tr('Anlegen', 'Create');
   static String get required =>
       tr('Bitte einen Namen eingeben', 'Please enter a name');

@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2138234082;
+  int get rustContentHash => -649612792;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -358,7 +358,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateSyncApiSyncCancel({required String serverUrl});
 
-  Future<void> crateSyncApiSyncClearPeer({required String serverUrl});
+  Future<SyncPeerCheck> crateSyncApiSyncCheckPeer({
+    required String serverUrl,
+    required BigInt id,
+  });
 
   Future<List<SyncCounterpartItem>> crateSyncApiSyncCounterparts({
     required String serverUrl,
@@ -376,18 +379,48 @@ abstract class RustLibApi extends BaseApi {
 
   Future<SyncPreviewItem> crateSyncApiSyncMakePreview({
     required String serverUrl,
+    required BigInt peerId,
   });
 
-  Future<SyncPeerItem?> crateSyncApiSyncPeer({required String serverUrl});
-
-  Future<void> crateSyncApiSyncSetPeer({
+  Future<SyncPeerItem> crateSyncApiSyncPair({
     required String serverUrl,
-    required SyncPeerSetup setup,
+    required SyncPairRequest request,
+  });
+
+  Future<List<SyncPeerItem>> crateSyncApiSyncPeers({required String serverUrl});
+
+  Future<SyncProbeItem> crateSyncApiSyncProbe({
+    required String serverUrl,
+    required String url,
+  });
+
+  Future<void> crateSyncApiSyncRemovePeer({
+    required String serverUrl,
+    required BigInt id,
+  });
+
+  Future<List<SyncFoundServer>> crateSyncApiSyncSearch({
+    required String serverUrl,
+  });
+
+  Future<SyncVisibilityItem> crateSyncApiSyncSetVisibility({
+    required String serverUrl,
+    required bool visible,
   });
 
   Future<void> crateSyncApiSyncStart({required String serverUrl});
 
   Future<SyncStatusItem> crateSyncApiSyncStatus({required String serverUrl});
+
+  Future<SyncPeerItem> crateSyncApiSyncTrustPeer({
+    required String serverUrl,
+    required BigInt id,
+    required String fingerprint,
+  });
+
+  Future<SyncVisibilityItem> crateSyncApiSyncVisibility({
+    required String serverUrl,
+  });
 
   Future<bool> crateApiTuningSupported({required double tuningHz});
 
@@ -2334,12 +2367,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sync_cancel", argNames: ["serverUrl"]);
 
   @override
-  Future<void> crateSyncApiSyncClearPeer({required String serverUrl}) {
+  Future<SyncPeerCheck> crateSyncApiSyncCheckPeer({
+    required String serverUrl,
+    required BigInt id,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(serverUrl, serializer);
+          sse_encode_u_64(id, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2348,19 +2385,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_sync_peer_check,
           decodeErrorData: sse_decode_recording_action_error,
         ),
-        constMeta: kCrateSyncApiSyncClearPeerConstMeta,
-        argValues: [serverUrl],
+        constMeta: kCrateSyncApiSyncCheckPeerConstMeta,
+        argValues: [serverUrl, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateSyncApiSyncClearPeerConstMeta => const TaskConstMeta(
-    debugName: "sync_clear_peer",
-    argNames: ["serverUrl"],
+  TaskConstMeta get kCrateSyncApiSyncCheckPeerConstMeta => const TaskConstMeta(
+    debugName: "sync_check_peer",
+    argNames: ["serverUrl", "id"],
   );
 
   @override
@@ -2468,12 +2505,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<SyncPreviewItem> crateSyncApiSyncMakePreview({
     required String serverUrl,
+    required BigInt peerId,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(serverUrl, serializer);
+          sse_encode_u_64(peerId, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2486,7 +2525,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_recording_action_error,
         ),
         constMeta: kCrateSyncApiSyncMakePreviewConstMeta,
-        argValues: [serverUrl],
+        argValues: [serverUrl, peerId],
         apiImpl: this,
       ),
     );
@@ -2495,16 +2534,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateSyncApiSyncMakePreviewConstMeta =>
       const TaskConstMeta(
         debugName: "sync_make_preview",
-        argNames: ["serverUrl"],
+        argNames: ["serverUrl", "peerId"],
       );
 
   @override
-  Future<SyncPeerItem?> crateSyncApiSyncPeer({required String serverUrl}) {
+  Future<SyncPeerItem> crateSyncApiSyncPair({
+    required String serverUrl,
+    required SyncPairRequest request,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(serverUrl, serializer);
+          sse_encode_box_autoadd_sync_pair_request(request, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2513,30 +2556,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_sync_peer_item,
+          decodeSuccessData: sse_decode_sync_peer_item,
           decodeErrorData: sse_decode_recording_action_error,
         ),
-        constMeta: kCrateSyncApiSyncPeerConstMeta,
-        argValues: [serverUrl],
+        constMeta: kCrateSyncApiSyncPairConstMeta,
+        argValues: [serverUrl, request],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateSyncApiSyncPeerConstMeta =>
-      const TaskConstMeta(debugName: "sync_peer", argNames: ["serverUrl"]);
+  TaskConstMeta get kCrateSyncApiSyncPairConstMeta => const TaskConstMeta(
+    debugName: "sync_pair",
+    argNames: ["serverUrl", "request"],
+  );
 
   @override
-  Future<void> crateSyncApiSyncSetPeer({
+  Future<List<SyncPeerItem>> crateSyncApiSyncPeers({
     required String serverUrl,
-    required SyncPeerSetup setup,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(serverUrl, serializer);
-          sse_encode_box_autoadd_sync_peer_setup(setup, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2545,20 +2588,151 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_list_sync_peer_item,
           decodeErrorData: sse_decode_recording_action_error,
         ),
-        constMeta: kCrateSyncApiSyncSetPeerConstMeta,
-        argValues: [serverUrl, setup],
+        constMeta: kCrateSyncApiSyncPeersConstMeta,
+        argValues: [serverUrl],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateSyncApiSyncSetPeerConstMeta => const TaskConstMeta(
-    debugName: "sync_set_peer",
-    argNames: ["serverUrl", "setup"],
+  TaskConstMeta get kCrateSyncApiSyncPeersConstMeta =>
+      const TaskConstMeta(debugName: "sync_peers", argNames: ["serverUrl"]);
+
+  @override
+  Future<SyncProbeItem> crateSyncApiSyncProbe({
+    required String serverUrl,
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 63,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_probe_item,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncProbeConstMeta,
+        argValues: [serverUrl, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncProbeConstMeta => const TaskConstMeta(
+    debugName: "sync_probe",
+    argNames: ["serverUrl", "url"],
   );
+
+  @override
+  Future<void> crateSyncApiSyncRemovePeer({
+    required String serverUrl,
+    required BigInt id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          sse_encode_u_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 64,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncRemovePeerConstMeta,
+        argValues: [serverUrl, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncRemovePeerConstMeta => const TaskConstMeta(
+    debugName: "sync_remove_peer",
+    argNames: ["serverUrl", "id"],
+  );
+
+  @override
+  Future<List<SyncFoundServer>> crateSyncApiSyncSearch({
+    required String serverUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 65,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_sync_found_server,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncSearchConstMeta,
+        argValues: [serverUrl],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncSearchConstMeta =>
+      const TaskConstMeta(debugName: "sync_search", argNames: ["serverUrl"]);
+
+  @override
+  Future<SyncVisibilityItem> crateSyncApiSyncSetVisibility({
+    required String serverUrl,
+    required bool visible,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          sse_encode_bool(visible, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 66,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_visibility_item,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncSetVisibilityConstMeta,
+        argValues: [serverUrl, visible],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncSetVisibilityConstMeta =>
+      const TaskConstMeta(
+        debugName: "sync_set_visibility",
+        argNames: ["serverUrl", "visible"],
+      );
 
   @override
   Future<void> crateSyncApiSyncStart({required String serverUrl}) {
@@ -2570,7 +2744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2598,7 +2772,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2617,6 +2791,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sync_status", argNames: ["serverUrl"]);
 
   @override
+  Future<SyncPeerItem> crateSyncApiSyncTrustPeer({
+    required String serverUrl,
+    required BigInt id,
+    required String fingerprint,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          sse_encode_u_64(id, serializer);
+          sse_encode_String(fingerprint, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 69,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_peer_item,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncTrustPeerConstMeta,
+        argValues: [serverUrl, id, fingerprint],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncTrustPeerConstMeta => const TaskConstMeta(
+    debugName: "sync_trust_peer",
+    argNames: ["serverUrl", "id", "fingerprint"],
+  );
+
+  @override
+  Future<SyncVisibilityItem> crateSyncApiSyncVisibility({
+    required String serverUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(serverUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 70,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_visibility_item,
+          decodeErrorData: sse_decode_recording_action_error,
+        ),
+        constMeta: kCrateSyncApiSyncVisibilityConstMeta,
+        argValues: [serverUrl],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateSyncApiSyncVisibilityConstMeta => const TaskConstMeta(
+    debugName: "sync_visibility",
+    argNames: ["serverUrl"],
+  );
+
+  @override
   Future<bool> crateApiTuningSupported({required double tuningHz}) {
     return handler.executeNormal(
       NormalTask(
@@ -2626,7 +2868,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 71,
             port: port_,
           );
         },
@@ -2664,7 +2906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 72,
             port: port_,
           );
         },
@@ -2698,7 +2940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 73,
             port: port_,
           );
         },
@@ -2731,7 +2973,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 68,
+              funcId: 74,
               port: port_,
             );
           },
@@ -2917,15 +3159,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SyncPeerItem dco_decode_box_autoadd_sync_peer_item(dynamic raw) {
+  SyncPairRequest dco_decode_box_autoadd_sync_pair_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_sync_peer_item(raw);
-  }
-
-  @protected
-  SyncPeerSetup dco_decode_box_autoadd_sync_peer_setup(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_sync_peer_setup(raw);
+    return dco_decode_sync_pair_request(raw);
   }
 
   @protected
@@ -3178,6 +3414,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SyncFoundServer> dco_decode_list_sync_found_server(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_sync_found_server).toList();
+  }
+
+  @protected
+  List<SyncPeerItem> dco_decode_list_sync_peer_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_sync_peer_item).toList();
+  }
+
+  @protected
   List<SyncPreviewEntry> dco_decode_list_sync_preview_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_sync_preview_entry).toList();
@@ -3274,12 +3522,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SharingProblem? dco_decode_opt_box_autoadd_sharing_problem(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_sharing_problem(raw);
-  }
-
-  @protected
-  SyncPeerItem? dco_decode_opt_box_autoadd_sync_peer_item(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_sync_peer_item(raw);
   }
 
   @protected
@@ -3712,36 +3954,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncFoundServer dco_decode_sync_found_server(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SyncFoundServer(
+      instanceId: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      url: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   SyncItemOutcome dco_decode_sync_item_outcome(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SyncItemOutcome.values[raw as int];
   }
 
   @protected
-  SyncPeerItem dco_decode_sync_peer_item(dynamic raw) {
+  SyncPairRequest dco_decode_sync_pair_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return SyncPeerItem(
-      name: dco_decode_String(arr[0]),
-      url: dco_decode_String(arr[1]),
-      hasCertificate: dco_decode_bool(arr[2]),
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SyncPairRequest(
+      url: dco_decode_String(arr[0]),
+      fingerprint: dco_decode_opt_String(arr[1]),
+      allowPlain: dco_decode_bool(arr[2]),
+      userName: dco_decode_String(arr[3]),
+      password: dco_decode_String(arr[4]),
     );
   }
 
   @protected
-  SyncPeerSetup dco_decode_sync_peer_setup(dynamic raw) {
+  SyncPeerCheck dco_decode_sync_peer_check(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return SyncPeerSetup(
-      name: dco_decode_String(arr[0]),
-      url: dco_decode_String(arr[1]),
-      token: dco_decode_String(arr[2]),
-      caPem: dco_decode_opt_String(arr[3]),
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SyncPeerCheck(
+      state: dco_decode_sync_peer_state(arr[0]),
+      detail: dco_decode_opt_String(arr[1]),
     );
+  }
+
+  @protected
+  SyncPeerItem dco_decode_sync_peer_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return SyncPeerItem(
+      id: dco_decode_u_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      url: dco_decode_String(arr[2]),
+      hasCertificate: dco_decode_bool(arr[3]),
+      allowPlain: dco_decode_bool(arr[4]),
+      lastSyncMs: dco_decode_opt_box_autoadd_u_64(arr[5]),
+    );
+  }
+
+  @protected
+  SyncPeerState dco_decode_sync_peer_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SyncPeerState.values[raw as int];
   }
 
   @protected
@@ -3784,6 +4061,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SyncPreviewKind dco_decode_sync_preview_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SyncPreviewKind.values[raw as int];
+  }
+
+  @protected
+  SyncProbeItem dco_decode_sync_probe_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return SyncProbeItem(
+      url: dco_decode_String(arr[0]),
+      instanceId: dco_decode_String(arr[1]),
+      name: dco_decode_String(arr[2]),
+      transport: dco_decode_sync_transport(arr[3]),
+      authorityName: dco_decode_opt_String(arr[4]),
+      fingerprint: dco_decode_opt_String(arr[5]),
+    );
   }
 
   @protected
@@ -3835,6 +4128,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasLastRun: dco_decode_bool(arr[5]),
       report: dco_decode_opt_box_autoadd_sync_report_item(arr[6]),
       error: dco_decode_opt_String(arr[7]),
+    );
+  }
+
+  @protected
+  SyncTransport dco_decode_sync_transport(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SyncTransport.values[raw as int];
+  }
+
+  @protected
+  SyncVisibilityItem dco_decode_sync_visibility_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SyncVisibilityItem(
+      visible: dco_decode_bool(arr[0]),
+      announced: dco_decode_bool(arr[1]),
+      fingerprint: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -4129,19 +4441,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SyncPeerItem sse_decode_box_autoadd_sync_peer_item(
+  SyncPairRequest sse_decode_box_autoadd_sync_pair_request(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_sync_peer_item(deserializer));
-  }
-
-  @protected
-  SyncPeerSetup sse_decode_box_autoadd_sync_peer_setup(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_sync_peer_setup(deserializer));
+    return (sse_decode_sync_pair_request(deserializer));
   }
 
   @protected
@@ -4503,6 +4807,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SyncFoundServer> sse_decode_list_sync_found_server(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SyncFoundServer>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_sync_found_server(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SyncPeerItem> sse_decode_list_sync_peer_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SyncPeerItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_sync_peer_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<SyncPreviewEntry> sse_decode_list_sync_preview_entry(
     SseDeserializer deserializer,
   ) {
@@ -4660,19 +4992,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_sharing_problem(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  SyncPeerItem? sse_decode_opt_box_autoadd_sync_peer_item(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_sync_peer_item(deserializer));
     } else {
       return null;
     }
@@ -5194,6 +5513,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncFoundServer sse_decode_sync_found_server(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_instanceId = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    return SyncFoundServer(
+      instanceId: var_instanceId,
+      name: var_name,
+      url: var_url,
+    );
+  }
+
+  @protected
   SyncItemOutcome sse_decode_sync_item_outcome(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -5201,31 +5533,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SyncPeerItem sse_decode_sync_peer_item(SseDeserializer deserializer) {
+  SyncPairRequest sse_decode_sync_pair_request(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_name = sse_decode_String(deserializer);
     var var_url = sse_decode_String(deserializer);
-    var var_hasCertificate = sse_decode_bool(deserializer);
-    return SyncPeerItem(
-      name: var_name,
+    var var_fingerprint = sse_decode_opt_String(deserializer);
+    var var_allowPlain = sse_decode_bool(deserializer);
+    var var_userName = sse_decode_String(deserializer);
+    var var_password = sse_decode_String(deserializer);
+    return SyncPairRequest(
       url: var_url,
-      hasCertificate: var_hasCertificate,
+      fingerprint: var_fingerprint,
+      allowPlain: var_allowPlain,
+      userName: var_userName,
+      password: var_password,
     );
   }
 
   @protected
-  SyncPeerSetup sse_decode_sync_peer_setup(SseDeserializer deserializer) {
+  SyncPeerCheck sse_decode_sync_peer_check(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_state = sse_decode_sync_peer_state(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    return SyncPeerCheck(state: var_state, detail: var_detail);
+  }
+
+  @protected
+  SyncPeerItem sse_decode_sync_peer_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_u_64(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_url = sse_decode_String(deserializer);
-    var var_token = sse_decode_String(deserializer);
-    var var_caPem = sse_decode_opt_String(deserializer);
-    return SyncPeerSetup(
+    var var_hasCertificate = sse_decode_bool(deserializer);
+    var var_allowPlain = sse_decode_bool(deserializer);
+    var var_lastSyncMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return SyncPeerItem(
+      id: var_id,
       name: var_name,
       url: var_url,
-      token: var_token,
-      caPem: var_caPem,
+      hasCertificate: var_hasCertificate,
+      allowPlain: var_allowPlain,
+      lastSyncMs: var_lastSyncMs,
     );
+  }
+
+  @protected
+  SyncPeerState sse_decode_sync_peer_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SyncPeerState.values[inner];
   }
 
   @protected
@@ -5279,6 +5634,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return SyncPreviewKind.values[inner];
+  }
+
+  @protected
+  SyncProbeItem sse_decode_sync_probe_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_url = sse_decode_String(deserializer);
+    var var_instanceId = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_transport = sse_decode_sync_transport(deserializer);
+    var var_authorityName = sse_decode_opt_String(deserializer);
+    var var_fingerprint = sse_decode_opt_String(deserializer);
+    return SyncProbeItem(
+      url: var_url,
+      instanceId: var_instanceId,
+      name: var_name,
+      transport: var_transport,
+      authorityName: var_authorityName,
+      fingerprint: var_fingerprint,
+    );
   }
 
   @protected
@@ -5338,6 +5712,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasLastRun: var_hasLastRun,
       report: var_report,
       error: var_error,
+    );
+  }
+
+  @protected
+  SyncTransport sse_decode_sync_transport(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SyncTransport.values[inner];
+  }
+
+  @protected
+  SyncVisibilityItem sse_decode_sync_visibility_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_visible = sse_decode_bool(deserializer);
+    var var_announced = sse_decode_bool(deserializer);
+    var var_fingerprint = sse_decode_opt_String(deserializer);
+    return SyncVisibilityItem(
+      visible: var_visible,
+      announced: var_announced,
+      fingerprint: var_fingerprint,
     );
   }
 
@@ -5634,21 +6030,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_sync_peer_item(
-    SyncPeerItem self,
+  void sse_encode_box_autoadd_sync_pair_request(
+    SyncPairRequest self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_sync_peer_item(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_sync_peer_setup(
-    SyncPeerSetup self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_sync_peer_setup(self, serializer);
+    sse_encode_sync_pair_request(self, serializer);
   }
 
   @protected
@@ -6000,6 +6387,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_sync_found_server(
+    List<SyncFoundServer> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_sync_found_server(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_sync_peer_item(
+    List<SyncPeerItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_sync_peer_item(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_sync_preview_entry(
     List<SyncPreviewEntry> self,
     SseSerializer serializer,
@@ -6136,19 +6547,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_sharing_problem(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_box_autoadd_sync_peer_item(
-    SyncPeerItem? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_sync_peer_item(self, serializer);
     }
   }
 
@@ -6567,6 +6965,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_sync_found_server(
+    SyncFoundServer self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.instanceId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.url, serializer);
+  }
+
+  @protected
   void sse_encode_sync_item_outcome(
     SyncItemOutcome self,
     SseSerializer serializer,
@@ -6576,23 +6985,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_sync_peer_item(SyncPeerItem self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.name, serializer);
-    sse_encode_String(self.url, serializer);
-    sse_encode_bool(self.hasCertificate, serializer);
-  }
-
-  @protected
-  void sse_encode_sync_peer_setup(
-    SyncPeerSetup self,
+  void sse_encode_sync_pair_request(
+    SyncPairRequest self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.url, serializer);
+    sse_encode_opt_String(self.fingerprint, serializer);
+    sse_encode_bool(self.allowPlain, serializer);
+    sse_encode_String(self.userName, serializer);
+    sse_encode_String(self.password, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_peer_check(
+    SyncPeerCheck self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sync_peer_state(self.state, serializer);
+    sse_encode_opt_String(self.detail, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_peer_item(SyncPeerItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.url, serializer);
-    sse_encode_String(self.token, serializer);
-    sse_encode_opt_String(self.caPem, serializer);
+    sse_encode_bool(self.hasCertificate, serializer);
+    sse_encode_bool(self.allowPlain, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.lastSyncMs, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_peer_state(
+    SyncPeerState self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -6634,6 +7066,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_probe_item(
+    SyncProbeItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.url, serializer);
+    sse_encode_String(self.instanceId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_sync_transport(self.transport, serializer);
+    sse_encode_opt_String(self.authorityName, serializer);
+    sse_encode_opt_String(self.fingerprint, serializer);
   }
 
   @protected
@@ -6683,6 +7129,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.hasLastRun, serializer);
     sse_encode_opt_box_autoadd_sync_report_item(self.report, serializer);
     sse_encode_opt_String(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_transport(SyncTransport self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_visibility_item(
+    SyncVisibilityItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.visible, serializer);
+    sse_encode_bool(self.announced, serializer);
+    sse_encode_opt_String(self.fingerprint, serializer);
   }
 
   @protected

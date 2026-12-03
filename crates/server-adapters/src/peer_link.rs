@@ -15,8 +15,8 @@ use std::time::Duration;
 use veltrunox_protocol::{
     CONTENT_HASH_HEADER, FILE_NAME_HEADER, RECORDINGS_PATH, STEM_PACKAGES_PATH, SYNC_AUDIO_PATH,
     SYNC_DELETE_PATH, SYNC_DONE_PATH, SYNC_FORMAT_VERSION, SYNC_MANIFEST_PATH, SYNC_RECORDING_PATH,
-    SYNC_STEMS_PATH, ServerIdentityDto, SyncApplyDto, SyncDeleteDto, SyncDoneDto, SyncManifestDto,
-    SyncRecordingDto,
+    SYNC_STATUS_PATH, SYNC_STEMS_PATH, ServerIdentityDto, SyncApplyDto, SyncDeleteDto, SyncDoneDto,
+    SyncManifestDto, SyncRecordingDto,
 };
 use veltrunox_server_app::PeerConfig;
 
@@ -186,6 +186,11 @@ impl PeerLink {
     pub fn delete(&self, hash: &str, body: &SyncDeleteDto) -> Result<(), PeerError> {
         let path = SYNC_DELETE_PATH.replace("{hash}", hash);
         self.send(Self::body(self.post(&path), body)).map(drop)
+    }
+
+    /// Whether the peer takes the token, with the smallest request that needs it.
+    pub fn check_token(&self) -> Result<(), PeerError> {
+        self.send(self.get(SYNC_STATUS_PATH)).map(drop)
     }
 
     pub fn done(&self, body: &SyncDoneDto) -> Result<(), PeerError> {

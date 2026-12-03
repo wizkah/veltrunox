@@ -10,10 +10,11 @@ use tempfile::TempDir;
 use veltrunox_server::config::{Config, TlsMode};
 use veltrunox_server::{listen, open_store, prepare_tls};
 use veltrunox_server_adapters::{
-    AdminSignIn, AppState, Argon2Hasher, Consent, PeerError, PeerLink, RandomTokens, SystemClock,
-    SystemWallClock, Transport, certificate_fingerprint, pair, probe, router,
+    AdminSignIn, AppState, Argon2Hasher, Consent, PeerError, PeerLink, PeerState, RandomTokens,
+    SystemClock, SystemWallClock, Transport, TrustError, certificate_fingerprint, check_peer, pair,
+    probe, router, trust_again,
 };
-use veltrunox_server_app::{AccountService, ApiTokenService, PeerConfig};
+use veltrunox_server_app::{AccountService, ApiTokenService, Peer, PeerConfig};
 
 /// A running server; it stops when this is dropped.
 struct Running {
@@ -254,6 +255,56 @@ fn pairing_keeps_the_accepted_authority_and_a_token_that_works() {
     assert_eq!(config.url, server.url("https", "localhost"));
     let manifest = PeerLink::new(&config).unwrap().manifest().unwrap();
     assert_eq!(manifest.instance_id, found.identity.instance_id);
+}
+
+#[test]
+fn a_changed_authority_is_told_and_accepted_again_after_comparing() {
+    let first = with_own_authority();
+    let accepted = first.authority_pem();
+    let url = first.url("https", "localhost");
+    let instance_id = link(&url, Some(accepted.clone()))
+        .identity()
+        .unwrap()
+        .instance_id;
+    // The same server with the same data, but a new authority.
+    let Running { data, .. } = first;
+    std::fs::remove_dir_all(data.path().join("tls")).unwrap();
+    let again = start(data, TlsMode::LocalCa, None);
+    let peer = Peer {
+        id: 1,
+        instance_id: Some(instance_id.clone()),
+        config: PeerConfig {
+            name: "peer".to_owned(),
+            url: again.url("https", "localhost"),
+            token: "unused".to_owned(),
+            ca_pem: Some(accepted),
+            allow_plain: false,
+        },
+        last_sync_ms: None,
+    };
+    assert_eq!(check_peer(&peer), PeerState::CertificateChanged);
+
+    let other = with_own_authority();
+    let wrong = certificate_fingerprint(&other.authority_pem()).unwrap();
+    let refused = trust_again(&peer, &wrong);
+    assert!(
+        matches!(
+            refused,
+            Err(TrustError::Peer(PeerError::CertificateChanged))
+        ),
+        "{refused:?}"
+    );
+    let offered = certificate_fingerprint(&again.authority_pem()).unwrap();
+    let (kept_instance, config) = trust_again(&peer, &offered).unwrap();
+    assert_eq!(kept_instance, instance_id);
+    assert_eq!(config.token, "unused");
+    assert_eq!(
+        config.ca_pem.as_deref().map(str::trim),
+        Some(again.authority_pem().trim())
+    );
+    // Reached again (this server has no accounts and takes any token).
+    let trusted = Peer { config, ..peer };
+    assert_eq!(check_peer(&trusted), PeerState::Ready);
 }
 
 #[test]

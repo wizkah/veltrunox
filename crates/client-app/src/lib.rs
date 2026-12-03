@@ -23,9 +23,10 @@ pub use reconnect::{CLOCK_SYNC_INTERVAL, ReconnectPolicy, Timer};
 pub use session::{AudioPreparation, ScrubThrottle, ServerEvent, SessionView, ViewChange};
 pub use stems::{ImportedPackage, StemJob, StemLink, StemOverview, StemSummary};
 pub use sync::{
-    ConflictKind, ItemOutcome, ItemReport, LastRun, PeerInfo, PeerSetup, PreviewItem, PreviewKind,
-    SyncChoice, SyncConflict, SyncCounterpart, SyncLink, SyncPreview, SyncProgress, SyncReport,
-    SyncSide, SyncStatus,
+    ConflictKind, FoundServer, ItemOutcome, ItemReport, LastRun, NetworkVisibility, PairRequest,
+    PeerEntry, PeerState, PreviewItem, PreviewKind, ProbedServer, SyncChoice, SyncConflict,
+    SyncCounterpart, SyncLink, SyncPreview, SyncProgress, SyncReport, SyncSide, SyncStatus,
+    Transport,
 };
 pub use waveform::{RecordingWaveform, WaveformCache, cached_waveform};
 

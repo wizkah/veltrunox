@@ -98,13 +98,14 @@ impl Pair {
         let (status, answer) = call(
             &self.local,
             Method::GET,
-            "/api/v1/sync/peer",
+            "/api/v1/sync/peers",
             Some(&self.local_admin),
             None,
         )
         .await;
         assert_eq!(status, StatusCode::OK);
-        answer["peer"].clone()
+        // The first peer, or null without one.
+        answer["peers"][0].clone()
     }
 
     async fn peer_tokens(&self) -> Vec<Value> {
