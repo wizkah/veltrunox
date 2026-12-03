@@ -41,6 +41,19 @@ Future<void> useGraphicsCard({
   enabled: enabled,
 );
 
+/// The server's terms and colours for regions, in the order they are tried.
+Future<List<RegionColorItem>> regionColors({required String serverUrl}) =>
+    RustLib.instance.api.crateApiRegionColors(serverUrl: serverUrl);
+
+/// Replaces the server's list; an invalid list is refused before anything is sent.
+Future<void> saveRegionColors({
+  required String serverUrl,
+  required List<RegionColorItem> colors,
+}) => RustLib.instance.api.crateApiSaveRegionColors(
+  serverUrl: serverUrl,
+  colors: colors,
+);
+
 Future<ModelListItem> analysisModels({required String serverUrl}) =>
     RustLib.instance.api.crateApiAnalysisModels(serverUrl: serverUrl);
 
@@ -272,24 +285,6 @@ Future<void> labelToRegion({
   serverUrl: serverUrl,
   id: id,
   expectedVersion: expectedVersion,
-  name: name,
-  startMs: startMs,
-  endMs: endMs,
-);
-
-/// Replaces regions of a recording, each given as `(id, version seen)`, by one region in
-/// one step.
-Future<void> mergeRegions({
-  required String serverUrl,
-  required BigInt recordingId,
-  required List<(BigInt, BigInt)> regions,
-  required String name,
-  required BigInt startMs,
-  required BigInt endMs,
-}) => RustLib.instance.api.crateApiMergeRegions(
-  serverUrl: serverUrl,
-  recordingId: recordingId,
-  regions: regions,
   name: name,
   startMs: startMs,
   endMs: endMs,
@@ -1167,6 +1162,9 @@ class RecordingItem {
   /// Whether the recording has been split into stems.
   final bool hasStems;
 
+  /// How many labels and regions it has.
+  final int markerCount;
+
   /// Length of the audio in milliseconds; `None` until the recording has been scanned.
   final BigInt? lengthMs;
   final AnalysisState analysisState;
@@ -1198,6 +1196,7 @@ class RecordingItem {
     required this.id,
     required this.title,
     required this.hasStems,
+    required this.markerCount,
     this.lengthMs,
     required this.analysisState,
     required this.analysisPercent,
@@ -1216,6 +1215,7 @@ class RecordingItem {
       id.hashCode ^
       title.hashCode ^
       hasStems.hashCode ^
+      markerCount.hashCode ^
       lengthMs.hashCode ^
       analysisState.hashCode ^
       analysisPercent.hashCode ^
@@ -1236,6 +1236,7 @@ class RecordingItem {
           id == other.id &&
           title == other.title &&
           hasStems == other.hasStems &&
+          markerCount == other.markerCount &&
           lengthMs == other.lengthMs &&
           analysisState == other.analysisState &&
           analysisPercent == other.analysisPercent &&
@@ -1247,6 +1248,25 @@ class RecordingItem {
           regionsState == other.regionsState &&
           regionsPercent == other.regionsPercent &&
           regionsFailure == other.regionsFailure;
+}
+
+/// One term and the colour (`0xRRGGBB`) of the regions whose name starts with it.
+class RegionColorItem {
+  final String term;
+  final int rgb;
+
+  const RegionColorItem({required this.term, required this.rgb});
+
+  @override
+  int get hashCode => term.hashCode ^ rgb.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RegionColorItem &&
+          runtimeType == other.runtimeType &&
+          term == other.term &&
+          rgb == other.rgb;
 }
 
 /// A named span of a recording.
@@ -1365,6 +1385,10 @@ sealed class SessionUpdate with _$SessionUpdate {
 
   /// Recordings were added, renamed or removed; load the library again.
   const factory SessionUpdate.libraryChanged() = SessionUpdate_LibraryChanged;
+
+  /// The colours of regions by their name changed; load them again.
+  const factory SessionUpdate.regionColorsChanged() =
+      SessionUpdate_RegionColorsChanged;
 
   /// The server has received this many bytes of the upload with this id.
   const factory SessionUpdate.uploadProgress({

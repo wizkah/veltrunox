@@ -14,12 +14,11 @@ use veltrunox_client_app::{
 };
 use veltrunox_client_app::{
     ChannelAccess, ChannelEvent, ConnectionMonitor, ConnectionStatus, LinkError, LinkEvent,
-    ModelLink, ModelState, ModelSummary, RecordingWaveform, ScrubThrottle, ServerEvent,
-    SessionView, StemJob, StemLink, ViewChange, WaveformCache, add_label, add_recording,
-    add_region, convert_label_to_region, convert_region_to_label, delete_label, delete_recording,
-    delete_region, edit_label, edit_region, load_bookmarks, load_library, load_waveform,
-    merge_regions as merge_regions_use_case, rename_recording,
-    split_region as split_region_use_case,
+    ModelLink, ModelState, ModelSummary, RecordingWaveform, RegionColorLink, ScrubThrottle,
+    ServerEvent, SessionView, StemJob, StemLink, ViewChange, WaveformCache, add_label,
+    add_recording, add_region, convert_label_to_region, convert_region_to_label, delete_label,
+    delete_recording, delete_region, edit_label, edit_region, load_bookmarks, load_library,
+    load_waveform, rename_recording, split_region as split_region_use_case,
 };
 use veltrunox_client_app::{
     Credentials, ManagedUser, NewUser, Rights, SignedIn, UserChange, add_user, change_own_password,
@@ -28,9 +27,10 @@ use veltrunox_client_app::{
 };
 use veltrunox_core::{
     AnalysisProgress, ApiTokenId, BookmarkId, BookmarkName, Bpm, Capability, CatalogueModel,
-    EntryRef, Intent, InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis, PasswordPolicy,
-    PlayMode, Reason, RecordingId, RecordingTitle, Refusal, Role, Speed, SplitModel, TargetSpeed,
-    TimeRange, TokenScope, TuningHz, UserId, Version, Volume, speed_for_target_tempo,
+    EntryRef, Intent, InvalidRegionColors, InvalidValue, KeyMode, KeyShift, LibraryEntry, Millis,
+    PasswordPolicy, PlayMode, Reason, RecordingId, RecordingTitle, Refusal, RegionColor,
+    RegionColors, Role, Speed, SplitModel, TargetSpeed, TimeRange, TokenScope, TuningHz, UserId,
+    Version, Volume, speed_for_target_tempo,
 };
 
 /// A recording as the user interface needs it.
@@ -39,6 +39,8 @@ pub struct RecordingItem {
     pub title: String,
     /// Whether the recording has been split into stems.
     pub has_stems: bool,
+    /// How many labels and regions it has.
+    pub marker_count: u32,
     /// Length of the audio in milliseconds; `None` until the recording has been scanned.
     pub length_ms: Option<u64>,
     pub analysis_state: AnalysisState,
@@ -108,6 +110,7 @@ impl From<&LibraryEntry> for RecordingItem {
             progress_parts(&entry.regions_progress);
         Self {
             has_stems: entry.has_stems,
+            marker_count: entry.marker_count,
             id: entry.recording.id.value(),
             title: entry.recording.title.as_str().to_owned(),
             length_ms: entry.length.map(Millis::value),
@@ -253,6 +256,50 @@ pub async fn use_graphics_card(
 ) -> Result<(), RecordingActionError> {
     link(&server_url)
         .use_graphics_card(enabled)
+        .await
+        .map_err(action_failure)
+}
+
+/// One term and the colour (`0xRRGGBB`) of the regions whose name starts with it.
+pub struct RegionColorItem {
+    pub term: String,
+    pub rgb: u32,
+}
+
+/// The server's terms and colours for regions, in the order they are tried.
+pub async fn region_colors(
+    server_url: String,
+) -> Result<Vec<RegionColorItem>, RecordingActionError> {
+    let colors = link(&server_url)
+        .fetch_region_colors()
+        .await
+        .map_err(action_failure)?;
+    Ok(colors
+        .entries()
+        .iter()
+        .map(|entry| RegionColorItem {
+            term: entry.term().to_owned(),
+            rgb: entry.rgb(),
+        })
+        .collect())
+}
+
+/// Replaces the server's list; an invalid list is refused before anything is sent.
+pub async fn save_region_colors(
+    server_url: String,
+    colors: Vec<RegionColorItem>,
+) -> Result<(), RecordingActionError> {
+    let invalid = |error: InvalidRegionColors| RecordingActionError::Failed {
+        detail: error.to_string(),
+    };
+    let entries = colors
+        .iter()
+        .map(|item| RegionColor::new(&item.term, item.rgb))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(invalid)?;
+    let colors = RegionColors::new(entries).map_err(invalid)?;
+    link(&server_url)
+        .store_region_colors(&colors)
         .await
         .map_err(action_failure)
 }
@@ -750,33 +797,6 @@ pub async fn label_to_region(
     .map_err(|error| write_failure(&error))
 }
 
-/// Replaces regions of a recording, each given as `(id, version seen)`, by one region in
-/// one step.
-pub async fn merge_regions(
-    server_url: String,
-    recording_id: u64,
-    regions: Vec<(u64, u64)>,
-    name: String,
-    start_ms: u64,
-    end_ms: u64,
-) -> Result<(), String> {
-    let link = link(&server_url);
-    let regions: Vec<_> = regions
-        .into_iter()
-        .map(|(id, version)| (BookmarkId::new(id), Version::new(version)))
-        .collect();
-    merge_regions_use_case(
-        &link,
-        RecordingId::new(recording_id),
-        &regions,
-        &bookmark_name(&name)?,
-        range_of(start_ms, end_ms)?,
-    )
-    .await
-    .map(drop)
-    .map_err(|error| write_failure(&error))
-}
-
 /// Splits a region seen at `expected_version` into two that meet at `position_ms`.
 pub async fn split_region(
     server_url: String,
@@ -928,6 +948,8 @@ pub enum SessionUpdate {
     },
     /// Recordings were added, renamed or removed; load the library again.
     LibraryChanged,
+    /// The colours of regions by their name changed; load them again.
+    RegionColorsChanged,
     /// The server has received this many bytes of the upload with this id.
     UploadProgress {
         upload_id: String,
@@ -1080,6 +1102,7 @@ fn forward(event: ServerEvent, updates: &StreamSink<SessionUpdate>) {
             })
         }
         ViewChange::LibraryChanged => Some(SessionUpdate::LibraryChanged),
+        ViewChange::RegionColorsChanged => Some(SessionUpdate::RegionColorsChanged),
         ViewChange::UploadProgress {
             upload_id,
             received_bytes,

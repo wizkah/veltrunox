@@ -3,19 +3,21 @@ import 'sync_models.dart';
 
 /// User-visible texts of the library sync.
 abstract final class SyncTexts {
-  static String get title => tr('Abgleich', 'Sync');
+  static String get title => tr('Synchronisation', 'Sync');
   static String get intro => tr(
-    'Gleicht die Bibliothek dieses Servers mit der eines anderen ab: '
-        'Aufnahmen, Bookmarks, Einstellungen und Spuren. Zuerst zeigt eine '
-        'Vorschau, was sich ändert; geschrieben wird erst nach deiner '
-        'Bestätigung.',
-    'Brings the library of this server in line with that of another: '
-        'recordings, bookmarks, settings and stems. A preview shows first what '
-        'changes; nothing is written before you confirm.',
+    'Die Server, mit denen sich die Bibliothek synchronisiert: Aufnahmen, '
+        'Bookmarks, Einstellungen und Spuren. Synchronisiert wird über das '
+        'Symbol in der Titelleiste, wo auch neue Server hinzukommen.',
+    'The servers the library syncs with: recordings, bookmarks, settings and '
+        'stems. Syncs start from the icon in the title bar, where new servers '
+        'are added too.',
   );
-  static String get loading => tr('Abgleich wird geladen …', 'Loading sync …');
-  static String get failure =>
-      tr('Der Abgleich ließ sich nicht lesen.', 'The sync could not be read.');
+  static String get loading =>
+      tr('Synchronisation wird geladen …', 'Loading sync …');
+  static String get failure => tr(
+    'Die Synchronisation ließ sich nicht lesen.',
+    'The sync could not be read.',
+  );
   static String get retry => tr('Erneut versuchen', 'Try again');
   static String get close => tr('Schließen', 'Close');
   static String get cancel => tr('Abbrechen', 'Cancel');
@@ -26,17 +28,17 @@ abstract final class SyncTexts {
       tr('Noch kein anderer Server gekoppelt.', 'No other server paired yet.');
   static String get addServer => tr('Server hinzufügen', 'Add server');
   static String get remove => tr('Entfernen', 'Remove');
-  static String get compare => tr('Vergleichen', 'Compare');
+  static String get menu => tr('Synchronisieren', 'Sync');
+  static String get menuTitle => tr('Synchronisieren mit …', 'Sync with …');
   static String get pairAgain => tr('Erneut koppeln', 'Pair again');
   static String get compareFingerprint =>
       tr('Fingerabdruck vergleichen', 'Compare fingerprint');
-  static String get checkAgain => tr('Erneut prüfen', 'Check again');
   static String get unencrypted => tr('unverschlüsselt', 'unencrypted');
   static String get neverSynced =>
-      tr('Noch nicht abgeglichen', 'Not synced yet');
+      tr('Noch nicht synchronisiert', 'Not synced yet');
   static String get checkingPeer => tr('Wird geprüft …', 'Checking …');
   static String get syncRunning =>
-      tr('Der Abgleich läuft.', 'The sync is running.');
+      tr('Die Synchronisation läuft.', 'The sync is running.');
 
   static String condition(PeerCondition condition, String? detail) =>
       switch (condition) {
@@ -54,7 +56,7 @@ abstract final class SyncTexts {
               'revoked there.',
         ),
         PeerCondition.tooOld => tr(
-          'Der andere Server ist zu alt: Er kann noch nicht abgleichen.',
+          'Der andere Server ist zu alt: Er kann noch nicht synchronisieren.',
           'The other server is too old: it cannot sync yet.',
         ),
         PeerCondition.certificateChanged => tr(
@@ -81,8 +83,8 @@ abstract final class SyncTexts {
   static String removeTitle(String name) =>
       tr('„$name“ entfernen?', 'Remove “$name”?');
   static String get removeMessage => tr(
-    'Die Bibliotheken bleiben, wie sie sind; ein späterer Abgleich mit ihm '
-        'beginnt wie ein erster. Das Token auf dem anderen Server bleibt, bis '
+    'Die Bibliotheken bleiben, wie sie sind; eine spätere Synchronisation mit '
+        'ihm beginnt wie eine erste. Das Token auf dem anderen Server bleibt, bis '
         'es dort widerrufen wird.',
     'The libraries stay as they are; a later sync with it starts like a '
         'first one. The token on the other server stays until it is revoked '
@@ -123,7 +125,7 @@ abstract final class SyncTexts {
   static String untrustedMessage(String authority) => tr(
     'Der Server hat eine eigene Zertifizierungsstelle („$authority“). Bitte '
         'den Fingerabdruck mit dem vergleichen, den der Server in seinen '
-        'Einstellungen unter „Abgleich“ zeigt.',
+        'Einstellungen unter „Synchronisation“ zeigt.',
     'The server has its own certificate authority (“$authority”). Please '
         'compare the fingerprint with the one the server shows in its '
         'settings under “Sync”.',
@@ -200,14 +202,16 @@ abstract final class SyncTexts {
 
   // Known servers.
   static String get counterpartsTitle => tr(
-    'Server, die mit diesem abgeglichen haben',
+    'Server, die mit diesem synchronisiert haben',
     'Servers that have synced with this one',
   );
   static String get noCounterparts => tr('Noch keiner.', 'None yet.');
   static String get notCompleted =>
-      tr('Noch kein vollständiger Abgleich', 'No complete sync yet');
-  static String lastSync(int millis) =>
-      tr('Letzter Abgleich: ${moment(millis)}', 'Last sync: ${moment(millis)}');
+      tr('Noch keine vollständige Synchronisation', 'No complete sync yet');
+  static String lastSync(int millis) => tr(
+    'Letzte Synchronisation: ${moment(millis)}',
+    'Last sync: ${moment(millis)}',
+  );
   static String get forget => tr('Vergessen', 'Forget');
   static String forgetTitle(String name) =>
       tr('„$name“ vergessen?', 'Forget “$name”?');
@@ -220,11 +224,12 @@ abstract final class SyncTexts {
 
   // The preview.
   static String get previewTitle =>
-      tr('Vorschau des Abgleichs', 'Sync preview');
+      tr('Vorschau der Synchronisation', 'Sync preview');
   static String get reading =>
       tr('Beide Bibliotheken werden gelesen …', 'Reading both libraries …');
   static String get firstSync => tr(
-    'Das ist der erste Abgleich mit diesem Server: Es wird nichts entfernt.',
+    'Das ist die erste Synchronisation mit diesem Server: Es wird nichts '
+        'entfernt.',
     'This is the first sync with this server: nothing is removed.',
   );
   static String clockWarning(int seconds) => tr(
@@ -305,7 +310,8 @@ abstract final class SyncTexts {
       tr('geändert ${moment(millis)}', 'changed ${moment(millis)}');
 
   // Running and the report.
-  static String get running => tr('Der Abgleich läuft', 'The sync is running');
+  static String get running =>
+      tr('Die Synchronisation läuft', 'The sync is running');
   static String progress(int done, int total) =>
       tr('$done von $total Aufnahmen', '$done of $total recordings');
   static String current(String title) => tr('Gerade: $title', 'Now: $title');
@@ -314,15 +320,17 @@ abstract final class SyncTexts {
     'Hält nach der aktuellen Aufnahme an …',
     'Stops after the current recording …',
   );
-  static String get reportTitle => tr('Ergebnis des Abgleichs', 'Sync report');
+  static String get reportTitle =>
+      tr('Ergebnis der Synchronisation', 'Sync report');
   static String get completed =>
-      tr('Der Abgleich ist vollständig.', 'The sync is complete.');
+      tr('Die Synchronisation ist vollständig.', 'The sync is complete.');
   static String get incomplete => tr(
-    'Der Abgleich ist nicht vollständig. Ein neuer Lauf macht dort weiter.',
+    'Die Synchronisation ist nicht vollständig. Ein neuer Lauf macht dort '
+        'weiter.',
     'The sync is not complete. A new run goes on from there.',
   );
   static String get stopped =>
-      tr('Der Abgleich wurde angehalten.', 'The sync was stopped.');
+      tr('Die Synchronisation wurde angehalten.', 'The sync was stopped.');
   static String get done => tr('Erledigt', 'Done');
   static String get skipped => tr('Übersprungen', 'Skipped');
   static String get failed => tr('Fehlgeschlagen', 'Failed');
@@ -331,7 +339,7 @@ abstract final class SyncTexts {
     'The other server was not told: $text',
   );
   static String get runFailed => tr(
-    'Der Abgleich endete mit einem Fehler.',
+    'Die Synchronisation endete mit einem Fehler.',
     'The sync ended with an error.',
   );
 

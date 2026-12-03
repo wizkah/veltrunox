@@ -39,6 +39,7 @@ class BridgeSession {
   final _libraryChanges = StreamController<void>.broadcast();
   final _uploadProgress = StreamController<UploadProgress>.broadcast();
   final _bookmarkChanges = StreamController<int>.broadcast();
+  final _regionColorChanges = StreamController<void>.broadcast();
 
   Stream<ConnectionStatus> connection() async* {
     final latest = _connection;
@@ -79,6 +80,9 @@ class BridgeSession {
 
   /// Ids of recordings whose markers changed on the server.
   Stream<int> bookmarkChanges() => _bookmarkChanges.stream;
+
+  /// Fires when the colours of regions by their name changed.
+  Stream<void> regionColorChanges() => _regionColorChanges.stream;
 
   /// Replaces the channel by a new one that connects at once. The shared
   /// state arrives again with the first message of the new connection.
@@ -139,6 +143,7 @@ class BridgeSession {
     await _libraryChanges.close();
     await _uploadProgress.close();
     await _bookmarkChanges.close();
+    await _regionColorChanges.close();
   }
 
   void _onUpdate(rust.SessionUpdate update) {
@@ -154,6 +159,8 @@ class BridgeSession {
         _analysisChanges.add(recordingId.toInt());
       case rust.SessionUpdate_LibraryChanged():
         _libraryChanges.add(null);
+      case rust.SessionUpdate_RegionColorsChanged():
+        _regionColorChanges.add(null);
       case rust.SessionUpdate_UploadProgress(
         :final uploadId,
         :final receivedBytes,

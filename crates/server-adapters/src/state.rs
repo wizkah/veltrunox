@@ -15,8 +15,9 @@ use veltrunox_core::{ModelEntry, PlaybackState, Volume};
 use veltrunox_server_app::{
     AccountService, AnalysisRepository, AnalysisService, ApiTokenService, BookmarkRepository,
     BookmarkService, Clock, MediaCatalog, NetworkPresence, NoDiscovery, PeerDiscovery,
-    PeerRepository, PlaybackBroadcast, PlaybackService, RecordingRepository, StemRepository,
-    StemSeparator, StemService, SyncService, SyncStateRepository, WaveformRepository,
+    PeerRepository, PlaybackBroadcast, PlaybackService, RecordingRepository, RegionColorRepository,
+    StemRepository, StemSeparator, StemService, SyncService, SyncStateRepository,
+    WaveformRepository,
 };
 
 /// Everything the endpoints share.
@@ -37,6 +38,8 @@ pub struct AppState {
     pub sync_state: Arc<dyn SyncStateRepository>,
     /// The servers this one syncs with.
     pub peers: Arc<dyn PeerRepository>,
+    /// The colours of regions by their name.
+    pub region_colors: Arc<dyn RegionColorRepository>,
     /// Being found on the local network and finding others.
     pub presence: Arc<NetworkPresence>,
     /// The sync with the peer that is being looked at or runs.
@@ -76,6 +79,7 @@ impl AppState {
             + StemRepository
             + SyncStateRepository
             + PeerRepository
+            + RegionColorRepository
             + 'static,
     {
         Self::build(
@@ -104,6 +108,7 @@ impl AppState {
             + StemRepository
             + SyncStateRepository
             + PeerRepository
+            + RegionColorRepository
             + 'static,
     {
         Self::build(store, clock, volume, Some(start_audio))
@@ -124,6 +129,7 @@ impl AppState {
             + StemRepository
             + SyncStateRepository
             + PeerRepository
+            + RegionColorRepository
             + 'static,
     {
         let lengths = Arc::new(LengthCache::new(store.clone()));
@@ -177,6 +183,7 @@ impl AppState {
             stem_repository: store.clone(),
             sync_state: store.clone(),
             peers: store.clone(),
+            region_colors: store.clone(),
             presence: Arc::new(presence(
                 Arc::new(NoDiscovery),
                 store.clone(),

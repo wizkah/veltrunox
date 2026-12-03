@@ -24,6 +24,8 @@ mod peer_link;
 mod peer_pairing;
 mod peer_state;
 mod peer_trust;
+mod region_colors_http;
+mod region_colors_store;
 mod security;
 mod sqlite;
 mod state;

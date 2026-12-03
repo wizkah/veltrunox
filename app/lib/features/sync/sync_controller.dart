@@ -102,15 +102,16 @@ class SyncController extends Notifier<SyncState> {
     return const SyncIdle();
   }
 
-  /// Takes up a sync that is going on or has ended on the server.
-  Future<void> resume() async {
+  /// Takes up a sync that is going on or waits in its preview on the server;
+  /// with [finished] also the report of one that has ended.
+  Future<void> resume({bool finished = true}) async {
     if (state is! SyncIdle) return;
     try {
       final status = await _source.status();
       if (!ref.mounted || state is! SyncIdle) return;
       if (status.running) {
         _follow(status);
-      } else if (status.hasLastRun) {
+      } else if (status.hasLastRun && finished) {
         state = SyncFinished(report: status.report, error: status.error);
       } else if (status.hasPreview) {
         final preview = await _source.decide(const []);

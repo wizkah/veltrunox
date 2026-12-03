@@ -8,8 +8,9 @@ import 'waveform_geometry.dart';
 import 'waveform_texts.dart';
 
 /// One region in its lane. The title is the play action; a long press opens
-/// the actions, a plain tap on the body selects it for editing. The selected
-/// one is orange, the others use a secondary tone chosen by [toneIndex].
+/// the actions, a plain tap on the body selects it for editing. The one being
+/// played is orange, a selected or ticked one soft teal; the others take the
+/// [color] of their name or else a secondary tone chosen by [toneIndex].
 class RegionItem extends StatelessWidget {
   const RegionItem({
     required this.region,
@@ -21,6 +22,7 @@ class RegionItem extends StatelessWidget {
     this.active = false,
     this.marked = false,
     this.showSelectButton = true,
+    this.color,
     super.key,
   });
 
@@ -33,6 +35,9 @@ class RegionItem extends StatelessWidget {
   /// The region is ticked in the marker list.
   final bool marked;
   final int toneIndex;
+
+  /// The colour of its name, if a term matches.
+  final Color? color;
   final VoidCallback onPlay;
   final VoidCallback onSelect;
   final VoidCallback onContext;
@@ -52,7 +57,7 @@ class RegionItem extends StatelessWidget {
         ? AppColors.action
         : chosen
         ? AppColors.accentSoft
-        : _tones[toneIndex % _tones.length];
+        : color ?? _tones[toneIndex % _tones.length];
     return Semantics(
       container: true,
       selected: selected,

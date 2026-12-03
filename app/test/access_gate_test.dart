@@ -41,11 +41,7 @@ Future<_Setup> _pump(
             appBar: AppBar(
               title: const Text('Drinnen'),
               actions: [
-                AccountMenu(
-                  onManageUsers: () {},
-                  onManageTokens: () {},
-                  onChangePassword: () {},
-                ),
+                AccountMenu(onManageTokens: () {}, onChangePassword: () {}),
               ],
             ),
           ),
@@ -248,13 +244,6 @@ void main() {
       expect(find.text('Abmelden'), findsNothing);
     });
 
-    testWidgets('only the admin sees the user administration', (tester) async {
-      await _pump(tester, savedToken: 'saved');
-      await tester.tap(find.byTooltip('Konto'));
-      await tester.pumpAndSettle();
-      expect(find.text('Benutzer verwalten'), findsNothing);
-    });
-
     testWidgets('an account sees its API tokens', (tester) async {
       await _pump(tester, savedToken: 'saved');
       await tester.tap(find.byTooltip('Konto'));
@@ -313,20 +302,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Angemeldet als Gast'), findsOneWidget);
       expect(find.text('API-Tokens'), findsNothing);
-    });
-
-    testWidgets('the admin opens the user administration', (tester) async {
-      final source = FakeAccessSource(
-        rights: const Rights(
-          role: UserRole.admin,
-          userName: 'root',
-          canManageUsers: true,
-        ),
-      );
-      await _pump(tester, source: source, savedToken: 'saved');
-      await tester.tap(find.byTooltip('Konto'));
-      await tester.pumpAndSettle();
-      expect(find.text('Benutzer verwalten'), findsOneWidget);
     });
   });
 }

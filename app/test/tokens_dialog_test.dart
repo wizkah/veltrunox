@@ -192,10 +192,10 @@ void main() {
       ],
       mayOfferSync: true,
     );
-    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
+    expect(find.text('Bibliothek synchronisieren'), findsOneWidget);
     await tester.tap(find.byType(DropdownButtonFormField<TokenScope>));
     await tester.pumpAndSettle();
-    expect(find.text('Bibliothek abgleichen'), findsOneWidget);
+    expect(find.text('Bibliothek synchronisieren'), findsOneWidget);
     expect(find.text('Nur lesen'), findsWidgets);
   });
 }

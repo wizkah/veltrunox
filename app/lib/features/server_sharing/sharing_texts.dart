@@ -29,6 +29,30 @@ abstract final class SharingTexts {
   );
   static String get apply => tr('Übernehmen', 'Apply');
   static String get addresses => tr('Erreichbar unter', 'Reachable at');
+  static String get scanTitle => tr('Mit dem Handy öffnen', 'Open on a phone');
+  static String get scanHint => tr(
+    'Den Code mit der Kamera scannen; das Gerät muss im selben Netz sein.',
+    'Scan the code with the camera; the device must be on the same network.',
+  );
+  static String get previousAddress => tr('Vorige Adresse', 'Previous address');
+  static String get nextAddress => tr('Nächste Adresse', 'Next address');
+  static String get copyAddress => tr('Adresse kopieren', 'Copy address');
+  static String get close => tr('Schließen', 'Close');
+  static String get running => tr('Server läuft', 'Server running');
+  static String get stopped => tr('Server aus', 'Server off');
+  static String get starting =>
+      tr('Server wird geprüft', 'Checking the server');
+  static String get serverTrouble => tr('Server gestört', 'Server trouble');
+  static String get runningHint => tr(
+    'Andere Geräte erreichen Veltrunox im Browser unter:',
+    'Other devices reach Veltrunox in a browser at:',
+  );
+  static String get stoppedHint => tr(
+    'Der Server im Netzwerk ist ausgeschaltet. Er wird in den Einstellungen '
+        'unter „Server“ eingeschaltet.',
+    'The server on the network is off. It is switched on in the settings '
+        'under “Server”.',
+  );
   static String get noWebApp => tr(
     'Diese App enthält keine Web-Oberfläche; Browser sehen nichts.',
     'This app holds no web interface; browsers get nothing.',

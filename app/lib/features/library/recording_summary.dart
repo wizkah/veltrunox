@@ -10,6 +10,7 @@ class RecordingSummary {
     this.hasStems = false,
     this.split = const AnalysisInfo(),
     this.regions = const AnalysisInfo(),
+    this.markerCount = 0,
   });
 
   final int id;
@@ -28,6 +29,9 @@ class RecordingSummary {
 
   /// Where finding regions in its stems stands, as [split].
   final AnalysisInfo regions;
+
+  /// How many labels and regions it has.
+  final int markerCount;
 
   /// Whether a job for its stems waits, runs or has failed.
   bool get stemJobShown =>

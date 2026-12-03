@@ -8,6 +8,7 @@ import 'marker.dart';
 import 'marker_controller.dart';
 import 'marker_filter_bar.dart';
 import 'marker_flows.dart';
+import 'marker_list_footer.dart';
 import 'marker_order.dart';
 import 'marker_row.dart';
 import 'marker_selection.dart';
@@ -15,7 +16,9 @@ import 'marker_texts.dart';
 
 /// The markers of a recording as one chronological list with a filter, a play
 /// button per row, and the forms to add a region and to change or delete a
-/// marker. Playing is done by the caller ([onPlay]); the panel knows no player.
+/// marker. "Edit" (filled while on) lets markers be ticked; below the list one button adds a
+/// region (or one over the ticked markers) and one deletes the ticked ones.
+/// Playing is done by the caller ([onPlay]); the panel knows no player.
 /// Given a bounded height, the list scrolls inside it and the rest stays in
 /// place.
 class MarkerPanel extends ConsumerWidget {
@@ -26,6 +29,7 @@ class MarkerPanel extends ConsumerWidget {
     required this.onPlay,
     this.exchange,
     this.activeRange,
+    this.regionColorOf,
     super.key,
   });
 
@@ -38,11 +42,14 @@ class MarkerPanel extends ConsumerWidget {
   final Future<int?> Function() readPlayhead;
   final ValueChanged<Marker> onPlay;
 
-  /// What the caller offers beside "Add region", for example the exchange menu.
+  /// What the caller offers beside "Edit", for example the exchange menu.
   final Widget? exchange;
 
   /// The range of the region being played, if any; that region is highlighted.
   final TimeSpan? activeRange;
+
+  /// The colour of a region by its name; `null` keeps the plain one.
+  final Color? Function(RegionMarker region)? regionColorOf;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,7 +80,6 @@ class MarkerPanel extends ConsumerWidget {
     MarkerFilter filter, {
     required bool scrolling,
   }) {
-    final selecting = ref.watch(markerSelectingProvider(recordingId));
     final content = markers.when(
       data: (all) => _list(ref, all, filter, flows),
       loading: _loading,
@@ -84,100 +90,77 @@ class MarkerPanel extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: scrolling ? MainAxisSize.max : MainAxisSize.min,
       children: [
-        Text(MarkerTexts.title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: AppSpace.s3),
-        // A narrow panel puts the exchange menu under the button.
-        Wrap(
-          spacing: AppSpace.s2,
-          runSpacing: AppSpace.s2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ActionButton(
-              label: MarkerTexts.addRegion,
-              icon: Icons.add,
-              kind: ActionKind.secondary,
-              onPressed: () async =>
-                  flows().addRegion(playheadMs: await readPlayhead() ?? 0),
-            ),
-            ActionButton(
-              label: selecting ? MarkerTexts.done : MarkerTexts.edit,
-              icon: selecting ? Icons.check : Icons.checklist,
-              kind: ActionKind.secondary,
-              onPressed: ref
-                  .read(markerSelectingProvider(recordingId).notifier)
-                  .toggle,
-            ),
-            ?exchange,
-          ],
-        ),
+        _header(context, ref),
         const SizedBox(height: AppSpace.s3),
         MarkerFilterBar(
           selected: filter,
           onSelected: ref.read(markerFilterProvider.notifier).select,
         ),
         const SizedBox(height: AppSpace.s2),
-        if (markers.value case final all?) _selectionBar(ref, all, flows),
         if (scrolling)
           Expanded(child: SingleChildScrollView(child: content))
         else
           content,
+        const SizedBox(height: AppSpace.s2),
+        _footer(ref, markers.value ?? const [], flows),
       ],
     );
   }
 
-  /// Shown while regions are ticked: what can be done with them.
-  Widget _selectionBar(
+  /// The title with "Edit" and what the caller offers beside it; a narrow
+  /// panel moves them below the title.
+  Widget _header(BuildContext context, WidgetRef ref) {
+    final selecting = ref.watch(markerSelectingProvider(recordingId));
+    return Wrap(
+      spacing: AppSpace.s2,
+      runSpacing: AppSpace.s2,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(MarkerTexts.title, style: Theme.of(context).textTheme.titleLarge),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // One label in both states, so that the header does not move;
+            // while ticking, the button is filled.
+            Semantics(
+              toggled: selecting,
+              child: ActionButton(
+                label: MarkerTexts.edit,
+                icon: Icons.checklist,
+                kind: selecting ? ActionKind.primary : ActionKind.secondary,
+                onPressed: ref
+                    .read(markerSelectingProvider(recordingId).notifier)
+                    .toggle,
+              ),
+            ),
+            ?exchange,
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _footer(
     WidgetRef ref,
     List<Marker> all,
     MarkerFlows Function() flows,
   ) {
     final selection = ref.read(markerSelectionProvider(recordingId).notifier);
-    final regions = selectedRegions(
+    final chosen = selectedMarkers(
       all,
       ref.watch(markerSelectionProvider(recordingId)),
     );
-    if (regions.isEmpty) return const SizedBox.shrink();
-    final several = regions.length >= 2;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.s2),
-      child: Wrap(
-        spacing: AppSpace.s2,
-        runSpacing: AppSpace.s2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(MarkerTexts.selectedCount(regions.length)),
-          ActionButton(
-            label: MarkerTexts.combineRegions,
-            icon: Icons.merge_type,
-            kind: ActionKind.secondary,
-            onPressed: several
-                ? () async {
-                    if (await flows().combine(regions)) selection.clear();
-                  }
-                : null,
-          ),
-          ActionButton(
-            label: MarkerTexts.regionFromSelection,
-            icon: Icons.add,
-            kind: ActionKind.secondary,
-            onPressed: several
-                ? () async {
-                    if (await flows().addCovering(
-                      regions,
-                      title: regions.map((r) => r.title).join(' + '),
-                    )) {
-                      selection.clear();
-                    }
-                  }
-                : null,
-          ),
-          ActionButton(
-            label: MarkerTexts.clearSelection,
-            kind: ActionKind.secondary,
-            onPressed: selection.clear,
-          ),
-        ],
-      ),
+    return MarkerListFooter(
+      selectedCount: chosen.length,
+      onAdd: () async =>
+          flows().addRegion(playheadMs: await readPlayhead() ?? 0),
+      onAddFromSelection: () async {
+        if (await flows().addCovering(chosen)) selection.clear();
+      },
+      onDeleteSelection: () async {
+        if (await flows().deleteAll(chosen)) selection.clear();
+      },
     );
   }
 
@@ -204,12 +187,11 @@ class MarkerPanel extends ConsumerWidget {
             key: ValueKey('${marker.runtimeType}-${marker.id}'),
             marker: marker,
             active: marker is RegionMarker && marker.isActiveIn(activeRange),
-            selected: selecting && marker is RegionMarker
-                ? ticked.contains(marker.id)
-                : null,
+            color: marker is RegionMarker ? regionColorOf?.call(marker) : null,
+            selected: selecting ? ticked.contains(markerKeyOf(marker)) : null,
             onToggleSelected: () => ref
                 .read(markerSelectionProvider(recordingId).notifier)
-                .toggle(marker.id),
+                .toggle(markerKeyOf(marker)),
             onPlay: () => onPlay(marker),
             onEdit: () => flows().edit(marker),
             onDelete: () => flows().delete(marker),

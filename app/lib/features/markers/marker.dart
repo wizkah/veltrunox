@@ -52,9 +52,15 @@ extension RegionActivity on RegionMarker {
       playRange.endMs == endMs;
 }
 
-/// The one region that covers all of [regions]: from the earliest start to
-/// the latest end. Gaps between them are covered too.
-TimeSpan spanOfRegions(Iterable<RegionMarker> regions) => (
-  startMs: regions.map((r) => r.startMs).reduce((a, b) => a < b ? a : b),
-  endMs: regions.map((r) => r.endMs).reduce((a, b) => a > b ? a : b),
+/// Where the marker ends: the point of a label, the end of a region.
+int endOf(Marker marker) => switch (marker) {
+  LabelMarker(:final positionMs) => positionMs,
+  RegionMarker(:final endMs) => endMs,
+};
+
+/// The one span that covers all of [markers]: from the earliest start to the
+/// latest end. Gaps between them are covered too.
+TimeSpan spanOfMarkers(Iterable<Marker> markers) => (
+  startMs: markers.map((m) => m.startMs).reduce((a, b) => a < b ? a : b),
+  endMs: markers.map(endOf).reduce((a, b) => a > b ? a : b),
 );

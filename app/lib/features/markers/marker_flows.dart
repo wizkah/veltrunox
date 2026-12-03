@@ -67,40 +67,14 @@ class MarkerFlows {
     );
   }
 
-  /// Asks for the name and times of one region covering [regions] (at least
-  /// two) and replaces them by it. Returns whether it was written.
-  Future<bool> combine(List<RegionMarker> regions) async {
-    final span = spanOfRegions(regions);
-    final draft = await MarkerFormDialog.show(
-      context,
-      heading: MarkerTexts.combineRegions,
-      title: regions.first.title,
-      startMs: span.startMs,
-      endMs: span.endMs,
-      lengthMs: lengthMs,
-    );
-    if (draft == null) return false;
-    final accepted = await controller.combineRegions(
-      regions,
-      title: draft.title,
-      startMs: draft.startMs,
-      endMs: draft.endMs ?? span.endMs,
-    );
-    _report(accepted);
-    return accepted;
-  }
-
-  /// Asks for the name and times of a new region covering [regions] and adds
-  /// it; the regions stay. Returns whether it was written.
-  Future<bool> addCovering(
-    List<RegionMarker> regions, {
-    required String title,
-  }) async {
-    final span = spanOfRegions(regions);
+  /// Asks for the name and times of a new region over the whole span of
+  /// [markers] and adds it; the markers stay. Returns whether it was written.
+  Future<bool> addCovering(List<Marker> markers) async {
+    final span = spanOfMarkers(markers);
     final draft = await MarkerFormDialog.show(
       context,
       heading: MarkerTexts.regionFromSelection,
-      title: title,
+      title: markers.map((marker) => marker.title).join(' + '),
       startMs: span.startMs,
       endMs: span.endMs,
       lengthMs: lengthMs,
@@ -146,6 +120,25 @@ class MarkerFlows {
       cancelLabel: MarkerTexts.cancel,
     );
     if (confirmed) _report(await controller.delete(marker));
+  }
+
+  /// Deletes [markers] after one confirmation that counts them. Returns
+  /// whether all of them were deleted.
+  Future<bool> deleteAll(List<Marker> markers) async {
+    final confirmed = await ConfirmDialog.ask(
+      context,
+      title: MarkerTexts.deleteSeveralTitle(markers.length),
+      message: MarkerTexts.deleteSeveralMessage(markers.length),
+      confirmLabel: MarkerTexts.delete,
+      cancelLabel: MarkerTexts.cancel,
+    );
+    if (!confirmed) return false;
+    var all = true;
+    for (final marker in markers) {
+      all = await controller.delete(marker) && all;
+    }
+    _report(all);
+    return all;
   }
 
   void _report(bool accepted) {

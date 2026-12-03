@@ -380,16 +380,16 @@ String? _text(ServerReason reason) => switch (reason.code) {
         'confirmation.',
   ),
   'peer_not_allowed' => tr(
-    'Mit diesem Token darf nicht abgeglichen werden. Es braucht die '
-        'Reichweite „Bibliothek abgleichen“.',
+    'Mit diesem Token darf nicht synchronisiert werden. Es braucht die '
+        'Reichweite „Bibliothek synchronisieren“.',
     'This token may not sync. It needs the reach “Library sync”.',
   ),
   'peer_too_old' => tr(
-    'Der andere Server kann noch nicht abgleichen.',
+    'Der andere Server kann noch nicht synchronisieren.',
     'The other server cannot sync yet.',
   ),
   'peer_version' => tr(
-    'Der andere Server spricht eine andere Version des Abgleichs.',
+    'Der andere Server spricht eine andere Version der Synchronisation.',
     'The other server speaks another version of the sync.',
   ),
   'peer_config_invalid' => tr(
@@ -421,11 +421,11 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Another server than the paired one now answers at the address. Please pair again.',
   ),
   'sync_with_itself' => tr(
-    'Ein Server kann nicht mit sich selbst abgleichen.',
+    'Ein Server kann nicht mit sich selbst synchronisieren.',
     'A server cannot sync with itself.',
   ),
   'sync_busy' => tr(
-    'Es läuft schon ein Abgleich.',
+    'Es läuft schon eine Synchronisation.',
     'A sync is running already.',
   ),
   'sync_no_preview' => tr(

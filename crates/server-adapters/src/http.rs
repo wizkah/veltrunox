@@ -4,7 +4,7 @@ use crate::{
     access::{AccessError, Caller},
     accounts_http,
     events::events,
-    exchange_http, models_http,
+    exchange_http, models_http, region_colors_http,
     state::AppState,
     stem_analysis::JobState,
     stems_http, sync_control_http, sync_http, tokens_http,
@@ -59,6 +59,7 @@ pub fn router(app: AppState) -> Router {
         .merge(tokens_http::routes())
         .merge(stems_http::routes())
         .merge(models_http::routes())
+        .merge(region_colors_http::routes())
         .merge(sync_http::routes())
         .merge(sync_control_http::routes())
         .with_state(app)
@@ -152,12 +153,14 @@ async fn recordings(
             .stems
             .recordings_with_stems()
             .map_err(|_| ApiError::Internal)?;
+        let counts = app.bookmarks.counts().map_err(|_| ApiError::Internal)?;
         let mut entries = app
             .analysis
             .entries(listed)
             .map_err(|_| ApiError::Internal)?;
         for entry in &mut entries {
             entry.has_stems = split.contains(&entry.recording.id);
+            entry.marker_count = counts.get(&entry.recording.id).copied().unwrap_or(0);
             let jobs = app.stem_jobs.as_deref();
             let id = entry.recording.id;
             entry.split_progress = progress(jobs.and_then(|jobs| jobs.split_state(id)));

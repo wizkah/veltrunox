@@ -33,6 +33,17 @@ async function openAccountMenu(page: Page) {
   await expect(page.getByRole('menuitem', { name: 'Abmelden' })).toBeVisible();
 }
 
+/** Users are managed in the tab "Benutzer" of the settings; checks whether this person has it. */
+async function expectUsersTab(page: Page, present: boolean) {
+  const settings = page.getByRole('button', { name: 'Einstellungen' });
+  if (!present && (await settings.count()) === 0) return;
+  await settings.click();
+  // The dialog is open once its close button shows; only then can a missing tab mean anything.
+  await expect(page.getByRole('button', { name: 'Schließen' }).first()).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Benutzer' })).toHaveCount(present ? 1 : 0);
+  await page.getByRole('button', { name: 'Schließen' }).first().click();
+}
+
 test('access follows the guest switch and the role', async ({ page }) => {
   const admin = await adminToken(page);
   await api(page, 'POST', '/api/v1/users', admin, {
@@ -64,8 +75,7 @@ test('access follows the guest switch and the role', async ({ page }) => {
     await page.getByRole('button', { name: /^Access Song/ }).first().dispatchEvent('click');
     await expect(page.getByRole('button', { name: 'Umbenennen' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Löschen', exact: true })).toHaveCount(0);
-    await openAccountMenu(page);
-    await expect(page.getByRole('menuitem', { name: 'Benutzer verwalten' })).toHaveCount(0);
+    await expectUsersTab(page, false);
   } finally {
     await api(page, 'PUT', '/api/v1/guest-access', admin, { enabled: false });
   }
@@ -78,8 +88,7 @@ test('a user uploads but neither manages recordings nor users', async ({ page })
   await page.getByRole('button', { name: /^Access Song/ }).first().dispatchEvent('click');
   await expect(page.getByRole('button', { name: 'Umbenennen' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Löschen', exact: true })).toHaveCount(0);
-  await openAccountMenu(page);
-  await expect(page.getByRole('menuitem', { name: 'Benutzer verwalten' })).toHaveCount(0);
+  await expectUsersTab(page, false);
 });
 
 test('the admin manages recordings and users', async ({ page }) => {
@@ -87,8 +96,7 @@ test('the admin manages recordings and users', async ({ page }) => {
   await page.getByRole('button', { name: /^Access Song/ }).first().dispatchEvent('click');
   await expect(page.getByRole('button', { name: 'Umbenennen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Löschen', exact: true })).toBeVisible();
-  await openAccountMenu(page);
-  await expect(page.getByRole('menuitem', { name: 'Benutzer verwalten' })).toBeVisible();
+  await expectUsersTab(page, true);
 });
 
 test('signing out returns to the sign-in', async ({ page }) => {

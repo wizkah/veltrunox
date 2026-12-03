@@ -9,6 +9,7 @@ import '../features/markers/marker_selection.dart';
 import '../features/markers/marker_texts.dart';
 import '../features/player/player_controller.dart';
 import '../features/player/scrub_hold.dart';
+import '../features/region_colors/region_colors_controller.dart';
 import '../features/waveform/new_region_range.dart';
 import '../features/waveform/waveform_panel.dart';
 import '../features/waveform/waveform_placeholder.dart';
@@ -179,6 +180,7 @@ class _PlayerWaveformState extends ConsumerState<PlayerWaveform> {
       );
     }
     final markers = ref.watch(markersProvider(recordingId)).value ?? const [];
+    final palette = ref.watch(regionPaletteProvider);
     final activeRange = ref.watch(
       playerStateProvider.select((state) => state.value?.playRange),
     );
@@ -203,7 +205,10 @@ class _PlayerWaveformState extends ConsumerState<PlayerWaveform> {
       onRegionResized: _resizeRegion,
       onMarkerContext: (marker) => _openActions(marker, loaded.lengthMs),
       activeRange: activeRange,
-      markedIds: ref.watch(markerSelectionProvider(recordingId)),
+      markedIds: selectedRegionIds(
+        ref.watch(markerSelectionProvider(recordingId)),
+      ),
+      regionColorOf: (region) => palette.colorOf(region.title),
     );
   }
 }

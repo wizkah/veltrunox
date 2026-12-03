@@ -87,7 +87,7 @@ Dark, logo-inspired: very dark background, teal/cyan for data and secondary emph
 Rules:
 
 - [V] Dark text and icons on fully orange or cyan buttons; no white text on cyan.
-- [V] Selected region = orange; other regions = muted teal/blue tones. Colour is **not** a permanent region type.
+- [V] Selected region = orange; ticked regions = soft accent. Other regions take the colour of the first term of the **region colour list** that their name starts with (case ignored; "Verse 2" is a "Verse", "Versus" is not), otherwise a muted teal/blue tone. The list is kept on the server for everybody and edited in the settings (section 9.8); it starts with the terms of the automatic region creation (Intro, Verse, Chorus, Bridge, Break, Inst, Solo, Outro). Colour stays a hint and never the only carrier of meaning.
 - [V] Control state (on/off/inactive) is also conveyed by shape, icon and text.
 - [V] Target **WCAG 2.2 AA** for text, focus and interactions; verify contrast in a real browser, not only on the palette.
 
@@ -144,12 +144,13 @@ Library (song list)  ⇄  Player
     │                     └── Markers (labels + regions)
     └── Recording details (upload and management where permitted)
 
-Administration of users and guest access: later phase, not in the v0.1 navigation
+Settings (gear in the top bar, not in the navigation): server, users and guest access,
+known servers of the sync, analysis, region colours
 ```
 
 ### 4.2 Navigation [V]
 
-- Desktop: compact top navigation **Player / Stems / Library**; connection status always visible.
+- Desktop: compact top navigation **Player / Stems / Library**; at its end the version of the app and the global status area (section 7.3), always visible. Where the status area takes much room, the tabs scroll instead of running under it.
 - Mobile: bottom navigation **Player / Stems / Library**, with enough clearance from the device edge.
 - [B] While no recording is loaded, only the library can be chosen; Player and Stems are shown as unavailable. If the loaded recording goes away, the library shows.
 - The library is the way to find a recording; a direct play entry loads and plays it in one step, once the recording's state allows it, and stays in the library (the transport bar shows what plays).
@@ -208,7 +209,7 @@ Wide:
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Logo   Player  Stems  Library                ● Connected   4 clients │
+│ Logo   Player  Stems  Library        v1.2.0  ● Connected   4 clients │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Transport bar (section 4.4)                 [subtle remote notice]   │
 ├──────────────────────────────────────────┬───────────────────────────┤
@@ -326,7 +327,7 @@ The Stems page (German "Spuren") manages and checks the stems of the loaded reco
 - [B] With any solo only soloed stems sound; mute wins over solo. A silent lane or strip is dimmed and says why.
 - [B] "Original | Mix" (section 4.4) is the only switch between the original recording and the stem mix. With "Original", volume, Solo and Mute stay visible but inactive, without a further hint.
 - [B] The switch, volume, solo and mute are shared state (section 7.1) and are stored with the recording.
-- [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it resets the mix. The page shows and exports the selected set; the "Mix" tab shows its strips.
+- [B] A recording keeps one stem set per model until it is deleted. The set picker shows which set plays and changes it for everybody; changing it, or a new or deleted set, resets volumes, solo and mute, while "Original | Mix" stays as chosen as long as a set remains. Only when the last set is deleted does the recording go back to "Original". The page shows and exports the selected set; the "Mix" tab shows its strips.
 - [B] "Split" offers only the models the server can split with now, each named with its stems; a model whose set exists is shown disabled. Where an analysis program is set up but no model can be used, "Split" is disabled and says why; for the admin the reason points to the models in the settings (section 9.8). Without an analysis program "Split" does not appear. Several recordings are split from the library (section 8.5).
 - [B] "Create regions" turns the song structure of the selected set into regions. It appears only where the set already holds a song structure or something installed can find one.
 - [B] Without stems the page shows an empty state with the allowed actions "Split" and "Import".
@@ -381,6 +382,7 @@ Empty titles at creation are allowed, but the display needs a sensible fallback 
 - Keep the lane layout **as stable as possible during a drag**. If a change requires other assignments, reorder only **after** the drag ends.
 - Highlight the selected region in orange; other regions in distinguishable, high-contrast secondary tones.
 - Only the selected region gets larger end handles. Dragging a handle must not put a covering block over the waveform.
+- A region is moved as a whole by dragging its body; its length stays, it stops at the start and end of the recording and snaps by its start, or else by its end (section 6.6). The pointer shows a grabbing hand while it moves.
 - Region titles are real actions: tapping starts playback. Editing uses a long press or an explicit edit action in the list [B].
 - No fixed limit on the number of regions in the data. Visible lanes may be reduced on mobile [B].
 
@@ -407,6 +409,7 @@ Empty titles at creation are allowed, but the display needs a sensible fallback 
 | Tap a region name | Play from the region start | [B] |
 | Tap "Region", then drag over the waveform | Create a region; visible start/end preview | [B] |
 | Drag a selected region's handle | Adjust start or end | [B] |
+| Drag a region's body | Move the region, keeping its length | [B] |
 | Long press on label/region | Show context actions | [B] |
 | Tap a `+N` marker group | Open the list of contained labels | [V] |
 | Snap switch | Snap to markers on/off | [B] |
@@ -415,7 +418,7 @@ Empty titles at creation are allowed, but the display needs a sensible fallback 
 **Gesture conflicts [V]:**
 
 1. The active "create region" mode takes precedence for drags on free waveform; afterwards return to normal navigation.
-2. A hit on a region handle beats a hit on the region body; a region body without a title must not be confused with scrubbing.
+2. A hit on a region handle beats a hit on the region body; a horizontal drag on the body moves the region, a tap on it plays. A region body without a title must not be confused with scrubbing.
 3. A hit on the playhead beats a free background drag.
 4. A two-finger pinch beats a one-finger drag as soon as it is clearly recognized.
 5. No hidden double-tap gestures for basic functions.
@@ -442,6 +445,10 @@ The region form creates a region from a name, a start and an end time, and edits
 - [V] Filter "All | Labels | Regions"; ties in the chronological order are broken stably by type and id.
 - Opening a region from the list makes it visible in the waveform without changing the global position merely by highlighting it [V].
 - The marker panel offers the **exchange menu** (section 9.5) with "Export" for the selected recording and "Import" [V]. Import appears only with the right to edit labels and regions.
+- [V] "Edit" and the exchange menu stand together in the panel's header row; a narrow panel moves them below the title.
+- [B] "Edit" is a toggle that shows a tick box on every row, for labels and regions alike; pressed again it hides them and keeps the ticks. [V] It keeps its label and size in both states and is filled while on, so that the header does not move. While ticking, a row shows the tick box in place of its play button and a tap on the row ticks it; name and time keep one line each (a long name is shortened with an ellipsis), so a row stays two lines high in a narrow panel.
+- [B] Below the list a footer of icon buttons with tooltips: **+** ("Create region", opens the region form of section 6.6a) and **−** ("Delete selection", disabled while nothing is ticked), with the number ticked. With two or more ticked, **+** turns into the combine icon "New region from selection": a region from the earliest start to the latest end of the ticked markers, named by their titles joined with " + ". "Delete selection" asks once for all ticked markers and names their number.
+- [V] A region row's icon carries the colour of its term (section 3.1).
 
 ## 7. Shared state and feedback
 
@@ -478,6 +485,8 @@ When another person changes the global position, the visible playback display fo
 
 While disconnected, the UI warns that nothing is processed until the server is connected again, and values changed locally are reset to the shared state (D-22).
 
+[B] The desktop application carries its server and is always connected to it, so its top bar shows the state of its **network server** instead: "Server running" (success colour), "Server off" or "Server trouble". A click on "Server running" shows the addresses as QR codes (section 9.8); otherwise a short dialog says why the server is off and where it is switched on.
+
 ## 8. Library
 
 ### 8.1 Content [B]
@@ -488,9 +497,10 @@ The library is a large, searchable song list. Each recording shows at least its 
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Logo  Player  Stems  Library                       ● Connected       │
+│ Logo  Player  Stems  Library               v1.2.0  ● Connected       │
 │ Transport bar (section 4.4)                                          │
-│ [Search: title, metadata …] [Sort ▾] [+ Upload]*                     │
+│ Library                               [⊕ Import recordings]* [⇅ ▾]   │
+│ [Search: title, metadata …] [Sort ▾]                                 │
 │ [All] [Analysed] [Analysing] [Key ▾] [Tempo ▾]                       │
 ├──────────────────────────────────────────┬───────────────────────────┤
 │ Recording       Length  Hz  Key  bpm     │ Selected recording        │
@@ -500,10 +510,13 @@ The library is a large, searchable song list. Each recording shows at least its 
 │                                          │ [Open in stems]           │
 │                                          │ [Play] [Edit]** [Delete]**│
 └──────────────────────────────────────────┴───────────────────────────┘
-* Only where uploading is permitted.   ** Only where managing is permitted.
+* Only where uploading is permitted; "Upload recordings" in a browser, "Import recordings" in the desktop application, an icon button with tooltip where the list is narrow.
+** Only where managing is permitted.   ⇅ The exchange menu (section 9.5).
 ```
 
 With two or more recordings chosen, the selection panel (section 8.5) takes the place of the details.
+
+[V] A recording's row shows the number of its markers (labels and regions) as a small badge where it has any.
 
 ### 8.3 Mobile layout [V]
 
@@ -522,11 +535,12 @@ With two or more recordings chosen, the selection panel (section 8.5) takes the 
 | Sort | Understandable current sort order | [B] |
 | Filter by analysis state | UI proposal for faster searching; no filters by key or tempo | [V] |
 | Open a recording | "Open in player" and "Open in stems" load it and switch to that page; clearly distinct from "play now". "Open in stems" is offered with and without stems | [B/V] |
-| Play now | Loads and plays the recording; the library stays open | [V] |
+| Play now | Loads and plays the recording; the library stays open. A double click on a row does the same, as a shortcut beside the play action | [V] |
+| Marker count | Each row shows how many labels and regions the recording has, updated when they change | [V] |
 | Waveform in the details | A picture of the recording shown in the details; it takes no input, because that recording need not be the loaded one | [B] |
 | Running analysis | Progress/status per recording, not only a global spinner | [B] |
 | Failed analysis | Understandable error message, no invented bpm/key values | [V] |
-| Upload | Progress and errors shown | [B] |
+| Upload / import | "Upload recordings" (browser) or "Import recordings" (desktop application), right-aligned in the title row above the search, the exchange menu to its right; progress and errors shown below the search | [B] |
 | Metadata / rename | Only where permitted (section 4.3) | [B] |
 | Delete | Confirm; name the recording being deleted | [B] |
 | Export / import bookmarks | The exchange menu (section 9.5) for the whole library | [V] |
@@ -575,9 +589,11 @@ Several recordings are split, and regions created for them, in one step from the
 
 Rename, edit metadata, delete with confirmation. The confirmation names the **recording's title** and offers a clearly destructive action.
 
-### 9.4 User administration [B, later phase]
+### 9.4 User administration [B]
 
-Create users, change role, change password, deactivate, delete; switch guest access on and off. Visible to the admin only. [V] Critical changes get a confirmation or a clearly visible success/error message; ordinary field changes need no extra confirmation. Not part of the v0.1 navigation.
+Create users, change role, change password, deactivate, delete; switch guest access and the strict password rules on and off. Visible to the admin only, as the tab **"Users"** of the settings (section 9.8); the account menu has no entry for it. [V] Critical changes get a confirmation or a clearly visible success/error message; ordinary field changes need no extra confirmation.
+
+[V] The list uses the body size and weight for names, roles and switches; only the tab and the dialogs have titles. **"New user"** below the list opens a small dialog with user name, password, its repeat and role, "Cancel" and "Create"; it closes once the user exists, and a refusal of the server stays in it above the fields.
 
 [V] The password dialog for another user and the field for a first password ask for the new password **twice** and offer a show/hide toggle; the success notice says that the user is signed out everywhere. A person changes their **own** password in the dialog of section 9.7, not here.
 
@@ -626,26 +642,41 @@ Every signed-in account, admin or not, can change its own password. The dialog o
 
 ### 9.8 Models of the analysis [B for the behaviour, V for the arrangement]
 
-Splitting needs a model, which is not part of the application. The admin downloads and deletes models in the **settings**, a view opened by the gear in the top bar; it is not part of the navigation. The models are its section "Models"; the desktop application shows its network server in a section of the same view. In the desktop application the local owner has the section "Models". Others have none, and neither has anybody on a server on which no model can be downloaded. The gear appears only where there is a section to show.
+Splitting needs a model, which is not part of the application. The admin downloads and deletes models in the **settings**, a view opened by the gear in the top bar; it is not part of the navigation.
+
+**Settings** [B for the content, V for the arrangement]: one tab per section this person has, each with icon and name, also when there is only one, in this order; the gear appears only where there is a tab to show.
+
+| Tab | Content | Who |
+|---|---|---|
+| Server | the network server of the desktop application; its addresses, each of which opens a **QR code** with the Veltrunox turtle in its middle (highest error correction, dark on white with a quiet zone), with "Copy address" and, for several addresses, paging; while no user exists and guest access is off, the refusal leads to the tab "Users" | desktop application |
+| Users | section 9.4 | admin, local owner |
+| Sync | the known servers of section 9.9 | as in section 9.9 |
+| Analysis | "Graphics card" above "Models" | as below |
+| Regions | the region colour list (section 3.1): per term a colour dot that opens a colour choice (preset swatches and a hex value), the term, move up, move down and remove; "Add term", "Discard" and "Save"; nothing is stored before "Save"; empty and repeated terms (case ignored) are refused at their field; at most 64 terms of at most 40 characters | those allowed to manage recordings |
+
+A long tab scrolls inside the dialog; the tabs and the title stay. The models are the part "Models" of the tab "Analysis". In the desktop application the local owner has it. Others have none, and neither has anybody on a server on which no model can be downloaded.
 
 - One row per model with its name and stems, its size, the source it is downloaded from, its terms of use and its state: **not installed**, **downloading**, **installed** or **failed**.
 - **Download:** a confirmation first, which names the model, the size, the source and the terms in words and says that observing the terms is the operator's matter. Nothing is downloaded before the confirmation.
 - A running download shows its progress and offers **Cancel**. It goes on when the dialog is closed. A cancelled or failed download leaves nothing behind; a failure is reported in words and can be tried again.
 - **Delete:** with a confirmation that names the model. Stems split with it stay. While a splitting job needs the model, deleting is refused with the reason.
 - Installing or deleting a model changes what "Split" offers (section 5.7) without a restart.
-- **Graphics card:** where the server's machine has an NVIDIA card the analysis could use (Windows and Linux), the settings have a section "Graphics card" above "Models": a switch that says whether Demucs runs on the card, and below it the NVIDIA libraries as one download with size, source, terms, state and the same actions and confirmations as a model. While the libraries are missing the switch is off, cannot be used and says to download them. The switch applies to everybody and from the next job on.
+- **Graphics card:** where the server's machine has an NVIDIA card the analysis could use (Windows and Linux), the tab "Analysis" has a part "Graphics card" above "Models": a switch that says whether Demucs runs on the card, and below it the NVIDIA libraries as one download with size, source, terms, state and the same actions and confirmations as a model. While the libraries are missing the switch is off, cannot be used and says to download them. The switch applies to everybody and from the next job on.
 
 ### 9.9 Library sync [B for the behaviour, V for the arrangement]
 
-Two servers, for example the desktop application on a computer and the server on a Raspberry Pi, can bring their libraries to the same state: recordings, labels and regions, playback settings and stem sets (not users, tokens or settings). The headless server is the library the desktop applications return to; it never starts a sync. The local owner of the desktop application sets up peers and starts syncs in the section **"Sync"** of the settings (section 9.8); it is not part of the navigation. The desktop application is the one that starts the sync; the other server is the **peer**.
+German texts call it "Synchronisation" (verb "synchronisieren").
+
+Two servers, for example the desktop application on a computer and the server on a Raspberry Pi, can bring their libraries to the same state: recordings, labels and regions, playback settings and stem sets (not users, tokens or settings). The headless server is the library the desktop applications return to; it never starts a sync. The local owner of the desktop application sets up peers in the tab **"Sync"** of the settings (section 9.8) and starts syncs from the **sync menu** in the top bar; neither is part of the navigation. The desktop application is the one that starts the sync; the other server is the **peer**.
 
 **On every server** [B]
 - The settings of a headless server (admin) and of the desktop application (local owner) show a list **"Servers that have synced with this one"** with name and time of the last sync of each, with "Forget" and a confirmation that says that forgetting lets a server that comes back later re-add what was deleted meanwhile. A headless server offers nothing else for the sync.
 - A switch **"Visible on the network"** (on by default) says whether the server announces itself on the local network while its network endpoint is on. Next to it the settings show the **fingerprint** of the server's certificate authority (SHA-256, in groups), so that a person pairing with it can compare it; the server writes it to its log at start as well.
 
 **Peers** (desktop application) [B]
-- The section lists the peers: name, address, state and the time of the last sync of each, with **"Compare"** and **"Remove"**. A peer paired over plain HTTP carries a visible mark "unencrypted". States: **ready**, **not reachable**, **pair again** (token revoked or refused), **peer too old** (no sync support), **certificate changed** and **name does not match the certificate**.
-- **Add server** opens the pairing dialog (`PairDialog`), one step at a time:
+- The tab "Sync" of the settings lists the known peers: name, address and the time of the last sync of each, with **"Remove"**. It does not check them, add, pair or sync; all of that is in the sync menu. A peer paired over plain HTTP carries a visible mark "unencrypted".
+- The sync menu checks each peer as it opens and shows its state: **ready**, **not reachable**, **pair again** (token revoked or refused), **peer too old** (no sync support), **certificate changed** and **name does not match the certificate**.
+- **Add server**, at the end of the sync menu, opens the pairing dialog (`PairDialog`), one step at a time:
   1. **Find:** "Search" lists the servers found on the local network (`DiscoveredServerList`) by name and address, without this one and without peers already paired; the list is refreshed on request and old entries disappear. An address can be typed instead, for another network or where nothing is found. Being found means nothing about trust.
   2. **Trust:** the dialog checks the server and says what it found: trusted by the system (nothing to do), **not trusted** with the name of its certificate authority and its fingerprint to compare with the one the server shows in its settings (`FingerprintCheck`, "Trust this server" / "Cancel"), or **unencrypted** with a plain warning that the password and the whole library travel readable on the network and a deliberate confirmation (a checkbox and a separate button). A wrong name in the address and an untrusted authority are named apart, each with what to do.
   3. **Sign in:** user name and password of an admin of the peer. The dialog makes the sync token itself and keeps only the token; a refused password and an account that is not an admin are named apart. The password is not kept, not shown again and not written to logs, the address bar or local storage.
@@ -653,8 +684,12 @@ Two servers, for example the desktop application on a computer and the server on
 - **Certificate changed**: the peer cannot be used until the person has compared and accepted the new authority, with a warning that a changed authority may also mean a different server.
 - **Pair again** repeats the sign-in step for that peer; its sync state is kept.
 
+**Sync menu** [B]
+- In the desktop application, for those allowed to sync, an icon button "Sync" in the top bar opens a menu of the peers, each with its state, checked as the menu opens, and "Add server". A ready peer starts the comparison; one to **pair again** opens the sign-in for it and one whose **certificate changed** opens the comparison of its fingerprint, each named in its entry; any other state cannot be chosen. Without peers the menu says so.
+- While a sync runs or waits in its preview, the button opens its dialog instead of the menu. The report of an ended sync is not shown again by the button.
+
 **Compare** [B]
-- "Compare" reads both libraries and opens the **sync preview** (`SyncPreviewDialog`); nothing is written before the person has seen it and confirmed. The preview has one row per recording that differs (`SyncOutcomeRow`) with its title and a status: **to the peer**, **from the peer**, **both directions**, **removed here**, **removed on the peer**, **conflict**, **differs, not synced** (stem sets of one model that differ) and **error**. Recordings without a difference are counted, not listed.
+- Choosing a peer reads both libraries and opens the **sync preview** (`SyncPreviewDialog`); nothing is written before the person has seen it and confirmed. The preview has one row per recording that differs (`SyncOutcomeRow`) with its title and a status: **to the peer**, **from the peer**, **both directions**, **removed here**, **removed on the peer**, **conflict**, **differs, not synced** (stem sets of one model that differ) and **error**. Recordings without a difference are counted, not listed.
 - A row gives the numbers of added, changed and removed labels and regions, whether settings or stem sets change and the amount of data to send and receive. A recording that is to be created or removed on a side says so in words.
 - **Removals** are highlighted and counted at the top ("2 recordings are removed on the peer, 1 here"); a removal is never part of a preview without being visible [B].
 - **Conflicts**: where both sides changed the same label, region or setting, the row shows both values with their change times and a choice **"Keep this server's" / "Keep the peer's"**. The side with the later change is preselected. A conflict whose times lie too close to be decided is marked **"Undecided"** and has no preselection; "Apply" is disabled until each undecided conflict has a choice, or the person chooses "Leave undecided conflicts as they are" [B].
@@ -663,7 +698,7 @@ Two servers, for example the desktop application on a computer and the server on
 - Actions: "Apply" (when at least one row can be applied) and "Cancel".
 
 **Apply** [B]
-- A progress view (`ActivityStatus`) names the recording being synced and shows overall progress by recording and data. "Cancel" stops after the recording in progress; the library is then consistent, and the report says what was left. The dialog can be closed while the sync goes on; the section shows the run.
+- A progress view (`ActivityStatus`) names the recording being synced and shows overall progress by recording and data. "Cancel" stops after the recording in progress; the library is then consistent, and the report says what was left. The dialog can be closed while the sync goes on; the sync menu and the peer's row show the run.
 - The **report** lists the outcome per recording, the conflicts and how they were decided, and the errors, each with a reason in words. A recording that changed meanwhile on a side is reported as changed meanwhile and left for the next sync, not overwritten.
 - Other clients of both servers see the results through the shared state as after any other edit. A recording that is being played and is removed by the sync stops, as after a deletion (section 9.3).
 - Only one sync runs at a time on a server, with one peer; a second start says so.
@@ -701,9 +736,17 @@ Rules [V]:
 | `SelectField` | normal/focus/disabled | options, clear current choice |
 | `NumericControl` | normal/invalid/disabled | factor/bpm/Hz and limit errors |
 | `SliderControl` | normal/dragging/disabled | tempo, volume; no too-small handles |
-| `ConnectionStatus` | connected/connecting/reconnecting/disconnected | live connection display |
+| `ConnectionStatus` | connected/connecting/reconnecting/disconnected | live connection display (browser and headless server) |
+| `ServerIndicator` | running/off/trouble/checking | state of the desktop application's network server; opens the addresses as QR codes |
+| `VersionStamp` | version/version and build time | version of the app in the top bar |
+| `SettingsDialog` | one tab/several tabs | the settings as tabs |
+| `AddressQrDialog` | one address/several addresses | an address as QR code with the turtle, copy, paging |
+| `UsersPanel` | loading/listed/error | the tab "Users" |
+| `NewUserDialog` | editing/creating/refused | a new user in a small dialog |
+| `RegionColorsEditor` | unchanged/changed/invalid/saving | the region colour list with colour choice, order and save |
+| `SyncMenuButton` | menu/sync shown | the peers with their state and "Add server", in the top bar of the desktop application |
 | `ActivityStatus` | idle/loading/progress/success/error | upload and analysis progress |
-| `RecordingListItem` | normal/selected/chosen/analysing/splitting/creating regions/unavailable | title, values, split or regions state, direct play action |
+| `RecordingListItem` | normal/selected/chosen/analysing/splitting/creating regions/unavailable | title, values, marker count, split or regions state, direct play action and double click |
 | `SelectionFrame` | idle/dragging | mouse frame over the list that chooses rows |
 | `SelectionPanel` | count only/splittable/no model/queuing | several chosen recordings, models to split with, regions, "Split" |
 | `ModelChoiceMenu` | closed/open/disabled | models and "Create regions" ticked independently in a drop-down |
@@ -721,9 +764,10 @@ Rules [V]:
 | `Playhead` | idle/dragging/remote-updated | position and scrubbing |
 | `LabelLayer` | normal/clustered/selected | point markers and collisions |
 | `RegionLaneLayout` | normal/editing/compact | overlap-free lane arrangement |
-| `RegionItem` | normal/selected/dragging | region title and interaction |
+| `RegionItem` | normal/selected/ticked/coloured/dragging | region title, colour by term and interaction, moved by its body |
 | `RegionHandle` | normal/dragging/precision | start/end handles |
-| `MarkerList` | all/labels/regions | shared chronological list |
+| `MarkerList` | all/labels/regions; editing with ticks | shared chronological list |
+| `MarkerListFooter` | nothing ticked/one/several | "Create region" or "New region from selection", "Delete selection" |
 | `ContextActions` | label/region, permissions | context actions |
 | `ConfirmDialog` | destructive | explicit confirmation of deletion |
 | `ExchangeMenu` | closed/open/import hidden | export and import entry in the marker panel and the library |
@@ -731,8 +775,8 @@ Rules [V]:
 | `ImportOutcomeRow` | ready/conflict/invalid/unknown | one recording of the preview with counts or issues |
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
-| `SyncSection` | no peers/peers/running | the peers with "Compare" and "Remove", "Add server", in the settings of the desktop application |
-| `PeerRow` | ready/unreachable/pair again/too old/certificate changed/name mismatch/running | one peer with its state, last sync and the unencrypted mark |
+| `SyncSection` | no peers/peers/running | the peers with "Remove", "Add server", the servers that synced and "Visible on the network", in the settings |
+| `PeerRow` | idle/running | one known peer in the settings with address, last sync, the unencrypted mark and "Remove" |
 | `PairDialog` | find/checking/trust/sign in/pairing/error | pairing with a server: find, trust, admin sign-in |
 | `DiscoveredServerList` | searching/found/empty | servers found on the local network, and the typed address |
 | `FingerprintCheck` | untrusted/changed/unencrypted | name and fingerprint of a certificate authority, or the plain-HTTP warning, with the confirmation |
@@ -857,7 +901,7 @@ Scenarios for UI acceptance tests; test data suffices, no real audio or server i
 | UI-AC-48 | Tick two models for three recordings, one of which has stems of one model, and split | Five jobs are queued and one skipped; the notice says so; nothing is replaced |
 | UI-AC-49 | Look at the library while jobs wait and run | Each affected recording shows its split waiting or running with progress; a failure is named in words |
 | UI-AC-50 | Tick one model and "Create regions" for three recordings, one of which has only a vocals set, and run it | Each recording gets its split; regions are queued behind it for all three; with "Create regions" alone, the recording with only vocals is skipped and the notice counts it |
-| UI-AC-51 | Open the settings of a headless server as a user, as a guest and as an admin, and of the desktop application | On the headless server only the admin sees the servers that have synced with it and "Visible on the network", and nobody can add a peer or start a sync; the desktop application shows the section "Sync" |
+| UI-AC-51 | Open the settings of a headless server as a user, as a guest and as an admin, and of the desktop application | On the headless server only the admin sees the servers that have synced with it and "Visible on the network", and nobody can add a peer or start a sync; the desktop application shows the tab "Sync" and the sync menu in the top bar |
 | UI-AC-52 | Pair with a wrong address, a wrong password, a non-admin account and a valid admin account | The first three name the problem in words and save nothing; the fourth saves the peer as "ready"; no token or password is shown or asked for again |
 | UI-AC-61 | "Search" with a server on the local network | The server appears by name and address; this server and peers already paired do not; typing an address works without a search |
 | UI-AC-62 | Pair with a server whose certificate authority is not trusted, and with one over plain HTTP | The first shows the authority's name and the same fingerprint as the server's settings and needs "Trust this server"; the second needs the deliberate confirmation, and the peer is marked "unencrypted" |
@@ -891,7 +935,7 @@ These are target criteria, not statements about existing code.
 - **D-10:** one shared chronological marker list.
 - **D-11:** server-based shared playback and unobtrusive display of others' position changes.
 - **D-12:** missing rights mean hidden actions.
-- **D-13:** the library is a large song list; no setlists; no admin area in the v0.1 navigation.
+- **D-13:** the library is a large song list; no setlists; no admin area in the navigation; administration lives in the tabs of the settings.
 - **D-14:** rights follow the product's role model (section 4.3).
 - **D-15:** play mode is a three-state toggle next to the play button: play to end (always the initial state), play to region end, loop; it only affects region playback.
 - **D-16:** connected clients are shown as a count only, not by name.
@@ -912,9 +956,11 @@ These are target criteria, not statements about existing code.
 - **D-30:** the player's panel below the waveform switches between "Playback" (tempo, pitch) and "Mix" (vertical stem faders), which set the same mix as the lanes of the Stems page (section 5.1).
 - **D-31:** the library opens a recording in the player or on the Stems page; its waveform in the details is a picture only (section 8.4).
 - **D-32:** on a computer several recordings are chosen in the library with mouse and keyboard and split with several models in one step; one job per recording and model, existing stem sets are kept; regions can be created in the same step, behind the splits (section 8.5).
-- **D-33:** the desktop application syncs its library with any number of peers, one at a time, from a section of the settings, started by hand, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing. A headless server never starts a sync (section 9.9).
+- **D-33:** the desktop application syncs its library with any number of peers, one at a time, started by hand from the sync menu in the top bar and set up in the settings, always through a preview that shows removals and conflicts before anything is written; the first sync removes nothing. A headless server never starts a sync (section 9.9).
 - **D-34:** a conflict has a preselected side by the later change; where the clocks cannot decide it, the person must choose or leave it as it is; stem sets of one model that differ are not synced.
 - **D-35:** a peer is added by finding it on the network or typing its address, comparing the fingerprint of its certificate authority where the system does not trust it, and signing in once with an admin account of the peer; nobody copies a token or a certificate. Plain HTTP needs a deliberate confirmation and stays marked (section 9.9).
+- **D-36:** regions are coloured by the start of their name from one list of terms and colours on the server, which those allowed to manage recordings edit in the settings (section 3.1).
+- **D-37:** the settings are tabs; user administration is one of them, not an entry of the account menu (sections 9.4, 9.8).
 
 ### 15.2 Proposals to validate [V]
 
@@ -939,5 +985,5 @@ Two isolated layers, first without server and audio:
 3. Compose the library and the player from the same components.
 4. Responsive, contrast and touch tests against UI-AC-01 to UI-AC-34 and UI-AC-40 to UI-AC-50.
 5. Bookmark exchange (section 9.5) and API tokens (section 9.6) on top of the library and the marker list.
-6. Library sync (section 9.9) in the settings, after the server side exists.
+6. Library sync (section 9.9) in the settings and the top bar, after the server side exists.
 7. Carry validated numbers and behaviour into the next version; close open points with an explicit decision.

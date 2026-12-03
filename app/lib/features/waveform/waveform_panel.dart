@@ -44,6 +44,7 @@ class WaveformPanel extends ConsumerWidget {
     required this.onMarkerContext,
     this.activeRange,
     this.markedIds = const {},
+    this.regionColorOf,
     super.key,
   });
 
@@ -76,6 +77,9 @@ class WaveformPanel extends ConsumerWidget {
 
   /// The regions ticked in the marker list.
   final Set<int> markedIds;
+
+  /// The colour of a region by its name; `null` keeps the lane's tone.
+  final Color? Function(RegionMarker region)? regionColorOf;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -320,6 +324,7 @@ class _LayersState extends State<_Layers> {
                         onContext: _panel.onMarkerContext,
                         onResized: _panel.onRegionResized,
                         onDeselect: () => controller.selectRegion(null),
+                        colorOf: _panel.regionColorOf,
                       ),
                     ),
                   ],

@@ -6,6 +6,7 @@ mod diagnostics;
 mod events;
 mod exchange;
 mod models;
+mod region_colors;
 mod stems;
 mod sync;
 mod timer;

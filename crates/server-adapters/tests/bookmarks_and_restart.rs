@@ -376,7 +376,10 @@ async fn recordings_bookmarks_and_settings_survive_a_restart() {
     // A new store and a new server over the same file: the restart.
     let url = start_server(Arc::new(SqliteStore::open(&database).unwrap())).await;
     let link = HttpServerLink::new(&url);
-    assert_eq!(load_library(&link).await.unwrap().len(), 1);
+    let library = load_library(&link).await.unwrap();
+    assert_eq!(library.len(), 1);
+    // The list counts the bookmarks of each recording.
+    assert_eq!(library[0].marker_count, 1);
     assert_eq!(
         load_bookmarks(&link, RECORDING).await.unwrap().labels.len(),
         1

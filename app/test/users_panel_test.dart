@@ -6,7 +6,7 @@ import 'package:veltrunox_app/features/access/access_models.dart';
 import 'package:veltrunox_app/features/users/user_models.dart';
 import 'package:veltrunox_app/features/users/user_source.dart';
 import 'package:veltrunox_app/features/users/users_controller.dart';
-import 'package:veltrunox_app/features/users/users_dialog.dart';
+import 'package:veltrunox_app/features/users/users_panel.dart';
 import 'package:veltrunox_app/shared_ui/server_reason.dart';
 
 class _FakeUsers implements UserSource {
@@ -110,29 +110,18 @@ Future<_FakeUsers> _open(WidgetTester tester) async {
       overrides: [userSourceProvider.overrideWithValue(source)],
       child: MaterialApp(
         theme: buildAppTheme(),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => UsersDialog.show(context),
-              child: const Text('öffnen'),
-            ),
-          ),
-        ),
+        home: const Scaffold(body: SingleChildScrollView(child: UsersPanel())),
       ),
     ),
   );
-  await tester.tap(find.text('öffnen'));
   await tester.pumpAndSettle();
   return source;
 }
 
-/// The form sits below the list; scrolls the dialog until it is built.
+/// "New user" below the list opens the small dialog with the form.
 Future<void> _toForm(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.widgetWithText(FilledButton, 'Anlegen'),
-    200,
-    scrollable: find.byType(Scrollable).last,
-  );
+  await tester.tap(find.widgetWithText(FilledButton, 'Neuer Benutzer'));
+  await tester.pumpAndSettle();
 }
 
 /// Both fields of the new user's password: the password and its repeat.
@@ -144,7 +133,7 @@ Future<void> _enterPassword(WidgetTester tester, String text) async {
   );
 }
 
-/// A field of the password dialog, not of the form behind it.
+/// A field of the password dialog.
 Finder _inDialog(String label) => find.descendant(
   of: find.byType(AlertDialog),
   matching: find.widgetWithText(TextField, label),
@@ -193,6 +182,19 @@ void main() {
 
     expect(source.calls, ['create:bo:user']);
     expect(find.text('bo'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('"Cancel" closes the dialog of a new user without asking the '
+      'server', (tester) async {
+    final source = await _open(tester);
+
+    await _toForm(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Abbrechen'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(source.calls, isEmpty);
   });
 
   testWidgets('a short password is refused at the field', (tester) async {
@@ -336,7 +338,7 @@ void main() {
     expect(find.text('ann'), findsNothing);
   });
 
-  testWidgets('a refused change says so in the dialog', (tester) async {
+  testWidgets('a refused change says so at the bottom', (tester) async {
     final source = await _open(tester);
     source.failure = const Refused(ServerReason('last_admin'));
 

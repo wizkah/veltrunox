@@ -37,8 +37,9 @@ Future<_Harness> _pump(
   FakeMarkerSource source, {
   int? lengthMs = 180000,
   TimeSpan? activeRange,
+  double width = 800,
 }) async {
-  tester.view.physicalSize = const Size(800, 1400);
+  tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final harness = _Harness(source);
@@ -136,7 +137,7 @@ void main() {
     ) async {
       await _pump(tester, FakeMarkerSource([]));
 
-      await tester.tap(find.text('Region anlegen'));
+      await tester.tap(find.byTooltip('Region anlegen'));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(TextField, '0:42'), findsOneWidget);
@@ -146,7 +147,7 @@ void main() {
     testWidgets('creates a region and shows it in the list', (tester) async {
       final source = FakeMarkerSource([]);
       await _pump(tester, source);
-      await tester.tap(find.text('Region anlegen'));
+      await tester.tap(find.byTooltip('Region anlegen'));
       await tester.pumpAndSettle();
 
       await tester.enterText(_field('Name'), ' Refrain ');
@@ -165,7 +166,7 @@ void main() {
     ) async {
       final source = FakeMarkerSource([]);
       await _pump(tester, source);
-      await tester.tap(find.text('Region anlegen'));
+      await tester.tap(find.byTooltip('Region anlegen'));
       await tester.pumpAndSettle();
 
       await tester.enterText(_field('Name'), '');
@@ -182,6 +183,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Außerhalb der Aufnahme (Länge 3:00)'), findsOneWidget);
       expect(source.calls, isEmpty);
+    });
+
+    testWidgets('"Edit" keeps its label and place while ticking', (
+      tester,
+    ) async {
+      await _pump(tester, FakeMarkerSource([_region]));
+      final button = find.widgetWithText(OutlinedButton, 'Bearbeiten');
+      final before = tester.getRect(button);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      final on = find.widgetWithText(FilledButton, 'Bearbeiten');
+      expect(on, findsOneWidget);
+      expect(tester.getRect(on), before);
+      expect(find.text('Fertig'), findsNothing);
+    });
+
+    testWidgets('while ticking, a row of a narrow panel keeps two lines and a '
+        'tap ticks it', (tester) async {
+      const long = RegionMarker(
+        id: 5,
+        version: 1,
+        title: 'Zweiter Refrain mit Gitarrensolo und langem Ausklang',
+        startMs: 125000,
+        endMs: 199000,
+      );
+      final harness = await _pump(
+        tester,
+        FakeMarkerSource([_region, long]),
+        width: 340,
+      );
+      final rowHeight = tester.getSize(find.byType(ListTile).first).height;
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Bearbeiten'));
+      await tester.pumpAndSettle();
+
+      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
+        expect(tester.getSize(find.byWidget(tile)).height, rowHeight);
+      }
+      expect(find.byTooltip('Abspielen: Strophe'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Strophe'));
+      await tester.pumpAndSettle();
+      expect(harness.played, isEmpty);
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox).first).value,
+        isTrue,
+      );
     });
 
     testWidgets('edits name and span of a region, naming the version seen', (
@@ -448,41 +499,35 @@ void main() {
       );
     });
 
-    testWidgets('labels cannot be ticked, the bar needs two regions', (
+    testWidgets('labels and regions can be ticked; one offers add and delete', (
       tester,
     ) async {
-      final source = FakeMarkerSource([_label, _region, other]);
-      await _pump(tester, source);
+      await _pump(tester, FakeMarkerSource([_label, _region, other]));
       expect(find.byType(Checkbox), findsNothing);
       await startTicking(tester);
-      expect(find.byType(Checkbox), findsNWidgets(2));
-      expect(find.text('Regionen kombinieren'), findsNothing);
+      expect(find.byType(Checkbox), findsNWidgets(3));
 
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
       expect(find.text('1 ausgewählt'), findsOneWidget);
-      final combine = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'Regionen kombinieren'),
+      expect(find.byTooltip('Region anlegen'), findsOneWidget);
+      expect(find.byTooltip('Neue Region aus Auswahl'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove))
+            .onPressed,
+        isNotNull,
       );
-      expect(combine.onPressed, isNull);
     });
 
-    testWidgets('combining replaces them by one region over their span', (
-      tester,
-    ) async {
-      final source = await pumpTicked(tester);
-
-      await tester.tap(find.text('Regionen kombinieren'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextField, '0:10'), findsOneWidget);
-      expect(find.widgetWithText(TextField, '1:30'), findsOneWidget);
-      await tester.tap(find.text('Speichern'));
-      await tester.pumpAndSettle();
-
-      expect(source.calls, ['mergeRegions 2v3,3v1 Strophe 10000 90000']);
-      expect(source.markers.whereType<RegionMarker>().length, 1);
-      expect(find.text('Refrain'), findsNothing);
-      expect(find.text('2 ausgewählt'), findsNothing);
+    testWidgets('nothing ticked: nothing to delete', (tester) async {
+      await _pump(tester, FakeMarkerSource([_label, _region]));
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.remove))
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('a new region from the selection keeps the originals', (
@@ -490,7 +535,7 @@ void main() {
     ) async {
       final source = await pumpTicked(tester);
 
-      await tester.tap(find.text('Neue Region aus Auswahl'));
+      await tester.tap(find.byTooltip('Neue Region aus Auswahl'));
       await tester.pumpAndSettle();
       expect(
         find.widgetWithText(TextField, 'Strophe + Refrain'),
@@ -502,6 +547,49 @@ void main() {
 
       expect(source.calls, ['addRegion Alles 10000 90000']);
       expect(source.markers.whereType<RegionMarker>().length, 3);
+      expect(find.text('2 ausgewählt'), findsNothing);
+    });
+
+    testWidgets('a label in the selection counts with its point in time', (
+      tester,
+    ) async {
+      final source = FakeMarkerSource([_label, _region, other]);
+      await _pump(tester, source);
+      await startTicking(tester);
+      // In time order: Strophe, Einsatz, Refrain.
+      await tester.tap(find.byType(Checkbox).at(1));
+      await tester.tap(find.byType(Checkbox).last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Neue Region aus Auswahl'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(source.calls, ['addRegion Einsatz + Refrain 25000 90000']);
+    });
+
+    testWidgets('deleting the selection asks once and removes all of it', (
+      tester,
+    ) async {
+      final source = FakeMarkerSource([_label, _region, other]);
+      await _pump(tester, source);
+      await startTicking(tester);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.tap(find.byType(Checkbox).at(1));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Auswahl löschen'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 Markierungen löschen?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
+      await tester.pumpAndSettle();
+
+      expect(source.calls, ['deleteRegion 2', 'deleteLabel 1']);
+      expect(find.text('Strophe'), findsNothing);
+      expect(find.text('Einsatz'), findsNothing);
+      expect(find.text('Refrain'), findsOneWidget);
+      expect(find.text('2 ausgewählt'), findsNothing);
     });
 
     testWidgets('cancelling the form writes nothing and keeps the ticks', (
@@ -509,7 +597,7 @@ void main() {
     ) async {
       final source = await pumpTicked(tester);
 
-      await tester.tap(find.text('Regionen kombinieren'));
+      await tester.tap(find.byTooltip('Neue Region aus Auswahl'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();

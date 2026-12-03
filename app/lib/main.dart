@@ -14,6 +14,7 @@ import 'bridge/bridge_models_source.dart';
 import 'bridge/bridge_sync_source.dart';
 import 'bridge/bridge_player_source.dart';
 import 'bridge/bridge_recording_source.dart';
+import 'bridge/bridge_region_color_source.dart';
 import 'bridge/bridge_own_password_source.dart';
 import 'bridge/bridge_token_source.dart';
 import 'bridge/bridge_session.dart';
@@ -30,6 +31,7 @@ import 'features/exchange/file_exchange.dart';
 import 'features/language/language_controller.dart';
 import 'features/library/audio_file_picker.dart';
 import 'features/library/library_controller.dart';
+import 'features/region_colors/region_color_source.dart';
 import 'features/library/upload_bar.dart';
 import 'features/markers/marker_controller.dart';
 import 'features/mixer/mixer_source.dart';
@@ -137,6 +139,9 @@ Future<void> main() async {
         fileSaverProvider.overrideWithValue(SystemFileSaver()),
         recordingSourceProvider.overrideWithValue(
           BridgeRecordingSource(serverUrl: serverUrl, session: session),
+        ),
+        regionColorSourceProvider.overrideWithValue(
+          BridgeRegionColorSource(serverUrl: serverUrl, session: session),
         ),
       ],
       child: const VeltrunoxApp(),

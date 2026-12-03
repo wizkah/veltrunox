@@ -98,6 +98,8 @@ pub struct LibraryEntry {
     pub split_progress: AnalysisProgress,
     /// Where finding regions in its stems stands, as [`Self::split_progress`].
     pub regions_progress: AnalysisProgress,
+    /// How many labels and regions it has.
+    pub marker_count: u32,
 }
 
 #[cfg(test)]

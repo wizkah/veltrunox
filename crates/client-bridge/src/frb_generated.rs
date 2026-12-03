@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -649612792;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -155215239;
 
 // Section: executor
 
@@ -1259,55 +1259,6 @@ fn wire__crate__api__list_users_impl(
         },
     )
 }
-fn wire__crate__api__merge_regions_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "merge_regions",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_server_url = <String>::sse_decode(&mut deserializer);
-            let api_recording_id = <u64>::sse_decode(&mut deserializer);
-            let api_regions = <Vec<(u64, u64)>>::sse_decode(&mut deserializer);
-            let api_name = <String>::sse_decode(&mut deserializer);
-            let api_start_ms = <u64>::sse_decode(&mut deserializer);
-            let api_end_ms = <u64>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| async move {
-                transform_result_sse::<_, String>(
-                    (move || async move {
-                        let output_ok = crate::api::merge_regions(
-                            api_server_url,
-                            api_recording_id,
-                            api_regions,
-                            api_name,
-                            api_start_ms,
-                            api_end_ms,
-                        )
-                        .await?;
-                        std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
-                )
-            }
-        },
-    )
-}
 fn wire__crate__api__playback_position_ms_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1412,6 +1363,42 @@ fn wire__crate__api__recording_waveform_impl(
                         let output_ok =
                             crate::api::recording_waveform(api_server_url, api_recording_id)
                                 .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__region_colors_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "region_colors",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::RecordingActionError>(
+                    (move || async move {
+                        let output_ok = crate::api::region_colors(api_server_url).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1696,6 +1683,44 @@ fn wire__crate__api__revoke_api_token_impl(
                     (move || async move {
                         let output_ok =
                             crate::api::revoke_api_token(api_server_url, api_token_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__save_region_colors_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "save_region_colors",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_url = <String>::sse_decode(&mut deserializer);
+            let api_colors = <Vec<crate::api::RegionColorItem>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::RecordingActionError>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::save_region_colors(api_server_url, api_colors).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3348,18 +3373,6 @@ impl SseDecode for Vec<u8> {
     }
 }
 
-impl SseDecode for Vec<(u64, u64)> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<(u64, u64)>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::RecordingImportInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3379,6 +3392,18 @@ impl SseDecode for Vec<crate::api::RecordingItem> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::RecordingItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::RegionColorItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::RegionColorItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -3867,15 +3892,6 @@ impl SseDecode for crate::api::ReasonInfo {
     }
 }
 
-impl SseDecode for (u64, u64) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_field0 = <u64>::sse_decode(deserializer);
-        let mut var_field1 = <u64>::sse_decode(deserializer);
-        return (var_field0, var_field1);
-    }
-}
-
 impl SseDecode for crate::api::RecordingActionError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3924,6 +3940,7 @@ impl SseDecode for crate::api::RecordingItem {
         let mut var_id = <u64>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_hasStems = <bool>::sse_decode(deserializer);
+        let mut var_markerCount = <u32>::sse_decode(deserializer);
         let mut var_lengthMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_analysisState = <crate::api::AnalysisState>::sse_decode(deserializer);
         let mut var_analysisPercent = <u8>::sse_decode(deserializer);
@@ -3939,6 +3956,7 @@ impl SseDecode for crate::api::RecordingItem {
             id: var_id,
             title: var_title,
             has_stems: var_hasStems,
+            marker_count: var_markerCount,
             length_ms: var_lengthMs,
             analysis_state: var_analysisState,
             analysis_percent: var_analysisPercent,
@@ -3950,6 +3968,18 @@ impl SseDecode for crate::api::RecordingItem {
             regions_state: var_regionsState,
             regions_percent: var_regionsPercent,
             regions_failure: var_regionsFailure,
+        };
+    }
+}
+
+impl SseDecode for crate::api::RegionColorItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_term = <String>::sse_decode(deserializer);
+        let mut var_rgb = <u32>::sse_decode(deserializer);
+        return crate::api::RegionColorItem {
+            term: var_term,
+            rgb: var_rgb,
         };
     }
 }
@@ -4042,6 +4072,9 @@ impl SseDecode for crate::api::SessionUpdate {
                 return crate::api::SessionUpdate::LibraryChanged;
             }
             5 => {
+                return crate::api::SessionUpdate::RegionColorsChanged;
+            }
+            6 => {
                 let mut var_uploadId = <String>::sse_decode(deserializer);
                 let mut var_receivedBytes = <u64>::sse_decode(deserializer);
                 return crate::api::SessionUpdate::UploadProgress {
@@ -4049,21 +4082,21 @@ impl SseDecode for crate::api::SessionUpdate {
                     received_bytes: var_receivedBytes,
                 };
             }
-            6 => {
+            7 => {
                 let mut var_reason = <crate::api::ReasonInfo>::sse_decode(deserializer);
                 return crate::api::SessionUpdate::Rejected { reason: var_reason };
             }
-            7 => {
+            8 => {
                 let mut var_rights = <crate::api::RightsInfo>::sse_decode(deserializer);
                 return crate::api::SessionUpdate::Rights { rights: var_rights };
             }
-            8 => {
+            9 => {
                 let mut var_available = <bool>::sse_decode(deserializer);
                 return crate::api::SessionUpdate::AudioOutput {
                     available: var_available,
                 };
             }
-            9 => {
+            10 => {
                 let mut var_recordingId = <u64>::sse_decode(deserializer);
                 let mut var_percent = <Option<u8>>::sse_decode(deserializer);
                 let mut var_failure = <Option<String>>::sse_decode(deserializer);
@@ -4708,10 +4741,10 @@ fn pde_ffi_dispatcher_primary_impl(
         28 => wire__crate__api__list_bookmarks_impl(port, ptr, rust_vec_len, data_len),
         29 => wire__crate__api__list_recordings_impl(port, ptr, rust_vec_len, data_len),
         30 => wire__crate__api__list_users_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__merge_regions_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__playback_position_ms_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__recording_stems_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__recording_waveform_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__playback_position_ms_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__recording_stems_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__recording_waveform_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__region_colors_impl(port, ptr, rust_vec_len, data_len),
         35 => wire__crate__api__region_to_label_impl(port, ptr, rust_vec_len, data_len),
         36 => wire__crate__api__remove_label_impl(port, ptr, rust_vec_len, data_len),
         37 => wire__crate__api__remove_region_impl(port, ptr, rust_vec_len, data_len),
@@ -4719,41 +4752,42 @@ fn pde_ffi_dispatcher_primary_impl(
         39 => wire__crate__api__rename_recording_to_impl(port, ptr, rust_vec_len, data_len),
         40 => wire__crate__api__resume_sign_in_impl(port, ptr, rust_vec_len, data_len),
         41 => wire__crate__api__revoke_api_token_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__scrub_to_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__select_stems_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__send_command_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__set_up_admin_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__host_api__sharing_info_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__sign_in_with_password_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__sign_out_now_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__speed_for_target_bpm_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__split_region_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__host_api__start_local_host_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__stem_waveform_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__switch_guest_access_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__switch_password_policy_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__sync_api__sync_cancel_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__sync_api__sync_check_peer_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__sync_api__sync_counterparts_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__sync_api__sync_decide_impl(port, ptr, rust_vec_len, data_len),
-        59 => {
+        42 => wire__crate__api__save_region_colors_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__scrub_to_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__select_stems_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__send_command_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__set_up_admin_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__host_api__sharing_info_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__sign_in_with_password_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__sign_out_now_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__speed_for_target_bpm_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__split_region_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__host_api__start_local_host_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__stem_waveform_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__switch_guest_access_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__switch_password_policy_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__sync_api__sync_cancel_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__sync_api__sync_check_peer_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__sync_api__sync_counterparts_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__sync_api__sync_decide_impl(port, ptr, rust_vec_len, data_len),
+        60 => {
             wire__crate__sync_api__sync_forget_counterpart_impl(port, ptr, rust_vec_len, data_len)
         }
-        60 => wire__crate__sync_api__sync_make_preview_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__sync_api__sync_pair_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__sync_api__sync_peers_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__sync_api__sync_probe_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__sync_api__sync_remove_peer_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__sync_api__sync_search_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__sync_api__sync_set_visibility_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__sync_api__sync_start_impl(port, ptr, rust_vec_len, data_len),
-        68 => wire__crate__sync_api__sync_status_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__sync_api__sync_trust_peer_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__sync_api__sync_visibility_impl(port, ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__tuning_supported_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__upload_recording_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__use_graphics_card_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__watch_session_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__sync_api__sync_make_preview_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__sync_api__sync_pair_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__sync_api__sync_peers_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__sync_api__sync_probe_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__sync_api__sync_remove_peer_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__sync_api__sync_search_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__sync_api__sync_set_visibility_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__sync_api__sync_start_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__sync_api__sync_status_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__sync_api__sync_trust_peer_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__sync_api__sync_visibility_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__tuning_supported_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__upload_recording_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__use_graphics_card_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__watch_session_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5339,6 +5373,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::RecordingItem {
             self.id.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.has_stems.into_into_dart().into_dart(),
+            self.marker_count.into_into_dart().into_dart(),
             self.length_ms.into_into_dart().into_dart(),
             self.analysis_state.into_into_dart().into_dart(),
             self.analysis_percent.into_into_dart().into_dart(),
@@ -5357,6 +5392,24 @@ impl flutter_rust_bridge::IntoDart for crate::api::RecordingItem {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::RecordingItem {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::RecordingItem> for crate::api::RecordingItem {
     fn into_into_dart(self) -> crate::api::RecordingItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::RegionColorItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.term.into_into_dart().into_dart(),
+            self.rgb.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::RegionColorItem {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::RegionColorItem>
+    for crate::api::RegionColorItem
+{
+    fn into_into_dart(self) -> crate::api::RegionColorItem {
         self
     }
 }
@@ -5437,30 +5490,31 @@ impl flutter_rust_bridge::IntoDart for crate::api::SessionUpdate {
                 [3.into_dart(), recording_id.into_into_dart().into_dart()].into_dart()
             }
             crate::api::SessionUpdate::LibraryChanged => [4.into_dart()].into_dart(),
+            crate::api::SessionUpdate::RegionColorsChanged => [5.into_dart()].into_dart(),
             crate::api::SessionUpdate::UploadProgress {
                 upload_id,
                 received_bytes,
             } => [
-                5.into_dart(),
+                6.into_dart(),
                 upload_id.into_into_dart().into_dart(),
                 received_bytes.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::SessionUpdate::Rejected { reason } => {
-                [6.into_dart(), reason.into_into_dart().into_dart()].into_dart()
+                [7.into_dart(), reason.into_into_dart().into_dart()].into_dart()
             }
             crate::api::SessionUpdate::Rights { rights } => {
-                [7.into_dart(), rights.into_into_dart().into_dart()].into_dart()
+                [8.into_dart(), rights.into_into_dart().into_dart()].into_dart()
             }
             crate::api::SessionUpdate::AudioOutput { available } => {
-                [8.into_dart(), available.into_into_dart().into_dart()].into_dart()
+                [9.into_dart(), available.into_into_dart().into_dart()].into_dart()
             }
             crate::api::SessionUpdate::AudioPreparation {
                 recording_id,
                 percent,
                 failure,
             } => [
-                9.into_dart(),
+                10.into_dart(),
                 recording_id.into_into_dart().into_dart(),
                 percent.into_into_dart().into_dart(),
                 failure.into_into_dart().into_dart(),
@@ -6552,16 +6606,6 @@ impl SseEncode for Vec<u8> {
     }
 }
 
-impl SseEncode for Vec<(u64, u64)> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <(u64, u64)>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::RecordingImportInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6578,6 +6622,16 @@ impl SseEncode for Vec<crate::api::RecordingItem> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::RecordingItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::RegionColorItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::RegionColorItem>::sse_encode(item, serializer);
         }
     }
 }
@@ -6970,14 +7024,6 @@ impl SseEncode for crate::api::ReasonInfo {
     }
 }
 
-impl SseEncode for (u64, u64) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u64>::sse_encode(self.0, serializer);
-        <u64>::sse_encode(self.1, serializer);
-    }
-}
-
 impl SseEncode for crate::api::RecordingActionError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7016,6 +7062,7 @@ impl SseEncode for crate::api::RecordingItem {
         <u64>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.title, serializer);
         <bool>::sse_encode(self.has_stems, serializer);
+        <u32>::sse_encode(self.marker_count, serializer);
         <Option<u64>>::sse_encode(self.length_ms, serializer);
         <crate::api::AnalysisState>::sse_encode(self.analysis_state, serializer);
         <u8>::sse_encode(self.analysis_percent, serializer);
@@ -7027,6 +7074,14 @@ impl SseEncode for crate::api::RecordingItem {
         <crate::api::AnalysisState>::sse_encode(self.regions_state, serializer);
         <u8>::sse_encode(self.regions_percent, serializer);
         <Option<String>>::sse_encode(self.regions_failure, serializer);
+    }
+}
+
+impl SseEncode for crate::api::RegionColorItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.term, serializer);
+        <u32>::sse_encode(self.rgb, serializer);
     }
 }
 
@@ -7097,24 +7152,27 @@ impl SseEncode for crate::api::SessionUpdate {
             crate::api::SessionUpdate::LibraryChanged => {
                 <i32>::sse_encode(4, serializer);
             }
+            crate::api::SessionUpdate::RegionColorsChanged => {
+                <i32>::sse_encode(5, serializer);
+            }
             crate::api::SessionUpdate::UploadProgress {
                 upload_id,
                 received_bytes,
             } => {
-                <i32>::sse_encode(5, serializer);
+                <i32>::sse_encode(6, serializer);
                 <String>::sse_encode(upload_id, serializer);
                 <u64>::sse_encode(received_bytes, serializer);
             }
             crate::api::SessionUpdate::Rejected { reason } => {
-                <i32>::sse_encode(6, serializer);
+                <i32>::sse_encode(7, serializer);
                 <crate::api::ReasonInfo>::sse_encode(reason, serializer);
             }
             crate::api::SessionUpdate::Rights { rights } => {
-                <i32>::sse_encode(7, serializer);
+                <i32>::sse_encode(8, serializer);
                 <crate::api::RightsInfo>::sse_encode(rights, serializer);
             }
             crate::api::SessionUpdate::AudioOutput { available } => {
-                <i32>::sse_encode(8, serializer);
+                <i32>::sse_encode(9, serializer);
                 <bool>::sse_encode(available, serializer);
             }
             crate::api::SessionUpdate::AudioPreparation {
@@ -7122,7 +7180,7 @@ impl SseEncode for crate::api::SessionUpdate {
                 percent,
                 failure,
             } => {
-                <i32>::sse_encode(9, serializer);
+                <i32>::sse_encode(10, serializer);
                 <u64>::sse_encode(recording_id, serializer);
                 <Option<u8>>::sse_encode(percent, serializer);
                 <Option<String>>::sse_encode(failure, serializer);

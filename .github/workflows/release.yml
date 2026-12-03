@@ -43,7 +43,11 @@ jobs:
         if: steps.tools.outputs.cache-hit != 'true'
         run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked && cargo install wasm-pack --version 0.15.1 --locked
       - run: cd app && flutter pub get --enforce-lockfile
-      - run: scripts/build-web.sh
+      - name: Web app
+        run: |
+          # The version in the title bar is the tag's.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then set -- --build-name "${GITHUB_REF_NAME#v}"; fi
+          scripts/build-web.sh "$@"
       - uses: actions/upload-artifact@v7
         with:
           name: web

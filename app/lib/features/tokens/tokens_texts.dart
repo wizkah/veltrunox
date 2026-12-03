@@ -26,7 +26,7 @@ abstract final class TokensTexts {
       'Lesen und Bookmarks bearbeiten',
       'Read and edit bookmarks',
     ),
-    TokenScope.sync => tr('Bibliothek abgleichen', 'Library sync'),
+    TokenScope.sync => tr('Bibliothek synchronisieren', 'Library sync'),
   };
 
   static String created(String when) => tr('Angelegt: $when', 'Created: $when');
@@ -40,7 +40,8 @@ abstract final class TokensTexts {
       tr('Wofür ist das Token?', 'What is the token for?');
   static String get reach => tr('Reichweite', 'Reach');
   static String get reachHint => tr(
-    'Ein Token kann nie mehr als du selbst und, außer beim Abgleich, nie mehr '
+    'Ein Token kann nie mehr als du selbst und, außer bei der Synchronisation, '
+        'nie mehr '
         'als Bookmarks lesen und bearbeiten: kein Abspielen, kein Hochladen, '
         'keine Verwaltung.',
     'A token can never do more than you can, and, except for the library '
