@@ -37,8 +37,9 @@ Future<_Harness> _pump(
   FakeMarkerSource source, {
   int? lengthMs = 180000,
   TimeSpan? activeRange,
+  double width = 800,
 }) async {
-  tester.view.physicalSize = const Size(800, 1400);
+  tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final harness = _Harness(source);
@@ -182,6 +183,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Außerhalb der Aufnahme (Länge 3:00)'), findsOneWidget);
       expect(source.calls, isEmpty);
+    });
+
+    testWidgets('"Edit" keeps its label and place while ticking', (
+      tester,
+    ) async {
+      await _pump(tester, FakeMarkerSource([_region]));
+      final button = find.widgetWithText(OutlinedButton, 'Bearbeiten');
+      final before = tester.getRect(button);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      final on = find.widgetWithText(FilledButton, 'Bearbeiten');
+      expect(on, findsOneWidget);
+      expect(tester.getRect(on), before);
+      expect(find.text('Fertig'), findsNothing);
+    });
+
+    testWidgets('while ticking, a row of a narrow panel keeps two lines and a '
+        'tap ticks it', (tester) async {
+      const long = RegionMarker(
+        id: 5,
+        version: 1,
+        title: 'Zweiter Refrain mit Gitarrensolo und langem Ausklang',
+        startMs: 125000,
+        endMs: 199000,
+      );
+      final harness = await _pump(
+        tester,
+        FakeMarkerSource([_region, long]),
+        width: 340,
+      );
+      final rowHeight = tester.getSize(find.byType(ListTile).first).height;
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Bearbeiten'));
+      await tester.pumpAndSettle();
+
+      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
+        expect(tester.getSize(find.byWidget(tile)).height, rowHeight);
+      }
+      expect(find.byTooltip('Abspielen: Strophe'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Strophe'));
+      await tester.pumpAndSettle();
+      expect(harness.played, isEmpty);
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox).first).value,
+        isTrue,
+      );
     });
 
     testWidgets('edits name and span of a region, naming the version seen', (

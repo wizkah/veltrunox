@@ -85,10 +85,22 @@ Future<void> _open(WidgetTester tester, FakeSyncSource source) async {
 Finder _menuEntry(String name) =>
     find.ancestor(of: find.text(name), matching: find.byType(MenuItemButton));
 
-/// Opens the sync menu and starts a sync with [name].
-Future<void> _syncWith(WidgetTester tester, String name) async {
-  await tester.tap(find.byTooltip('Abgleichen'));
+/// Opens the sync menu of the top bar.
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Synchronisieren'));
   await tester.pumpAndSettle();
+}
+
+/// Closes the sync menu by a click beside it.
+Future<void> _closeMenu(WidgetTester tester) async {
+  await tester.tapAt(const Offset(450, 1900));
+  await tester.pumpAndSettle();
+}
+
+/// Chooses [name] in the sync menu: starts a sync with a ready server, or
+/// leads to what fixes another one; "Server hinzufügen" adds one.
+Future<void> _syncWith(WidgetTester tester, String name) async {
+  await _openMenu(tester);
   await tester.tap(_menuEntry(name));
   await tester.pumpAndSettle();
 }
@@ -122,7 +134,7 @@ void main() {
     await _open(tester, source);
     expect(find.text('Noch kein anderer Server gekoppelt.'), findsOneWidget);
 
-    await _tapButton(tester, 'Server hinzufügen');
+    await _syncWith(tester, 'Server hinzufügen');
     await _tapButton(tester, 'Suchen');
     expect(source.calls, contains('search'));
     await tester.tap(find.text('Studio'));
@@ -174,6 +186,9 @@ void main() {
     expect(find.text('Bei „Studio“ als Admin anmelden'), findsNothing);
     expect(find.text('„Studio“ ist gekoppelt.'), findsOneWidget);
     expect(find.text('Studio'), findsOneWidget);
+    // The settings list it without its state; the menu checks it.
+    expect(find.text('Bereit'), findsNothing);
+    await _openMenu(tester);
     expect(find.text('Bereit'), findsOneWidget);
   });
 
@@ -191,7 +206,7 @@ void main() {
       },
     );
     await _open(tester, source);
-    await _tapButton(tester, 'Server hinzufügen');
+    await _syncWith(tester, 'Server hinzufügen');
 
     await _tapButton(tester, 'Prüfen');
     expect(find.text('Bitte ausfüllen'), findsOneWidget);
@@ -227,8 +242,8 @@ void main() {
     expect(find.text('unverschlüsselt'), findsOneWidget);
   });
 
-  testWidgets('each peer names its state and offers what helps; only a ready '
-      'one can be compared', (tester) async {
+  testWidgets('the menu names the state of each peer and offers what helps; '
+      'only a ready one starts a sync', (tester) async {
     const revoked = SyncPeer(
       id: 2,
       name: 'Laptop',
@@ -259,25 +274,27 @@ void main() {
           });
     await _open(tester, source);
 
+    // The settings neither check the peers nor add or pair them.
+    expect(find.text('Bereit'), findsNothing);
+    expect(find.textContaining('Zertifikat geändert'), findsNothing);
+    expect(_buttons('Server hinzufügen'), findsNothing);
+    expect(_buttons('Erneut koppeln'), findsNothing);
+
+    await _openMenu(tester);
     expect(find.text('Bereit'), findsOneWidget);
     expect(find.textContaining('Erneut koppeln: '), findsOneWidget);
     expect(find.textContaining('Zertifikat geändert'), findsOneWidget);
     expect(find.textContaining('(connection refused)'), findsOneWidget);
-    // Settings offer no sync; the menu of the top bar does, for a ready one.
-    expect(_buttons('Vergleichen'), findsNothing);
-    await tester.tap(find.byTooltip('Abgleichen'));
-    await tester.pumpAndSettle();
-    final ready = [
+    final usable = [
       for (final name in ['Proberaum-Pi', 'Laptop', 'Studio', 'Bühne'])
         tester.widget<MenuItemButton>(_menuEntry(name)).onPressed != null,
     ];
-    expect(ready, [true, false, false, false]);
-    await tester.tapAt(const Offset(450, 1900));
-    await tester.pumpAndSettle();
+    expect(usable, [true, true, true, false]);
+    await _closeMenu(tester);
 
     // Pairing again goes straight to the sign-in where the system trusts the
     // server, and keeps the peer.
-    await _tapButton(tester, 'Erneut koppeln');
+    await _syncWith(tester, 'Laptop');
     expect(find.text('Bei „Laptop“ als Admin anmelden'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextField, 'Benutzername'),
@@ -287,10 +304,12 @@ void main() {
     await _tapButton(tester, 'Koppeln');
     expect(source.calls, contains('pair https://laptop.local root null false'));
     expect(source.peersNow.where((peer) => peer.id == 2), hasLength(1));
+    await _openMenu(tester);
     expect(find.textContaining('Erneut koppeln: '), findsNothing);
+    await _closeMenu(tester);
 
     // A changed authority is accepted only after comparing, with a warning.
-    await _tapButton(tester, 'Fingerabdruck vergleichen');
+    await _syncWith(tester, 'Studio');
     expect(
       find.text('Die Zertifizierungsstelle hat sich geändert'),
       findsOneWidget,
@@ -302,11 +321,11 @@ void main() {
       find.text('Die neue Zertifizierungsstelle von „Studio“ ist angenommen.'),
       findsOneWidget,
     );
-    expect(find.textContaining('Zertifikat geändert'), findsNothing);
 
-    // An unreachable one can be asked again.
+    // Each opening of the menu asks the peers again.
     source.checks.remove(4);
-    await _tapButton(tester, 'Erneut prüfen');
+    await _openMenu(tester);
+    expect(find.textContaining('Zertifikat geändert'), findsNothing);
     expect(find.text('Bereit'), findsNWidgets(4));
   });
 
@@ -388,8 +407,8 @@ void main() {
     await _open(tester, source);
     await _syncWith(tester, 'Proberaum-Pi');
 
-    expect(find.text('Vorschau des Abgleichs'), findsOneWidget);
-    expect(find.textContaining('erste Abgleich'), findsOneWidget);
+    expect(find.text('Vorschau der Synchronisation'), findsOneWidget);
+    expect(find.textContaining('erste Synchronisation'), findsOneWidget);
     expect(
       find.text('Entfernt werden Aufnahmen: 1 auf dem anderen Server.'),
       findsOneWidget,
@@ -511,10 +530,11 @@ void main() {
 
     await tester.pump(SyncController.pace);
     await tester.pumpAndSettle();
-    expect(find.text('Ergebnis des Abgleichs'), findsOneWidget);
+    expect(find.text('Ergebnis der Synchronisation'), findsOneWidget);
     expect(
       find.text(
-        'Der Abgleich ist nicht vollständig. Ein neuer Lauf macht dort weiter.',
+        'Die Synchronisation ist nicht vollständig. Ein neuer Lauf macht dort '
+        'weiter.',
       ),
       findsOneWidget,
     );
@@ -524,7 +544,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Schließen'));
     await tester.pumpAndSettle();
-    expect(find.text('Ergebnis des Abgleichs'), findsNothing);
+    expect(find.text('Ergebnis der Synchronisation'), findsNothing);
   });
 
   testWidgets('a running sync is shown instead of the menu; an ended one '
@@ -538,7 +558,7 @@ void main() {
         ),
       ];
     await _open(tester, source);
-    await tester.tap(find.byTooltip('Abgleichen'));
+    await tester.tap(find.byTooltip('Synchronisieren'));
     await tester.pump();
     await tester.pump();
     expect(find.text('Gerade: Zwei'), findsOneWidget);
@@ -555,10 +575,10 @@ void main() {
         ),
       ];
     await _open(tester, ended);
-    await tester.tap(find.byTooltip('Abgleichen'));
+    await tester.tap(find.byTooltip('Synchronisieren'));
     await tester.pumpAndSettle();
     expect(_menuEntry('Proberaum-Pi'), findsOneWidget);
-    expect(find.text('Ergebnis des Abgleichs'), findsNothing);
+    expect(find.text('Ergebnis der Synchronisation'), findsNothing);
   });
 
   testWidgets('a preview that cannot be made says why and can be tried again', (
@@ -596,8 +616,11 @@ void main() {
     );
     await _open(tester, source);
     expect(find.text('Laptop'), findsOneWidget);
-    expect(find.text('Noch kein vollständiger Abgleich'), findsOneWidget);
-    expect(find.textContaining('Letzter Abgleich'), findsOneWidget);
+    expect(
+      find.text('Noch keine vollständige Synchronisation'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Letzte Synchronisation'), findsOneWidget);
 
     await tester.tap(find.text('Vergessen').first);
     await tester.pumpAndSettle();
@@ -637,9 +660,9 @@ void main() {
       );
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
-      expect(find.text('Abgleich'), findsOneWidget);
+      expect(find.text('Synchronisation'), findsOneWidget);
       expect(
-        find.text('Server, die mit diesem abgeglichen haben'),
+        find.text('Server, die mit diesem synchronisiert haben'),
         findsOneWidget,
       );
       expect(find.text('Im Netzwerk sichtbar'), findsOneWidget);

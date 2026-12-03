@@ -16,7 +16,7 @@ import 'marker_texts.dart';
 
 /// The markers of a recording as one chronological list with a filter, a play
 /// button per row, and the forms to add a region and to change or delete a
-/// marker. "Edit" lets markers be ticked; below the list one button adds a
+/// marker. "Edit" (filled while on) lets markers be ticked; below the list one button adds a
 /// region (or one over the ticked markers) and one deletes the ticked ones.
 /// Playing is done by the caller ([onPlay]); the panel knows no player.
 /// Given a bounded height, the list scrolls inside it and the rest stays in
@@ -121,13 +121,18 @@ class MarkerPanel extends ConsumerWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ActionButton(
-              label: selecting ? MarkerTexts.done : MarkerTexts.edit,
-              icon: selecting ? Icons.check : Icons.checklist,
-              kind: ActionKind.secondary,
-              onPressed: ref
-                  .read(markerSelectingProvider(recordingId).notifier)
-                  .toggle,
+            // One label in both states, so that the header does not move;
+            // while ticking, the button is filled.
+            Semantics(
+              toggled: selecting,
+              child: ActionButton(
+                label: MarkerTexts.edit,
+                icon: Icons.checklist,
+                kind: selecting ? ActionKind.primary : ActionKind.secondary,
+                onPressed: ref
+                    .read(markerSelectingProvider(recordingId).notifier)
+                    .toggle,
+              ),
             ),
             ?exchange,
           ],

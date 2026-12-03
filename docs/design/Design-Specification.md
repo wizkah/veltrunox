@@ -446,7 +446,7 @@ The region form creates a region from a name, a start and an end time, and edits
 - Opening a region from the list makes it visible in the waveform without changing the global position merely by highlighting it [V].
 - The marker panel offers the **exchange menu** (section 9.5) with "Export" for the selected recording and "Import" [V]. Import appears only with the right to edit labels and regions.
 - [V] "Edit" and the exchange menu stand together in the panel's header row; a narrow panel moves them below the title.
-- [B] "Edit" shows a tick box on every row, for labels and regions alike; "Done" hides them again and keeps the ticks.
+- [B] "Edit" is a toggle that shows a tick box on every row, for labels and regions alike; pressed again it hides them and keeps the ticks. [V] It keeps its label and size in both states and is filled while on, so that the header does not move. While ticking, a row shows the tick box in place of its play button and a tap on the row ticks it; name and time keep one line each (a long name is shortened with an ellipsis), so a row stays two lines high in a narrow panel.
 - [B] Below the list a footer of icon buttons with tooltips: **+** ("Create region", opens the region form of section 6.6a) and **−** ("Delete selection", disabled while nothing is ticked), with the number ticked. With two or more ticked, **+** turns into the combine icon "New region from selection": a region from the earliest start to the latest end of the ticked markers, named by their titles joined with " + ". "Delete selection" asks once for all ticked markers and names their number.
 - [V] A region row's icon carries the colour of its term (section 3.1).
 
@@ -665,6 +665,8 @@ A long tab scrolls inside the dialog; the tabs and the title stay. The models ar
 
 ### 9.9 Library sync [B for the behaviour, V for the arrangement]
 
+German texts call it "Synchronisation" (verb "synchronisieren").
+
 Two servers, for example the desktop application on a computer and the server on a Raspberry Pi, can bring their libraries to the same state: recordings, labels and regions, playback settings and stem sets (not users, tokens or settings). The headless server is the library the desktop applications return to; it never starts a sync. The local owner of the desktop application sets up peers in the tab **"Sync"** of the settings (section 9.8) and starts syncs from the **sync menu** in the top bar; neither is part of the navigation. The desktop application is the one that starts the sync; the other server is the **peer**.
 
 **On every server** [B]
@@ -672,8 +674,9 @@ Two servers, for example the desktop application on a computer and the server on
 - A switch **"Visible on the network"** (on by default) says whether the server announces itself on the local network while its network endpoint is on. Next to it the settings show the **fingerprint** of the server's certificate authority (SHA-256, in groups), so that a person pairing with it can compare it; the server writes it to its log at start as well.
 
 **Peers** (desktop application) [B]
-- The tab lists the peers: name, address, state and the time of the last sync of each, with **"Remove"** and the actions their state calls for; it starts no sync. A peer paired over plain HTTP carries a visible mark "unencrypted". States: **ready**, **not reachable**, **pair again** (token revoked or refused), **peer too old** (no sync support), **certificate changed** and **name does not match the certificate**.
-- **Add server** opens the pairing dialog (`PairDialog`), one step at a time:
+- The tab "Sync" of the settings lists the known peers: name, address and the time of the last sync of each, with **"Remove"**. It does not check them, add, pair or sync; all of that is in the sync menu. A peer paired over plain HTTP carries a visible mark "unencrypted".
+- The sync menu checks each peer as it opens and shows its state: **ready**, **not reachable**, **pair again** (token revoked or refused), **peer too old** (no sync support), **certificate changed** and **name does not match the certificate**.
+- **Add server**, at the end of the sync menu, opens the pairing dialog (`PairDialog`), one step at a time:
   1. **Find:** "Search" lists the servers found on the local network (`DiscoveredServerList`) by name and address, without this one and without peers already paired; the list is refreshed on request and old entries disappear. An address can be typed instead, for another network or where nothing is found. Being found means nothing about trust.
   2. **Trust:** the dialog checks the server and says what it found: trusted by the system (nothing to do), **not trusted** with the name of its certificate authority and its fingerprint to compare with the one the server shows in its settings (`FingerprintCheck`, "Trust this server" / "Cancel"), or **unencrypted** with a plain warning that the password and the whole library travel readable on the network and a deliberate confirmation (a checkbox and a separate button). A wrong name in the address and an untrusted authority are named apart, each with what to do.
   3. **Sign in:** user name and password of an admin of the peer. The dialog makes the sync token itself and keeps only the token; a refused password and an account that is not an admin are named apart. The password is not kept, not shown again and not written to logs, the address bar or local storage.
@@ -682,7 +685,7 @@ Two servers, for example the desktop application on a computer and the server on
 - **Pair again** repeats the sign-in step for that peer; its sync state is kept.
 
 **Sync menu** [B]
-- In the desktop application, for those allowed to sync, an icon button "Sync" in the top bar opens a menu of the peers, each with its state, checked as the menu opens. Only a ready peer can be chosen; choosing it starts the comparison. Without peers the menu says so.
+- In the desktop application, for those allowed to sync, an icon button "Sync" in the top bar opens a menu of the peers, each with its state, checked as the menu opens, and "Add server". A ready peer starts the comparison; one to **pair again** opens the sign-in for it and one whose **certificate changed** opens the comparison of its fingerprint, each named in its entry; any other state cannot be chosen. Without peers the menu says so.
 - While a sync runs or waits in its preview, the button opens its dialog instead of the menu. The report of an ended sync is not shown again by the button.
 
 **Compare** [B]
@@ -741,7 +744,7 @@ Rules [V]:
 | `UsersPanel` | loading/listed/error | the tab "Users" |
 | `NewUserDialog` | editing/creating/refused | a new user in a small dialog |
 | `RegionColorsEditor` | unchanged/changed/invalid/saving | the region colour list with colour choice, order and save |
-| `SyncMenuButton` | menu/sync shown | the peers to sync with, in the top bar of the desktop application |
+| `SyncMenuButton` | menu/sync shown | the peers with their state and "Add server", in the top bar of the desktop application |
 | `ActivityStatus` | idle/loading/progress/success/error | upload and analysis progress |
 | `RecordingListItem` | normal/selected/chosen/analysing/splitting/creating regions/unavailable | title, values, marker count, split or regions state, direct play action and double click |
 | `SelectionFrame` | idle/dragging | mouse frame over the list that chooses rows |
@@ -773,7 +776,7 @@ Rules [V]:
 | `TokenDialog` | list/making/secret shown/error | API tokens of the signed-in person |
 | `TokenSecretNotice` | shown | the new token text once, with copy action |
 | `SyncSection` | no peers/peers/running | the peers with "Remove", "Add server", the servers that synced and "Visible on the network", in the settings |
-| `PeerRow` | ready/unreachable/pair again/too old/certificate changed/name mismatch/running | one peer with its state, last sync and the unencrypted mark |
+| `PeerRow` | idle/running | one known peer in the settings with address, last sync, the unencrypted mark and "Remove" |
 | `PairDialog` | find/checking/trust/sign in/pairing/error | pairing with a server: find, trust, admin sign-in |
 | `DiscoveredServerList` | searching/found/empty | servers found on the local network, and the typed address |
 | `FingerprintCheck` | untrusted/changed/unencrypted | name and fingerprint of a certificate authority, or the plain-HTTP warning, with the confirmation |

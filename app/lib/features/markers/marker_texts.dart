@@ -54,7 +54,6 @@ abstract final class MarkerTexts {
         'The server\'s state stands.',
   );
 
-  static String get done => tr('Fertig', 'Done');
   static String get duplicate => tr('Duplizieren', 'Duplicate');
   static String get splitAtPlayhead =>
       tr('Am Abspielkopf teilen', 'Split at playhead');

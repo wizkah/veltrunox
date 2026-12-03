@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/tokens/app_colors.dart';
+import '../../design/tokens/app_geometry.dart';
 import '../../shared_ui/app_icon_button.dart';
 import '../../shared_ui/clock_format.dart';
 import 'marker.dart';
@@ -8,7 +9,9 @@ import 'marker_actions_sheet.dart';
 import 'marker_texts.dart';
 
 /// One marker in the list: type icon, name, time, a direct play button and a
-/// menu with the other actions.
+/// menu with the other actions. While markers are ticked, the row shows a
+/// tick box instead of the play button and a tap ticks it, so that name and
+/// time keep two lines also in a narrow panel; a tap plays otherwise.
 class MarkerRow extends StatelessWidget {
   const MarkerRow({
     required this.marker,
@@ -43,8 +46,12 @@ class MarkerRow extends StatelessWidget {
   final bool? selected;
   final VoidCallback? onToggleSelected;
 
+  bool get _ticking => selected != null;
+
   @override
   Widget build(BuildContext context) => ListTile(
+    horizontalTitleGap: AppSpace.s3,
+    minLeadingWidth: 0,
     tileColor: active ? AppColors.action.withValues(alpha: 0.18) : null,
     // Every row reserves the bar, so the active one is not shifted by it.
     shape: Border(
@@ -61,6 +68,9 @@ class MarkerRow extends StatelessWidget {
             label: MarkerTexts.select(marker.title),
             child: Checkbox(
               value: selected,
+              visualDensity: VisualDensity.compact,
+              // The whole row ticks it too, so the box needs no target of its own.
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (_) => onToggleSelected?.call(),
             ),
           ),
@@ -76,17 +86,18 @@ class MarkerRow extends StatelessWidget {
         ),
       ],
     ),
-    title: Text(marker.title),
-    subtitle: Text(_time),
-    onTap: onPlay,
+    title: Text(marker.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(_time, maxLines: 1, overflow: TextOverflow.ellipsis),
+    onTap: _ticking ? onToggleSelected : onPlay,
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppIconButton(
-          tooltip: MarkerTexts.play(marker.title),
-          icon: Icons.play_arrow,
-          onPressed: onPlay,
-        ),
+        if (!_ticking)
+          AppIconButton(
+            tooltip: MarkerTexts.play(marker.title),
+            icon: Icons.play_arrow,
+            onPressed: onPlay,
+          ),
         PopupMenuButton<MarkerAction>(
           tooltip: MarkerTexts.moreFor(marker.title),
           onSelected: (action) => switch (action) {
