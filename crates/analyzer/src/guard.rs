@@ -4,7 +4,7 @@
 
 use crate::{AnalyzerError, runtime_path};
 use std::{
-    env,
+    env, io,
     process::{Child, Command, ExitCode, Stdio},
     thread,
     time::Duration,
@@ -79,7 +79,7 @@ fn reason_to_stop(limits: Limits, observed: Observed) -> Option<String> {
 fn free_system_disk() -> Option<u64> {
     let home = env::home_dir()?;
     Disks::new_with_refreshed_list()
-        .list()
+        .ok()?
         .iter()
         .filter(|disk| home.starts_with(disk.mount_point()))
         .max_by_key(|disk| disk.mount_point().as_os_str().len())
@@ -111,8 +111,12 @@ fn limits_here(system: &mut System) -> Limits {
     )
 }
 
-fn watch(child: &mut Child) -> Result<ExitCode, AnalyzerError> {
-    let mut system = System::new();
+/// What this machine holds; without it the work cannot be watched.
+fn this_system() -> io::Result<System> {
+    System::new().map_err(io::Error::other)
+}
+
+fn watch(child: &mut Child, mut system: System) -> Result<ExitCode, AnalyzerError> {
     let limits = limits_here(&mut system);
     let process = Pid::from_u32(child.id());
     loop {
@@ -146,10 +150,11 @@ pub fn run(graphics: bool) -> Result<ExitCode, AnalyzerError> {
         .env(GUARDED, "1")
         .stdin(Stdio::piped());
     // The system reads where to look for libraries when a process starts.
-    let graphics = graphics && room_for_a_card(limits_here(&mut System::new()), cfg!(windows));
+    let mut system = this_system()?;
+    let graphics = graphics && room_for_a_card(limits_here(&mut system), cfg!(windows));
     runtime_path::add_delivered(&mut command, &program, graphics);
     let mut child = command.spawn()?;
-    watch(&mut child)
+    watch(&mut child, system)
 }
 
 /// In the work: ends the process once the watching one is gone, so that no work goes on
