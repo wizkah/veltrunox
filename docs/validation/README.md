@@ -601,3 +601,13 @@ Environment: as for Linux above; release builds of server and analyzer with an e
 - On Windows the web interface of a test server was looked at in a browser: the gear appears for the admin, the settings show “Graphics card” with the switch disabled while the libraries are missing, and “Models” with `mel4`.
 
 Limits: the libraries were not downloaded by the product on Windows; the switch and the downloads were not operated in the interface; the desktop application was not operated.
+
+## Pairing and sync between applications and a Raspberry Pi (2026-12-03)
+
+Environment: Raspberry Pi (ARM64, Debian, service with HTTPS from its own certificate authority, release build with the embedded web app); Windows 11 application and macOS application, both built from `library-sync`; all three in one home network. Operated and reported by the user, except the network checks.
+
+- The Windows application and the macOS application each paired with the Pi without a token or a certificate copied by hand: fingerprint compared, one admin sign-in at the Pi (whether found by "Search" or by address was not noted). Both compared and synced with the Pi one after the other.
+- The browser on the Pi showed the section with the servers that synced with it and the switch "visible on the network"; the token dialog no longer offered the reach "Library sync".
+- The Windows application also paired with the macOS application (server shared) and synced once. Later the same peer reported "not reachable" (connection refused). Checked from Windows: the Mac answered on port 8080 over IPv4 and refused over IPv6, while Windows resolved `ABxMac.local` alternately to IPv4, IPv6 only or not at all. Cause: the shared server of a desktop application listened on IPv4 only. After the fix (listening on both) and a new macOS build the Windows application synced with the Mac again.
+
+Limits: no figures of the preview or the transferred data were recorded; a change made on one application was not followed through both syncs in this record; the Windows firewall prompt and networks that block multicast were not tried; "Pair again" with the Pi's own authority still shows the fingerprint again.
