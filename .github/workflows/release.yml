@@ -38,11 +38,11 @@ jobs:
           path: |
             ~/.cargo/bin/flutter_rust_bridge_codegen
             ~/.cargo/bin/wasm-pack
-          key: tools-frb-2.13.0-wasm-pack-${{ runner.os }}-v1
+          key: tools-frb-2.13.0-wasm-pack-0.15.1-${{ runner.os }}-v1
       - name: Install build tools
         if: steps.tools.outputs.cache-hit != 'true'
-        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked && cargo install wasm-pack --locked
-      - run: cd app && flutter pub get
+        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked && cargo install wasm-pack --version 0.15.1 --locked
+      - run: cd app && flutter pub get --enforce-lockfile
       - run: scripts/build-web.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -75,7 +75,7 @@ jobs:
           key: ${{ matrix.target }}
       - name: Zig for the cross build (glibc 2.36, Debian 12 and newer)
         if: matrix.target == 'pi'
-        uses: mlugg/setup-zig@v2
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.14.1
       - name: Server package
@@ -116,7 +116,7 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           $version = @()
           if ($env:GITHUB_REF_TYPE -eq "tag") { $version = "--build-name", $env:GITHUB_REF_NAME.TrimStart("v") }
           flutter build windows --release @version
@@ -158,7 +158,7 @@ jobs:
       - name: Application (signed ad hoc only)
         working-directory: app
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           if [ "$GITHUB_REF_TYPE" = tag ]; then set -- --build-name "${GITHUB_REF_NAME#v}"; fi
           flutter build macos --release "$@"
       - name: Archive
