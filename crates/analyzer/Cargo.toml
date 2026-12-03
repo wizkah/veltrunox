@@ -18,7 +18,7 @@ rustfft = "6.4.1"
 serde.workspace = true
 serde_json = "1"
 sha2 = "0.11.1"
-sysinfo = { version = "0.38", default-features = false, features = ["system", "disk"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 thiserror.workspace = true
 vorbis_rs = "0.5.6"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }

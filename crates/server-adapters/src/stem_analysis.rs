@@ -219,11 +219,13 @@ pub struct ChosenSeparator {
     memory: u64,
 }
 
-/// Physical memory of this machine in bytes.
+/// Physical memory of this machine in bytes; none if it cannot be read, so that no model is
+/// offered that might not fit.
 pub fn physical_memory() -> u64 {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    system.total_memory()
+    sysinfo::System::new().map_or(0, |mut system| {
+        system.refresh_memory();
+        system.total_memory()
+    })
 }
 
 struct DeliveredProgram {
