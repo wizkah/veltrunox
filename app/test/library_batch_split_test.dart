@@ -13,6 +13,7 @@ import 'package:veltrunox_app/features/connection/connection_status.dart';
 import 'package:veltrunox_app/features/library/analysis_info.dart';
 import 'package:veltrunox_app/features/library/library_controller.dart';
 import 'package:veltrunox_app/features/library/library_selection.dart';
+import 'package:veltrunox_app/features/library/library_texts.dart';
 import 'package:veltrunox_app/features/library/recording_source.dart';
 import 'package:veltrunox_app/features/library/recording_summary.dart';
 import 'package:veltrunox_app/features/mixer/mixer_source.dart';
@@ -333,5 +334,17 @@ void main() {
   testWidgets('a split under way shows on its recording', (tester) async {
     await _show(tester);
     expect(find.text('Wird aufgeteilt … 40 %'), findsOneWidget);
+  });
+
+  test('a split stopped for lack of memory or disk says so', () {
+    expect(
+      LibraryTexts.splitFailed('stems_analysis_out_of_memory'),
+      'Aufteilen fehlgeschlagen: '
+      'Für die Analyse reichte der Arbeitsspeicher nicht.',
+    );
+    expect(
+      LibraryTexts.splitFailed('stems_analysis_disk_full'),
+      contains('Systemfestplatte fast voll'),
+    );
   });
 }

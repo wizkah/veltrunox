@@ -202,6 +202,14 @@ String? _text(ServerReason reason) => switch (reason.code) {
     'Das Analyseprogramm ist fehlgeschlagen.',
     'The analysis program failed.',
   ),
+  'stems_analysis_out_of_memory' => tr(
+    'Für die Analyse reichte der Arbeitsspeicher nicht.',
+    'There was not enough memory for the analysis.',
+  ),
+  'stems_analysis_disk_full' => tr(
+    'Die Analyse wurde abgebrochen, weil die Systemfestplatte fast voll ist.',
+    'The analysis was stopped because the system disk is nearly full.',
+  ),
   'stems_model_unknown' => tr(
     'Dieses Trennmodell gibt es nicht.',
     'There is no such separation model.',

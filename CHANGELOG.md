@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Library: several recordings can be chosen with Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A or by dragging a frame with the mouse (with Ctrl/Cmd it adds). For two or more, the details give way to “Split” with a drop-down of models to tick: one job per recording and model, models whose stems a recording has are skipped. Each recording shows its split waiting, running or failed.
+- A split or structure analysis that the analysis program stops before the machine runs out of memory or disk now says so: new failure codes `stems_analysis_out_of_memory` and `stems_analysis_disk_full` instead of `stems_analysis_failed`. The program's error output is passed on to the server's.
 - Server: split jobs for a recording wait behind each other instead of being dropped while one runs; the same job is not queued twice. The recording list names `split_progress` while a split waits, runs or has failed.
 - The analysis program also splits with `mel4` (Mel-Band RoFormer, four stems, Apache-2.0, 3.8 GB), so no model needs Python any more.
 - The models of the analysis moved from the account menu into the settings behind the gear icon, which now also appears for an admin in the browser.

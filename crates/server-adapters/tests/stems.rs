@@ -16,7 +16,7 @@ use veltrunox_core::{Intent, RecordingId, SplitModel};
 use veltrunox_server_adapters::{
     AppState, SqliteStore, StemStore, SystemClock, UploadStore, router,
 };
-use veltrunox_server_app::StemSeparator;
+use veltrunox_server_app::{SeparationError, StemSeparator};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const LOW: &[u8] = include_bytes!("fixtures/stem-110.ogg");
@@ -79,16 +79,16 @@ impl StemSeparator for Prepared {
         _model: SplitModel,
         package: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         report(50);
         while self.hold.load(std::sync::atomic::Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let bytes = self.package.lock().unwrap().clone();
         if bytes.is_empty() {
-            return Err("nothing prepared".to_owned());
+            return Err("nothing prepared".into());
         }
-        std::fs::write(package, bytes).map_err(|error| error.to_string())
+        std::fs::write(package, bytes).map_err(|error| error.to_string().into())
     }
 
     fn find_structure(
@@ -96,14 +96,14 @@ impl StemSeparator for Prepared {
         stems: &[(&str, &Path)],
         output: &Path,
         report: &dyn Fn(u8),
-    ) -> Result<(), String> {
+    ) -> Result<(), SeparationError> {
         report(50);
         assert!(stems.iter().all(|(_, path)| path.exists()));
         std::fs::write(
             output,
             r#"{"sections":[{"start_ms":0,"end_ms":400,"label":"outro"}]}"#,
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string().into())
     }
 }
 
