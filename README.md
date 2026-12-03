@@ -85,6 +85,8 @@ scripts/build-release.sh pi     # for a 64-bit Raspberry Pi
 
 The result lands in `dist/veltrunox-server-<target>/`. Copy the Pi folder to the Pi and run `sudo ./install.sh`: it installs the binary to `/usr/local/bin`, the configuration to `/etc/veltrunox/veltrunox.toml` (kept on later runs) and a `veltrunox` systemd service with its data in `/var/lib/veltrunox`. Without the installer, start `veltrunox-server --config veltrunox.toml` directly.
 
+Pushing a tag `v*` builds the downloads on GitHub (`.github/workflows/release.yml`): the Windows and macOS applications and the Linux server packages for x64 and the Pi, unsigned, in a draft release to check and publish.
+
 Without the `embedded-web` feature (the default for `cargo run`), the server serves a built web app only if `web_dir` is set (for example `web_dir = "app/build/web"`); `address` sets address and port, and the app uses the address it was loaded from, so nothing needs rebuilding. An app served from elsewhere (for example `flutter run`) needs `--dart-define=VELTRUNOX_SERVER_URL=...` and `allowed_origin = "<origin of the web app>"` in the configuration.
 
 ## macOS application
