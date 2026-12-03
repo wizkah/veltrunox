@@ -5,6 +5,7 @@ mod connection;
 mod exchange;
 mod models;
 mod reconnect;
+mod region_colors;
 mod session;
 mod stems;
 mod sync;
@@ -20,6 +21,7 @@ pub use exchange::{
 };
 pub use models::{GraphicsCard, ModelLink, ModelList, ModelState, ModelSummary};
 pub use reconnect::{CLOCK_SYNC_INTERVAL, ReconnectPolicy, Timer};
+pub use region_colors::RegionColorLink;
 pub use session::{AudioPreparation, ScrubThrottle, ServerEvent, SessionView, ViewChange};
 pub use stems::{ImportedPackage, StemJob, StemLink, StemOverview, StemSummary};
 pub use sync::{

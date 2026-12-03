@@ -8,6 +8,7 @@ import 'package:veltrunox_app/features/access/access_models.dart';
 import 'package:veltrunox_app/features/server_sharing/sharing_controller.dart';
 import 'package:veltrunox_app/features/sync/sync_controller.dart';
 import 'package:veltrunox_app/features/sync/sync_models.dart';
+import 'package:veltrunox_app/features/sync/sync_menu_button.dart';
 import 'package:veltrunox_app/features/sync/sync_section.dart';
 import 'package:veltrunox_app/features/sync/sync_source.dart';
 import 'package:veltrunox_app/shared_ui/server_reason.dart';
@@ -68,12 +69,27 @@ Future<void> _open(WidgetTester tester, FakeSyncSource source) async {
       overrides: [syncSourceProvider.overrideWithValue(source)],
       child: MaterialApp(
         theme: buildAppTheme(),
-        home: const Scaffold(
-          body: SingleChildScrollView(child: SyncSection(withPeers: true)),
+        home: Scaffold(
+          appBar: AppBar(actions: const [SyncMenuButton()]),
+          body: const SingleChildScrollView(
+            child: SyncSection(withPeers: true),
+          ),
         ),
       ),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// The entry of [name] in the sync menu of the top bar.
+Finder _menuEntry(String name) =>
+    find.ancestor(of: find.text(name), matching: find.byType(MenuItemButton));
+
+/// Opens the sync menu and starts a sync with [name].
+Future<void> _syncWith(WidgetTester tester, String name) async {
+  await tester.tap(find.byTooltip('Abgleichen'));
+  await tester.pumpAndSettle();
+  await tester.tap(_menuEntry(name));
   await tester.pumpAndSettle();
 }
 
@@ -247,11 +263,17 @@ void main() {
     expect(find.textContaining('Erneut koppeln: '), findsOneWidget);
     expect(find.textContaining('Zertifikat geändert'), findsOneWidget);
     expect(find.textContaining('(connection refused)'), findsOneWidget);
-    final compares = tester
-        .widgetList<ButtonStyleButton>(_buttons('Vergleichen'))
-        .map((button) => button.onPressed != null)
-        .toList();
-    expect(compares, [true, false, false, false]);
+    // Settings offer no sync; the menu of the top bar does, for a ready one.
+    expect(_buttons('Vergleichen'), findsNothing);
+    await tester.tap(find.byTooltip('Abgleichen'));
+    await tester.pumpAndSettle();
+    final ready = [
+      for (final name in ['Proberaum-Pi', 'Laptop', 'Studio', 'Bühne'])
+        tester.widget<MenuItemButton>(_menuEntry(name)).onPressed != null,
+    ];
+    expect(ready, [true, false, false, false]);
+    await tester.tapAt(const Offset(450, 1900));
+    await tester.pumpAndSettle();
 
     // Pairing again goes straight to the sign-in where the system trusts the
     // server, and keeps the peer.
@@ -364,8 +386,7 @@ void main() {
       ),
     );
     await _open(tester, source);
-    await tester.tap(find.text('Vergleichen'));
-    await tester.pumpAndSettle();
+    await _syncWith(tester, 'Proberaum-Pi');
 
     expect(find.text('Vorschau des Abgleichs'), findsOneWidget);
     expect(find.textContaining('erste Abgleich'), findsOneWidget);
@@ -402,8 +423,7 @@ void main() {
         ),
       );
       await _open(tester, source);
-      await tester.tap(find.text('Vergleichen'));
-      await tester.pumpAndSettle();
+      await _syncWith(tester, 'Proberaum-Pi');
 
       expect(
         find.text('Offen: die Zeiten reichen nicht, um zu entscheiden.'),
@@ -481,8 +501,7 @@ void main() {
             ),
           ];
     await _open(tester, source);
-    await tester.tap(find.text('Vergleichen'));
-    await tester.pumpAndSettle();
+    await _syncWith(tester, 'Proberaum-Pi');
     await tester.tap(find.widgetWithText(FilledButton, 'Anwenden'));
     await tester.pump();
     await tester.pump(SyncController.pace);
@@ -508,14 +527,47 @@ void main() {
     expect(find.text('Ergebnis des Abgleichs'), findsNothing);
   });
 
+  testWidgets('a running sync is shown instead of the menu; an ended one '
+      'leaves the menu', (tester) async {
+    final source = FakeSyncSource(peers: const [_pi])
+      ..startedElsewhere = true
+      ..statuses = const [
+        SyncStatus(
+          running: true,
+          progress: SyncProgress(total: 2, done: 1, current: 'Zwei'),
+        ),
+      ];
+    await _open(tester, source);
+    await tester.tap(find.byTooltip('Abgleichen'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Gerade: Zwei'), findsOneWidget);
+    expect(_menuEntry('Proberaum-Pi'), findsNothing);
+    // Ends the following at a steady pace.
+    await tester.pumpWidget(const SizedBox());
+
+    final ended = FakeSyncSource(peers: const [_pi])
+      ..startedElsewhere = true
+      ..statuses = const [
+        SyncStatus(
+          hasLastRun: true,
+          report: SyncReport(cancelled: false, completed: true, items: []),
+        ),
+      ];
+    await _open(tester, ended);
+    await tester.tap(find.byTooltip('Abgleichen'));
+    await tester.pumpAndSettle();
+    expect(_menuEntry('Proberaum-Pi'), findsOneWidget);
+    expect(find.text('Ergebnis des Abgleichs'), findsNothing);
+  });
+
   testWidgets('a preview that cannot be made says why and can be tried again', (
     tester,
   ) async {
     final source = FakeSyncSource(peers: const [_pi])
       ..failure = const ServerReason('peer_unreachable');
     await _open(tester, source);
-    await tester.tap(find.text('Vergleichen'));
-    await tester.pumpAndSettle();
+    await _syncWith(tester, 'Proberaum-Pi');
     expect(
       find.text(
         'Der andere Server ist nicht erreichbar. Adresse und Netz prüfen.',

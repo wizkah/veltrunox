@@ -134,6 +134,8 @@ impl AnalysisService {
                     has_stems: false,
                     split_progress: AnalysisProgress::None,
                     regions_progress: AnalysisProgress::None,
+                    // Nor are the bookmarks; the list adds their number.
+                    marker_count: 0,
                     length: lengths.get(&recording.id).copied(),
                     recording,
                     analysis: AnalysisInfo {

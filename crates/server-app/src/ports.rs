@@ -1,12 +1,12 @@
 //! Ports the server use cases need; adapters implement them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use veltrunox_core::{
     ApiTokenId, BookmarkId, BookmarkName, Bookmarks, CatalogueModel, InvalidValue, Label, Millis,
     NewBookmarks, PasswordPolicy, PlaybackSettings, PlaybackState, Recording, RecordingAnalysis,
-    RecordingId, RecordingTitle, Region, Role, SplitModel, StemName, StemSource, TimeRange,
-    TokenName, TokenScope, Uid, UserId, UserName, Version, Waveform,
+    RecordingId, RecordingTitle, Region, RegionColors, Role, SplitModel, StemName, StemSource,
+    TimeRange, TokenName, TokenScope, Uid, UserId, UserName, Version, Waveform,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -265,9 +265,18 @@ pub struct Owned<T> {
     pub item: T,
 }
 
+/// Port: the colours of regions by the start of their name, one list per server.
+pub trait RegionColorRepository: Send + Sync {
+    /// The standard list until another one has been stored.
+    fn region_colors(&self) -> Result<RegionColors, StorageError>;
+    fn set_region_colors(&self, colors: &RegionColors) -> Result<(), StorageError>;
+}
+
 /// Port: bookmarks with per-record versions. Writes state the version they saw.
 pub trait BookmarkRepository: Send + Sync {
     fn list(&self, recording: RecordingId) -> Result<Bookmarks, BookmarkError>;
+    /// How many labels and regions each recording has; recordings without any are left out.
+    fn counts(&self) -> Result<HashMap<RecordingId, u32>, StorageError>;
     /// Replaces all labels and regions of the recording in one transaction: either the new
     /// set is stored as it is (with new ids and first versions) or nothing changes. An entry
     /// keeps the `uid` it comes with and gets a new one without; a `uid` that belongs to

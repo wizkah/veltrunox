@@ -18,6 +18,7 @@ class MarkerRow extends StatelessWidget {
     required this.onDuplicate,
     required this.onSplit,
     this.active = false,
+    this.color,
     this.selected,
     this.onToggleSelected,
     super.key,
@@ -34,6 +35,9 @@ class MarkerRow extends StatelessWidget {
 
   /// The region is the one being played.
   final bool active;
+
+  /// The colour of a region by its name, for its icon.
+  final Color? color;
 
   /// Whether the row is ticked; `null` for a marker that cannot be ticked.
   final bool? selected;
@@ -68,7 +72,7 @@ class MarkerRow extends StatelessWidget {
                   RegionMarker() => Icons.linear_scale,
                 },
           semanticLabel: active ? MarkerTexts.activeRegion : null,
-          color: active ? AppColors.action : AppColors.accentSoft,
+          color: active ? AppColors.action : color ?? AppColors.accentSoft,
         ),
       ],
     ),

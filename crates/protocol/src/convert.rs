@@ -116,6 +116,7 @@ pub fn library_entry_to_dto(entry: &LibraryEntry) -> RecordingSummaryDto {
         analysis_progress: progress_to_dto(&entry.analysis.progress),
         split_progress: progress_to_dto(&entry.split_progress),
         regions_progress: progress_to_dto(&entry.regions_progress),
+        marker_count: entry.marker_count,
         analysis: entry.analysis.result.as_ref().map(analysis_to_dto),
     }
 }
@@ -133,6 +134,7 @@ pub fn library_entry_from_dto(dto: &RecordingSummaryDto) -> Result<LibraryEntry,
         has_stems: dto.has_stems,
         split_progress: progress_from_dto(&dto.split_progress),
         regions_progress: progress_from_dto(&dto.regions_progress),
+        marker_count: dto.marker_count,
         recording: Recording {
             id: RecordingId::new(dto.id),
             title: RecordingTitle::new(&dto.title)?,
@@ -564,6 +566,7 @@ mod tests {
             has_stems: true,
             split_progress: AnalysisProgress::Running(40),
             regions_progress: AnalysisProgress::Queued,
+            marker_count: 3,
             recording: Recording {
                 id: RecordingId::new(7),
                 title: RecordingTitle::new("Intro").unwrap(),
@@ -594,6 +597,7 @@ mod tests {
             has_stems: false,
             split_progress: AnalysisProgress::None,
             regions_progress: AnalysisProgress::None,
+            marker_count: 0,
             recording: Recording {
                 id: RecordingId::new(1),
                 title: RecordingTitle::new("x").unwrap(),

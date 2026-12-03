@@ -147,23 +147,6 @@ class MarkerController {
     () => _source.updateLabel(label, title: title, positionMs: positionMs),
   );
 
-  /// Replaces [regions] by one region named [title] over [startMs]–[endMs]
-  /// (destructive). The server does it in one step: all or nothing.
-  Future<bool> combineRegions(
-    List<RegionMarker> regions, {
-    required String title,
-    required int startMs,
-    required int endMs,
-  }) => _attempt(
-    () => _source.mergeRegions(
-      _recordingId,
-      regions,
-      title: title,
-      startMs: startMs,
-      endMs: endMs,
-    ),
-  );
-
   /// Replaces [region] by two regions that meet at [positionMs], in one step
   /// on the server.
   Future<bool> splitRegion(RegionMarker region, {required int positionMs}) =>

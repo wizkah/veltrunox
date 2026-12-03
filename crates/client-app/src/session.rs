@@ -19,6 +19,8 @@ pub enum ServerEvent {
     AnalysisChanged(RecordingId),
     /// Recordings were added, renamed or removed.
     LibraryChanged,
+    /// The colours of regions by their name changed.
+    RegionColorsChanged,
     /// The server has received this many bytes of the upload with this id.
     UploadProgress {
         upload_id: String,
@@ -49,6 +51,7 @@ pub enum ViewChange {
     BookmarksChanged(RecordingId),
     AnalysisChanged(RecordingId),
     LibraryChanged,
+    RegionColorsChanged,
     UploadProgress {
         upload_id: String,
         received_bytes: u64,
@@ -132,6 +135,7 @@ impl SessionView {
             ServerEvent::BookmarksChanged(recording) => ViewChange::BookmarksChanged(recording),
             ServerEvent::AnalysisChanged(recording) => ViewChange::AnalysisChanged(recording),
             ServerEvent::LibraryChanged => ViewChange::LibraryChanged,
+            ServerEvent::RegionColorsChanged => ViewChange::RegionColorsChanged,
             ServerEvent::UploadProgress {
                 upload_id,
                 received_bytes,

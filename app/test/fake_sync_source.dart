@@ -58,6 +58,9 @@ class FakeSyncSource implements SyncSource {
   var _polls = 0;
   var _started = false;
 
+  /// A sync was started before, by another window or an earlier start.
+  bool startedElsewhere = false;
+
   void _maybeFail() {
     final reason = failure;
     if (reason != null) {
@@ -238,7 +241,9 @@ class FakeSyncSource implements SyncSource {
   @override
   Future<SyncStatus> status() async {
     calls.add('status');
-    if (!_started || statuses.isEmpty) return const SyncStatus();
+    if (!(_started || startedElsewhere) || statuses.isEmpty) {
+      return const SyncStatus();
+    }
     final index = _polls < statuses.length ? _polls : statuses.length - 1;
     _polls++;
     return statuses[index];

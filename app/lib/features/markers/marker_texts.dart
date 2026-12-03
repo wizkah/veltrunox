@@ -63,11 +63,17 @@ abstract final class MarkerTexts {
     'The playhead is not inside this region.',
   );
   static String copyName(String name) => tr('$name (Kopie)', '$name (copy)');
-  static String get combineRegions =>
-      tr('Regionen kombinieren', 'Combine regions');
   static String get regionFromSelection =>
       tr('Neue Region aus Auswahl', 'New region from selection');
-  static String get clearSelection => tr('Auswahl aufheben', 'Clear selection');
+  static String get deleteSelection =>
+      tr('Auswahl löschen', 'Delete selection');
+  static String deleteSeveralTitle(int count) =>
+      tr('$count Markierungen löschen?', 'Delete $count markers?');
+  static String deleteSeveralMessage(int count) => tr(
+    'Die $count ausgewählten Markierungen werden gelöscht. '
+        'Das lässt sich nicht rückgängig machen.',
+    'The $count selected markers are deleted. This cannot be undone.',
+  );
   static String selectedCount(int count) =>
       tr('$count ausgewählt', '$count selected');
   static String select(String name) => tr('Auswählen: $name', 'Select: $name');

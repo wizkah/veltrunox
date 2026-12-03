@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../design/tokens/app_colors.dart';
 import '../design/tokens/app_geometry.dart';
 import 'brand_mark.dart';
-import 'build_stamp.dart';
+import 'version_stamp.dart';
 import 'shell_destination.dart';
 
 /// Compact navigation along the top edge (desktop), with the global status
@@ -31,20 +31,31 @@ class TopNavigation extends StatelessWidget implements PreferredSizeWidget {
       children: [
         const BrandMark(),
         const SizedBox(width: AppSpace.s6),
-        for (final destination in ShellDestination.values)
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpace.s2),
-            child: _Tab(
-              destination: destination,
-              selected: destination == selected,
-              onTap: destination.needsRecording && !recordingLoaded
-                  ? null
-                  : () => onSelect(destination),
+        // Where the status area takes much room, the tabs scroll instead of
+        // running under it.
+        Flexible(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final destination in ShellDestination.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpace.s2),
+                    child: _Tab(
+                      destination: destination,
+                      selected: destination == selected,
+                      onTap: destination.needsRecording && !recordingLoaded
+                          ? null
+                          : () => onSelect(destination),
+                    ),
+                  ),
+              ],
             ),
           ),
+        ),
       ],
     ),
-    actions: [const BuildStamp(), status],
+    actions: [const VersionStamp(), status],
   );
 }
 

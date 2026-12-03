@@ -26,7 +26,8 @@ abstract final class SyncTexts {
       tr('Noch kein anderer Server gekoppelt.', 'No other server paired yet.');
   static String get addServer => tr('Server hinzufügen', 'Add server');
   static String get remove => tr('Entfernen', 'Remove');
-  static String get compare => tr('Vergleichen', 'Compare');
+  static String get menu => tr('Abgleichen', 'Sync');
+  static String get menuTitle => tr('Abgleichen mit …', 'Sync with …');
   static String get pairAgain => tr('Erneut koppeln', 'Pair again');
   static String get compareFingerprint =>
       tr('Fingerabdruck vergleichen', 'Compare fingerprint');

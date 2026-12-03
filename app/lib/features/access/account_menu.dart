@@ -9,17 +9,15 @@ import 'access_texts.dart';
 /// account to sign out of. Overridden at the application root.
 final localOwnerProvider = Provider<bool>((ref) => false);
 
-/// The person's menu in the top bar: who they are, administration for the
-/// admin, and signing out. Nothing while nobody is signed in.
+/// The person's menu in the top bar: who they are, their API tokens and
+/// password, and signing out. Nothing while nobody is signed in. Users are
+/// managed in the settings.
 class AccountMenu extends ConsumerWidget {
   const AccountMenu({
-    required this.onManageUsers,
     required this.onManageTokens,
     required this.onChangePassword,
     super.key,
   });
-
-  final VoidCallback onManageUsers;
 
   /// Opens the person's API tokens; offered to accounts, not to guests.
   final VoidCallback onManageTokens;
@@ -39,7 +37,6 @@ class AccountMenu extends ConsumerWidget {
       tooltip: AccessTexts.accountMenu,
       icon: const Icon(Icons.account_circle_outlined),
       onSelected: (choice) => switch (choice) {
-        _Choice.users => onManageUsers(),
         _Choice.tokens => onManageTokens(),
         _Choice.password => onChangePassword(),
         _Choice.signOut => controller.signOut(),
@@ -53,8 +50,6 @@ class AccountMenu extends ConsumerWidget {
                 : AccessTexts.signedInAs(_name(rights)),
           ),
         ),
-        if (rights.canManageUsers)
-          PopupMenuItem(value: _Choice.users, child: Text(AccessTexts.users)),
         if (hasAccount)
           PopupMenuItem(
             value: _Choice.tokens,
@@ -78,4 +73,4 @@ class AccountMenu extends ConsumerWidget {
       rights.userName ?? AccessTexts.guestName;
 }
 
-enum _Choice { users, tokens, password, signOut }
+enum _Choice { tokens, password, signOut }

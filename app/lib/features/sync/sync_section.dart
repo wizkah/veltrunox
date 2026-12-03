@@ -10,20 +10,17 @@ import 'network_visibility_switch.dart';
 import 'pair_dialog.dart';
 import 'peers_controller.dart';
 import 'peers_panel.dart';
-import 'sync_controller.dart';
-import 'sync_dialog.dart';
 import 'sync_models.dart';
 import 'sync_texts.dart';
 
-/// The section "Sync" of the settings. Every server lists the servers that
-/// have synced with it and the switch "visible on the network"; the desktop
-/// application also lists its peers, pairs new ones and starts syncs. A sync
-/// that runs or ended since the dialog was closed is taken up again when the
-/// section opens.
+/// The section "Sync" of the settings: the known servers. Every server lists
+/// the servers that have synced with it, to forget, and the switch "visible on
+/// the network"; the desktop application also lists its peers, pairs new ones
+/// and removes them. Syncs are started from the top bar (the sync menu).
 class SyncSection extends ConsumerStatefulWidget {
   const SyncSection({this.withPeers = false, super.key});
 
-  /// Peers are set up and syncs started only in the desktop application.
+  /// Peers are set up only in the desktop application.
   final bool withPeers;
 
   @override
@@ -31,18 +28,6 @@ class SyncSection extends ConsumerStatefulWidget {
 }
 
 class _SyncSectionState extends ConsumerState<SyncSection> {
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.withPeers) return;
-    Future.microtask(() async {
-      await ref.read(syncControllerProvider.notifier).resume();
-      if (mounted && ref.read(syncControllerProvider) is! SyncIdle) {
-        await SyncDialog.show(context);
-      }
-    });
-  }
-
   Future<void> _pair({SyncPeer? again, SyncPeer? changed}) async {
     final done = await PairDialog.show(
       context,
@@ -91,16 +76,6 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
     );
   }
 
-  Future<void> _compare(SyncPeer peer) async {
-    final controller = ref.read(syncControllerProvider.notifier);
-    final dialog = SyncDialog.show(context);
-    await controller.preview(peer.id);
-    await dialog;
-    if (!mounted) return;
-    await ref.read(counterpartsProvider.notifier).reload();
-    if (mounted) await ref.read(peersProvider.notifier).reload();
-  }
-
   Future<void> _say(Future<ServerReason?> request) async {
     final messenger = ScaffoldMessenger.of(context);
     final failure = await request;
@@ -119,7 +94,6 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
         const SizedBox(height: AppSpace.s3),
         PeersPanel(
           onAdd: _pair,
-          onCompare: _compare,
           onRemove: _remove,
           onPairAgain: (peer) => _pair(again: peer),
           onCompareFingerprint: (peer) => _pair(changed: peer),

@@ -12,11 +12,10 @@ import 'sync_models.dart';
 import 'sync_texts.dart';
 
 /// The peers of the desktop application, each with its state and actions, and
-/// the way to add a server.
+/// the way to add a server. Syncs are started from the top bar.
 class PeersPanel extends ConsumerWidget {
   const PeersPanel({
     required this.onAdd,
-    required this.onCompare,
     required this.onRemove,
     required this.onPairAgain,
     required this.onCompareFingerprint,
@@ -24,7 +23,6 @@ class PeersPanel extends ConsumerWidget {
   });
 
   final VoidCallback onAdd;
-  final void Function(SyncPeer peer) onCompare;
   final void Function(SyncPeer peer) onRemove;
   final void Function(SyncPeer peer) onPairAgain;
   final void Function(SyncPeer peer) onCompareFingerprint;
@@ -54,8 +52,6 @@ class PeersPanel extends ConsumerWidget {
                   peer: peer,
                   check: ref.watch(peerCheckProvider(peer.id)),
                   running: syncBusy && activePeer == peer.id,
-                  syncBusy: syncBusy,
-                  onCompare: () => onCompare(peer),
                   onRemove: () => onRemove(peer),
                   onPairAgain: () => onPairAgain(peer),
                   onCompareFingerprint: () => onCompareFingerprint(peer),

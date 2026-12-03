@@ -12,7 +12,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [localFilesProvider.overrideWithValue(local)],
-          child: const MaterialApp(home: Scaffold(body: UploadBar())),
+          child: const MaterialApp(home: Scaffold(body: UploadButton())),
         ),
       );
 

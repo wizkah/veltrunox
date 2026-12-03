@@ -46,6 +46,8 @@ class UserRow extends StatelessWidget {
         ),
         DropdownButton<UserRole>(
           value: user.role,
+          // The plain body size; the default is a title.
+          style: Theme.of(context).textTheme.bodyMedium,
           onChanged: (role) {
             if (role != null && role != user.role) onRole(role);
           },

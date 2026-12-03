@@ -9,6 +9,7 @@ mod models;
 mod playback;
 mod reason;
 mod recording;
+mod region_colors;
 mod stems;
 mod sync;
 mod tempo_pitch;
@@ -42,6 +43,9 @@ pub use playback::{
 };
 pub use reason::{Reason, Refusal};
 pub use recording::{InvalidRecording, Recording, RecordingId, RecordingTitle};
+pub use region_colors::{
+    InvalidRegionColors, MAX_REGION_COLORS, MAX_REGION_TERM_CHARS, RegionColor, RegionColors,
+};
 pub use stems::{
     MAX_STEMS, Section, SplitModel, StemChannel, StemMix, StemName, StemSource, section_regions,
 };

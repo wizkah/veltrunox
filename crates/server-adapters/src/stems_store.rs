@@ -1,15 +1,45 @@
 //! The stem sets in SQLite (ADR-015).
 
-use crate::sqlite::{SqliteStore, decode_peaks, encode_peaks, sql_int, storage, unsigned};
+use crate::sqlite::{
+    SqliteStore, decode_peaks, encode_mix, encode_peaks, sql_int, storage, unsigned,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use veltrunox_core::{Millis, RecordingId, StemName, StemSource, Waveform, WaveformLevel};
+use veltrunox_core::{Millis, RecordingId, StemMix, StemName, StemSource, Waveform, WaveformLevel};
 use veltrunox_server_app::{Stem, StemRepository, StemSet, StemSources, StorageError};
 
-/// The mix belongs to the stems that were selected.
+/// The volumes, solo and mute belong to the stems that were selected; whether the stems or
+/// the original play stays as it was.
 fn reset_mix(connection: &Connection, recording: i64) -> Result<(), StorageError> {
+    let stored = connection
+        .query_row(
+            "SELECT stem_mix FROM recordings WHERE id = ?1",
+            params![recording],
+            |row| row.get::<_, Option<Vec<u8>>>(0),
+        )
+        .optional()
+        .map_err(storage)?
+        .flatten();
+    let enabled = stored.is_some_and(|bytes| bytes.first().is_some_and(|flag| *flag != 0));
+    let mix = enabled.then(|| {
+        encode_mix(&StemMix {
+            enabled,
+            ..StemMix::default()
+        })
+    });
+    connection
+        .execute(
+            "UPDATE recordings SET stem_mix = ?2 WHERE id = ?1",
+            params![recording, mix],
+        )
+        .map_err(storage)?;
+    Ok(())
+}
+
+/// Without stems there is no mix: the original plays.
+fn clear_mix(connection: &Connection, recording: i64) -> Result<(), StorageError> {
     connection
         .execute(
             "UPDATE recordings SET stem_mix = NULL WHERE id = ?1",
@@ -256,7 +286,18 @@ impl StemRepository for SqliteStore {
                     params![recording],
                 )
                 .map_err(storage)?;
-            reset_mix(&transaction, recording)?;
+            let any_left = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM stem_sets WHERE recording_id = ?1)",
+                    params![recording],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(storage)?;
+            if any_left {
+                reset_mix(&transaction, recording)?;
+            } else {
+                clear_mix(&transaction, recording)?;
+            }
         }
         transaction.commit().map_err(storage)
     }

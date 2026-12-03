@@ -12,10 +12,10 @@ import 'sharing_texts.dart';
 
 /// The server that comes with the application. A section of the settings.
 class SharingPanel extends ConsumerWidget {
-  const SharingPanel({required this.onManageUsers, super.key});
+  const SharingPanel({this.onManageUsers, super.key});
 
-  /// Opens users and guest access; completes when that is closed again.
-  final Future<void> Function() onManageUsers;
+  /// Turns to users and guest access; `null` where this person may not.
+  final VoidCallback? onManageUsers;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
@@ -41,14 +41,11 @@ class SharingPanel extends ConsumerWidget {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-            if (problem is NoAccessYet)
+            // Turns to the users; with one there, switching on succeeds.
+            if (problem is NoAccessYet && onManageUsers != null)
               ActionButton(
                 label: SharingTexts.manageUsers,
-                onPressed: () async {
-                  await onManageUsers();
-                  // The reason may be gone now.
-                  if (context.mounted) ref.invalidate(sharingProvider);
-                },
+                onPressed: onManageUsers,
               ),
             const SizedBox(height: AppSpace.s3),
           ],

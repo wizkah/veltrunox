@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -35,8 +36,22 @@ class BridgeRecordingSource implements RecordingSource {
   @override
   Stream<int> analysisChanges() => session.analysisChanges();
 
+  /// The list shows how many markers a recording has, so a change of them is a
+  /// change of the list too.
   @override
-  Stream<void> libraryChanges() => session.libraryChanges();
+  Stream<void> libraryChanges() {
+    final subscriptions = <StreamSubscription<void>>[];
+    late final StreamController<void> merged;
+    merged = StreamController<void>(
+      onListen: () => subscriptions
+        ..add(session.libraryChanges().listen(merged.add))
+        ..add(session.bookmarkChanges().listen((_) => merged.add(null))),
+      onCancel: () => Future.wait([
+        for (final subscription in subscriptions) subscription.cancel(),
+      ]),
+    );
+    return merged.stream;
+  }
 
   @override
   Future<UploadedRecording> upload(
@@ -117,6 +132,7 @@ class BridgeRecordingSource implements RecordingSource {
     id: item.id.toInt(),
     title: item.title,
     hasStems: item.hasStems,
+    markerCount: item.markerCount,
     split: AnalysisInfo(
       status: _status(item.splitState),
       percent: item.splitPercent,

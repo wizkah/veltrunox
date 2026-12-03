@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/tokens/app_colors.dart';
-import '../../design/tokens/app_geometry.dart';
+import '../../shared_ui/status_pill.dart';
 import 'connection_controller.dart';
 import 'connection_status.dart';
 import 'connection_texts.dart';
@@ -19,33 +19,10 @@ class ConnectionIndicator extends ConsumerWidget {
           data: (status) => status,
           orElse: () => ConnectionStatus.disconnected,
         );
-    final color = _color(status);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          border: Border.all(color: color.withValues(alpha: 0.6)),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.s3,
-            vertical: AppSpace.s1,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(_icon(status), size: AppSpace.s4, color: color),
-              const SizedBox(width: AppSpace.s2),
-              Text(
-                _label(status),
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-            ],
-          ),
-        ),
-      ),
+    return StatusPill(
+      label: _label(status),
+      icon: _icon(status),
+      color: _color(status),
     );
   }
 

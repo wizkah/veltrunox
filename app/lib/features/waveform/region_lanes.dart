@@ -15,12 +15,14 @@ import 'time_viewport.dart';
 import 'waveform_geometry.dart';
 import 'waveform_texts.dart';
 
-enum RegionEdge { start, end }
+/// What of a region is dragged: one of its ends, or the whole region.
+enum RegionGrip { start, end, body }
 
-/// The regions below the waveform, in lanes. While a handle is dragged only the
-/// drawn region changes; the lane assignment stays as it was until the drag
-/// ends and the new times arrive as [regions], when the lanes are laid out
-/// anew.
+/// The regions below the waveform, in lanes. A handle of the selected region
+/// moves its start or end; dragging the body of any region moves the whole
+/// region and keeps its length. While dragging only the drawn region changes;
+/// the lane assignment stays as it was until the drag ends and the new times
+/// arrive as [regions], when the lanes are laid out anew.
 class RegionLanes extends StatefulWidget {
   const RegionLanes({
     required this.regions,
@@ -36,6 +38,7 @@ class RegionLanes extends StatefulWidget {
     required this.onContext,
     required this.onResized,
     required this.onDeselect,
+    this.colorOf,
     super.key,
   });
 
@@ -59,8 +62,12 @@ class RegionLanes extends StatefulWidget {
   final ValueChanged<RegionMarker> onSelect;
   final ValueChanged<RegionMarker> onContext;
 
-  /// A handle was let go: the region with its new start and end.
+  /// A handle or a moved region was let go: the region with its new start and
+  /// end.
   final void Function(RegionMarker region, int startMs, int endMs) onResized;
+
+  /// The colour of a region by its name; `null` keeps the lane's tone.
+  final Color? Function(RegionMarker region)? colorOf;
 
   /// The user touched something other than the selected region or its handles.
   final VoidCallback onDeselect;
@@ -71,7 +78,7 @@ class RegionLanes extends StatefulWidget {
 
 class _RegionLanesState extends State<RegionLanes> {
   LaneAssignment _assignment = LaneAssignment.empty;
-  _HandleDrag? _drag;
+  _RegionDrag? _drag;
 
   /// The markers [_assignment] was made from; zooming leaves them as they are,
   /// so the lanes are not laid out again then.
@@ -95,13 +102,11 @@ class _RegionLanesState extends State<RegionLanes> {
     if (_drag == null) _layOut();
   }
 
-  void _startDrag(RegionMarker region, RegionEdge edge) {
+  void _startDrag(RegionMarker region, RegionGrip grip) {
     setState(() {
-      _drag = _HandleDrag(
+      _drag = _RegionDrag(
         region: region,
-        edge: edge,
-        rawMs: (edge == RegionEdge.start ? region.startMs : region.endMs)
-            .toDouble(),
+        grip: grip,
         targets: widget.snapEnabled
             ? SnapTargets.from(widget.markers, excludeId: region.id)
             : null,
@@ -193,85 +198,90 @@ class _RegionLanesState extends State<RegionLanes> {
     final width = math.max(right - left, WaveformGeometry.regionMinWidth);
     final top = row * (WaveformGeometry.laneHeight + WaveformGeometry.laneGap);
     final selected = region.id == widget.selectedId;
+    final dragged = drag != null && drag.region.id == region.id;
     return [
       Positioned(
         left: left,
         top: top,
         width: width,
-        child: RegionItem(
-          region: shownRegion,
-          selected: selected,
-          active: region.isActiveIn(widget.activeRange),
-          marked: widget.markedIds.contains(region.id),
-          toneIndex: _assignment.laneOf(region.id) ?? 0,
-          showSelectButton: width >= 72,
-          onPlay: () {
-            if (!selected) widget.onDeselect();
-            widget.onPlay(region);
-          },
-          onSelect: () => widget.onSelect(region),
-          onContext: () => widget.onContext(region),
+        // A tap plays or selects; a horizontal drag moves the region.
+        child: GestureDetector(
+          onHorizontalDragStart: (_) => _startDrag(region, RegionGrip.body),
+          onHorizontalDragUpdate: (details) => _updateDrag(details.delta.dx),
+          onHorizontalDragEnd: (_) => _endDrag(),
+          onHorizontalDragCancel: _endDrag,
+          child: MouseRegion(
+            cursor: dragged
+                ? SystemMouseCursors.grabbing
+                : SystemMouseCursors.basic,
+            child: RegionItem(
+              region: shownRegion,
+              selected: selected,
+              active: region.isActiveIn(widget.activeRange),
+              marked: widget.markedIds.contains(region.id),
+              toneIndex: _assignment.laneOf(region.id) ?? 0,
+              color: widget.colorOf?.call(region),
+              showSelectButton: width >= 72,
+              onPlay: () {
+                if (!selected) widget.onDeselect();
+                widget.onPlay(region);
+              },
+              onSelect: () => widget.onSelect(region),
+              onContext: () => widget.onContext(region),
+            ),
+          ),
         ),
       ),
       if (selected) ...[
-        _handle(region, RegionEdge.start, left, top),
-        _handle(region, RegionEdge.end, left + width, top),
+        _handle(region, RegionGrip.start, left, top),
+        _handle(region, RegionGrip.end, left + width, top),
       ],
-      if (drag != null && drag.region.id == region.id)
+      if (dragged)
         Positioned(
-          left: (drag.edge == RegionEdge.start ? left : left + width) - 24,
+          left: (drag.grip == RegionGrip.end ? left + width : left) - 24,
           top: top,
           child: _TimeHint(
-            ms: drag.edge == RegionEdge.start ? drag.startMs : drag.endMs,
+            ms: drag.grip == RegionGrip.end ? drag.endMs : drag.startMs,
           ),
         ),
     ];
   }
 
-  Widget _handle(RegionMarker region, RegionEdge edge, double x, double top) =>
+  Widget _handle(RegionMarker region, RegionGrip grip, double x, double top) =>
       Positioned(
         left: x - WaveformGeometry.handleHitWidth / 2,
         top: top,
         child: RegionHandle(
-          label: edge == RegionEdge.start
+          label: grip == RegionGrip.start
               ? WaveformTexts.regionStart
               : WaveformTexts.regionEnd,
-          onDragStart: () => _startDrag(region, edge),
+          onDragStart: () => _startDrag(region, grip),
           onDragUpdate: _updateDrag,
           onDragEnd: _endDrag,
         ),
       );
 }
 
-/// The state of one handle drag: the raw position under the finger and the
-/// edge it settles on (snapped to a marker if snapping is on).
-final class _HandleDrag {
-  _HandleDrag({
+/// The state of one drag: how far the pointer has moved in time and the times
+/// the region settles on. An end snaps to a marker if snapping is on; a moved
+/// region snaps by its start or, failing that, by its end.
+final class _RegionDrag {
+  _RegionDrag({
     required this.region,
-    required this.edge,
-    required this.rawMs,
+    required this.grip,
     required this.targets,
-    this.snappedMs,
-  });
+    this.deltaMs = 0,
+    int? startMs,
+    int? endMs,
+  }) : startMs = startMs ?? region.startMs,
+       endMs = endMs ?? region.endMs;
 
   final RegionMarker region;
-  final RegionEdge edge;
-  final double rawMs;
+  final RegionGrip grip;
   final SnapTargets? targets;
-  final int? snappedMs;
-
-  int get startMs =>
-      edge == RegionEdge.start ? _edgeMs(region.endMs - 1) : region.startMs;
-  int get endMs =>
-      edge == RegionEdge.end ? _edgeMs(region.startMs + 1) : region.endMs;
-
-  /// The dragged edge, kept one millisecond away from the other one.
-  int _edgeMs(int limit) {
-    final value = snappedMs ?? rawMs.round();
-    return edge == RegionEdge.start
-        ? math.max(0, math.min(value, limit))
-        : math.max(value, limit);
-  }
+  final double deltaMs;
+  final int startMs;
+  final int endMs;
 
   RegionMarker get preview => RegionMarker(
     id: region.id,
@@ -281,16 +291,50 @@ final class _HandleDrag {
     endMs: endMs,
   );
 
-  _HandleDrag moved(double deltaPx, TimeViewport viewport) {
-    final raw = rawMs + deltaPx * viewport.msPerPx;
-    final bounded = raw.clamp(0.0, viewport.durationMs.toDouble());
-    return _HandleDrag(
+  _RegionDrag moved(double deltaPx, TimeViewport viewport) {
+    final delta = deltaMs + deltaPx * viewport.msPerPx;
+    final (start, end) = switch (grip) {
+      RegionGrip.start => (_movedStart(delta, viewport), region.endMs),
+      RegionGrip.end => (region.startMs, _movedEnd(delta, viewport)),
+      RegionGrip.body => _shifted(delta, viewport),
+    };
+    return _RegionDrag(
       region: region,
-      edge: edge,
-      rawMs: bounded,
+      grip: grip,
       targets: targets,
-      snappedMs: targets?.nearest(bounded, viewport),
+      deltaMs: delta,
+      startMs: start,
+      endMs: end,
     );
+  }
+
+  int _snapped(double ms, TimeViewport viewport) =>
+      targets?.nearest(ms, viewport) ?? ms.round();
+
+  /// Kept one millisecond before the end.
+  int _movedStart(double delta, TimeViewport viewport) {
+    final raw = (region.startMs + delta).clamp(0.0, viewport.durationMs * 1.0);
+    return math.max(0, math.min(_snapped(raw, viewport), region.endMs - 1));
+  }
+
+  /// Kept one millisecond after the start.
+  int _movedEnd(double delta, TimeViewport viewport) {
+    final raw = (region.endMs + delta).clamp(0.0, viewport.durationMs * 1.0);
+    return math.max(_snapped(raw, viewport), region.startMs + 1);
+  }
+
+  /// The whole region, inside the recording and as long as before.
+  (int, int) _shifted(double delta, TimeViewport viewport) {
+    final length = region.endMs - region.startMs;
+    final latest = math.max(0, viewport.durationMs - length);
+    final raw = (region.startMs + delta).clamp(0.0, latest * 1.0);
+    final byStart = targets?.nearest(raw, viewport);
+    final byEnd = byStart == null
+        ? targets?.nearest(raw + length, viewport)
+        : null;
+    final start = (byStart ?? (byEnd == null ? raw.round() : byEnd - length))
+        .clamp(0, latest);
+    return (start, start + length);
   }
 }
 

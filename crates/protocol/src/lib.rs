@@ -3,6 +3,7 @@
 mod accounts;
 mod convert;
 mod models;
+mod region_colors;
 mod stems;
 mod sync_control;
 mod sync_state;
@@ -31,6 +32,11 @@ pub use sync_state::{
 pub use models::{
     GRAPHICS_CARD_PATH, GraphicsCardDto, MODEL_DOWNLOAD_PATH, MODEL_PATH, MODELS_PATH, ModelDto,
     ModelListDto, ModelStateDto, UseGraphicsCardDto,
+};
+
+pub use region_colors::{
+    REGION_COLORS_PATH, RegionColorDto, RegionColorsDto, region_colors_from_dto,
+    region_colors_to_dto,
 };
 
 pub use stems::{
@@ -224,6 +230,8 @@ pub enum ServerEventDto {
     AnalysisChanged { recording_id: u64 },
     /// Recordings were added, renamed or removed; reload the library.
     LibraryChanged,
+    /// The colours of regions by their name changed; reload them.
+    RegionColorsChanged,
     /// How many bytes of the upload with this id the server has received. Sent to every
     /// client (the id is the sender's secret), at most a few times per second.
     UploadProgress {
@@ -626,6 +634,17 @@ pub struct RecordingSummaryDto {
     /// Where finding regions in its stems stands; left out while nothing is planned.
     #[serde(default, skip_serializing_if = "AnalysisProgressDto::is_none")]
     pub regions_progress: AnalysisProgressDto,
+    /// How many labels and regions it has; left out while it has none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub marker_count: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes the field by reference"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl AnalysisProgressDto {
@@ -659,6 +678,7 @@ mod tests {
                 has_stems: false,
                 split_progress: AnalysisProgressDto::None,
                 regions_progress: AnalysisProgressDto::None,
+                marker_count: 0,
                 id: 1,
                 title: "Intro".into(),
                 length_ms: Some(61_000),

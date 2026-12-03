@@ -283,7 +283,7 @@ async fn an_exported_package_can_be_imported_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_mix_is_shared_stored_and_reset_by_new_stems() {
+async fn the_mix_is_shared_stored_and_reset_by_new_stems_which_keep_playing() {
     let server = server("mix").await;
     send(&server.url, two_stems(&server.hash)).await;
     let mut first = TestClient::connect(&server.url);
@@ -298,8 +298,16 @@ async fn the_mix_is_shared_stored_and_reset_by_new_stems() {
     });
     second.state_where(|state| state.settings.mix.channels[1].muted);
 
+    // New stems reset volumes, solo and mute, but "Mix" stays chosen.
     send(&server.url, two_stems(&server.hash)).await;
-    second.state_where(|state| !state.settings.mix.channels[1].muted);
+    second.state_where(|state| state.settings.mix.enabled && !state.settings.mix.channels[1].muted);
+
+    // Without stems the original plays.
+    let link = HttpServerLink::new(&server.url);
+    link.remove_stems(RecordingId::new(server.id), None)
+        .await
+        .unwrap();
+    second.state_where(|state| !state.settings.mix.enabled);
 }
 
 #[tokio::test]

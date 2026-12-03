@@ -404,7 +404,7 @@ const MIX_MUTED: u8 = 1;
 const MIX_SOLO: u8 = 2;
 
 /// One byte for the switch, then volume and flags per channel.
-fn encode_mix(mix: &StemMix) -> Vec<u8> {
+pub(crate) fn encode_mix(mix: &StemMix) -> Vec<u8> {
     let mut bytes = vec![u8::from(mix.enabled)];
     for channel in mix.channels {
         let flags =
@@ -1033,6 +1033,24 @@ impl SqliteStore {
 }
 
 impl BookmarkRepository for SqliteStore {
+    fn counts(&self) -> Result<HashMap<RecordingId, u32>, StorageError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(
+                "SELECT recording_id, COUNT(*) FROM                  (SELECT recording_id FROM labels UNION ALL SELECT recording_id FROM regions)                  GROUP BY recording_id",
+            )
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
+            .map_err(storage)?;
+        rows.map(|row| {
+            let (recording, count) = row.map_err(storage)?;
+            let count = u32::try_from(count).map_err(|_| corrupt("count", "too large"))?;
+            Ok((RecordingId::new(unsigned(recording)?), count))
+        })
+        .collect()
+    }
+
     fn list(&self, recording: RecordingId) -> Result<Bookmarks, BookmarkError> {
         let mut connection = self.connection();
         let transaction = connection.transaction().map_err(storage)?;

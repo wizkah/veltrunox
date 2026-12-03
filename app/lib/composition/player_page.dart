@@ -9,6 +9,7 @@ import '../features/markers/marker_panel.dart';
 import '../features/markers/marker_sheet_button.dart';
 import '../features/player/player_controller.dart';
 import '../features/player/player_screen.dart';
+import '../features/region_colors/region_colors_controller.dart';
 import '../features/waveform/waveform_view_controller.dart';
 import 'bookmark_exchange.dart';
 import 'loaded_recording.dart';
@@ -33,8 +34,10 @@ class PlayerPage extends ConsumerWidget {
     final activeRange = ref.watch(
       playerStateProvider.select((state) => state.value?.playRange),
     );
+    final palette = ref.watch(regionPaletteProvider);
     Widget panel() => MarkerPanel(
       recordingId: recordingId!,
+      regionColorOf: (region) => palette.colorOf(region.title),
       exchange: BookmarkExchangeMenu(recordingId: recordingId),
       lengthMs: lengthMs,
       activeRange: activeRange,

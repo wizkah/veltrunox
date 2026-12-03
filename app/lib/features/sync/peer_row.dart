@@ -10,17 +10,16 @@ import 'sync_source.dart';
 import 'sync_texts.dart';
 
 /// One peer: who it is, how it can be used now and what can be done with it.
+/// A sync is started from the top bar, not here.
 class PeerRow extends StatelessWidget {
   const PeerRow({
     required this.peer,
     required this.check,
-    required this.onCompare,
     required this.onRemove,
     required this.onPairAgain,
     required this.onCompareFingerprint,
     required this.onCheckAgain,
     this.running = false,
-    this.syncBusy = false,
     super.key,
   });
 
@@ -32,10 +31,6 @@ class PeerRow extends StatelessWidget {
   /// The sync with this peer is going on.
   final bool running;
 
-  /// Some sync is going on, so none can be started.
-  final bool syncBusy;
-
-  final VoidCallback onCompare;
   final VoidCallback onRemove;
   final VoidCallback onPairAgain;
   final VoidCallback onCompareFingerprint;
@@ -82,14 +77,6 @@ class PeerRow extends StatelessWidget {
             spacing: AppSpace.s3,
             runSpacing: AppSpace.s2,
             children: [
-              ActionButton(
-                label: SyncTexts.compare,
-                icon: Icons.sync,
-                loading: running,
-                onPressed: condition == PeerCondition.ready && !syncBusy
-                    ? onCompare
-                    : null,
-              ),
               if (condition == PeerCondition.pairAgain)
                 ActionButton(
                   label: SyncTexts.pairAgain,

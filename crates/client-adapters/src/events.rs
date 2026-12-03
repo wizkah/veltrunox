@@ -156,6 +156,9 @@ fn channel_event_from(text: &str) -> Option<ChannelEvent> {
             ServerEvent::AnalysisChanged(RecordingId::new(recording_id)),
         )),
         ServerEventDto::LibraryChanged => Some(ChannelEvent::Server(ServerEvent::LibraryChanged)),
+        ServerEventDto::RegionColorsChanged => {
+            Some(ChannelEvent::Server(ServerEvent::RegionColorsChanged))
+        }
         ServerEventDto::UploadProgress {
             upload_id,
             received_bytes,

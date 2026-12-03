@@ -3,6 +3,7 @@ import '../../shared_ui/app_language.dart';
 /// User-visible texts of the models of the analysis.
 abstract final class ModelsTexts {
   static String get title => tr('Modelle', 'Models');
+  static String get analysisTitle => tr('Analyse', 'Analysis');
   static String get graphicsCardTitle => tr('Grafikkarte', 'Graphics card');
   static String get useGraphicsCard =>
       tr('NVIDIA-Grafikkarte nutzen (CUDA)', 'Use the NVIDIA card (CUDA)');

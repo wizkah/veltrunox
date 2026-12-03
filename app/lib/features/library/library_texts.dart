@@ -71,7 +71,7 @@ abstract final class LibraryTexts {
   /// [local]: the files are on the machine of the application's own server,
   /// so the person opens them rather than uploading them.
   static String upload({bool local = false}) => local
-      ? tr('Aufnahmen öffnen', 'Open recordings')
+      ? tr('Aufnahmen importieren', 'Import recordings')
       : tr('Aufnahmen hochladen', 'Upload recordings');
   static String get uploadDismiss => tr('Meldung schließen', 'Dismiss message');
   static String get rename => tr('Umbenennen', 'Rename');
@@ -100,8 +100,8 @@ abstract final class LibraryTexts {
     final done = percent == null ? '' : ' – $percent\u00a0%';
     return local
         ? tr(
-            'Wird geöffnet: $fileName$count$done',
-            'Opening: $fileName$count$done',
+            'Wird importiert: $fileName$count$done',
+            'Importing: $fileName$count$done',
           )
         : tr(
             'Wird hochgeladen: $fileName$count$done',
@@ -110,7 +110,7 @@ abstract final class LibraryTexts {
   }
 
   static String uploaded(String title, {bool local = false}) => local
-      ? tr('Geöffnet: $title', 'Opened: $title')
+      ? tr('Importiert: $title', 'Imported: $title')
       : tr('Hochgeladen: $title', 'Uploaded: $title');
   static String uploadedAlready(String title) => tr(
     'Schon vorhanden: $title (nicht noch einmal angelegt)',
@@ -127,12 +127,12 @@ abstract final class LibraryTexts {
     bool local = false,
   }) {
     final de = [
-      if (uploaded > 0) '$uploaded ${local ? 'geöffnet' : 'hochgeladen'}',
+      if (uploaded > 0) '$uploaded ${local ? 'importiert' : 'hochgeladen'}',
       if (existing > 0) '$existing schon vorhanden',
       if (failed > 0) '$failed fehlgeschlagen',
     ];
     final en = [
-      if (uploaded > 0) '$uploaded ${local ? 'opened' : 'uploaded'}',
+      if (uploaded > 0) '$uploaded ${local ? 'imported' : 'uploaded'}',
       if (existing > 0) '$existing already there',
       if (failed > 0) '$failed failed',
     ];
@@ -145,6 +145,11 @@ abstract final class LibraryTexts {
     '“$title” is deleted for everyone, with its markers and analysis. '
         'This cannot be undone.',
   );
+
+  /// How many labels and regions a recording has.
+  static String markerCount(int count) => count == 1
+      ? tr('1 Markierung', '1 marker')
+      : tr('$count Markierungen', '$count markers');
 
   static String playRecording(String title) =>
       tr('Abspielen: $title', 'Play: $title');

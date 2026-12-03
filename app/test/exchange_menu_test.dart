@@ -327,6 +327,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('exchange slot'), findsOneWidget);
-    expect(find.text('Region anlegen'), findsOneWidget);
+    expect(find.byTooltip('Region anlegen'), findsOneWidget);
   });
 }

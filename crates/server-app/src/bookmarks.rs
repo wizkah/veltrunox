@@ -1,6 +1,9 @@
 //! Use cases: edit the bookmarks of a recording and tell the clients.
 
-use crate::ports::{BookmarkError, BookmarkRepository, PlaybackBroadcast, RecordingLengths};
+use crate::ports::{
+    BookmarkError, BookmarkRepository, PlaybackBroadcast, RecordingLengths, StorageError,
+};
+use std::collections::HashMap;
 use std::sync::Arc;
 use veltrunox_core::{
     BookmarkId, BookmarkName, Bookmarks, EntryRef, ImportConflict, ImportDiff, ImportedBookmarks,
@@ -49,6 +52,11 @@ impl BookmarkService {
 
     pub fn list(&self, recording: RecordingId) -> Result<Bookmarks, BookmarkError> {
         self.repository.list(recording)
+    }
+
+    /// How many labels and regions each recording has; recordings without any are left out.
+    pub fn counts(&self) -> Result<HashMap<RecordingId, u32>, StorageError> {
+        self.repository.counts()
     }
 
     /// Replaces all bookmarks of the recording by `bookmarks`, or changes nothing. As long as

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/tokens/app_geometry.dart';
 import '../../shared_ui/action_button.dart';
 import '../../shared_ui/activity_status.dart';
+import '../../shared_ui/app_icon_button.dart';
 import 'library_texts.dart';
 import 'upload_controller.dart';
 import 'upload_state.dart';
@@ -15,28 +16,52 @@ const _failuresShown = 3;
 /// Overridden at the application root.
 final localFilesProvider = Provider<bool>((ref) => false);
 
-/// The upload button with what the upload is doing: sending, done or failed.
-class UploadBar extends ConsumerWidget {
-  const UploadBar({super.key});
+/// Chooses audio files and sends them to the server, or imports them where
+/// they are on the server's own machine. [compact] shows the icon only, with
+/// the words as its tooltip.
+class UploadButton extends ConsumerWidget {
+  const UploadButton({this.compact = false, super.key});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sending = ref.watch(uploadControllerProvider) is UploadSending;
+    final local = ref.watch(localFilesProvider);
+    final label = LibraryTexts.upload(local: local);
+    final icon = local ? Icons.library_add_outlined : Icons.upload_file;
+    final onPressed = sending
+        ? null
+        : ref.read(uploadControllerProvider.notifier).chooseAndUpload;
+    return compact
+        ? AppIconButton(tooltip: label, icon: icon, onPressed: onPressed)
+        : ActionButton(
+            label: label,
+            icon: icon,
+            kind: ActionKind.secondary,
+            onPressed: onPressed,
+          );
+  }
+}
+
+/// What the upload is doing: sending, done or failed; nothing while idle.
+class UploadStatus extends ConsumerWidget {
+  const UploadStatus({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(uploadControllerProvider);
-    final controller = ref.read(uploadControllerProvider.notifier);
-    final local = ref.watch(localFilesProvider);
+    final status = _status(
+      state,
+      ref.read(uploadControllerProvider.notifier).dismiss,
+      local: ref.watch(localFilesProvider),
+    );
+    if (status.isEmpty) return const SizedBox.shrink();
     return Wrap(
       spacing: AppSpace.s3,
       runSpacing: AppSpace.s2,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        ActionButton(
-          label: LibraryTexts.upload(local: local),
-          icon: local ? Icons.folder_open : Icons.upload_file,
-          kind: ActionKind.secondary,
-          onPressed: state is UploadSending ? null : controller.chooseAndUpload,
-        ),
-        ..._status(state, controller.dismiss, local: local),
-      ],
+      children: status,
     );
   }
 

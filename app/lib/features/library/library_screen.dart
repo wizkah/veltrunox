@@ -56,6 +56,9 @@ class LibraryScreen extends ConsumerWidget {
   static const _detailsBesideMin = AppBreakpoint.desktopMin;
   static const _detailsWidth = 400.0;
 
+  /// From this width the import button in the title row shows its words.
+  static const _titleRowWideMin = 560.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(libraryProvider);
@@ -148,6 +151,7 @@ class LibraryScreen extends ConsumerWidget {
     final queryController = ref.read(libraryQueryProvider.notifier);
     final selection = ref.read(librarySelectionProvider.notifier);
     final listedIds = [for (final recording in listed) recording.id];
+    final uploads = ref.watch(rightsProvider)?.canUpload ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -158,9 +162,26 @@ class LibraryScreen extends ConsumerWidget {
             AppSpace.s4,
             AppSpace.s2,
           ),
-          child: Text(
-            LibraryTexts.title,
-            style: Theme.of(context).textTheme.headlineMedium,
+          // Importing and the exchange stand at the end of the title row, so
+          // that they take no row of their own; a narrow list keeps the
+          // import button's words in its tooltip.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    LibraryTexts.title,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (uploads)
+                  UploadButton(
+                    compact: constraints.maxWidth < _titleRowWideMin,
+                  ),
+                ?exchange,
+              ],
+            ),
           ),
         ),
         Padding(
@@ -171,27 +192,15 @@ class LibraryScreen extends ConsumerWidget {
             onSort: queryController.sortBy,
           ),
         ),
-        if ((ref.watch(rightsProvider)?.canUpload ?? false) || exchange != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
+        if (uploads)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
               AppSpace.s4,
-              AppSpace.s3,
+              AppSpace.s2,
               AppSpace.s4,
               0,
             ),
-            // The upload bar keeps the full width it always had: it shows the
-            // progress of a running upload, which must not be squeezed.
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: (ref.watch(rightsProvider)?.canUpload ?? false)
-                      ? const UploadBar()
-                      : const SizedBox.shrink(),
-                ),
-                ?exchange,
-              ],
-            ),
+            child: UploadStatus(),
           ),
         if (actionsAbove)
           Padding(

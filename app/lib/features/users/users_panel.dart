@@ -8,7 +8,7 @@ import '../../shared_ui/confirm_dialog.dart';
 import '../access/access_models.dart';
 import '../access/access_texts.dart';
 import 'guest_access_switch.dart';
-import 'new_user_form.dart';
+import 'new_user_dialog.dart';
 import 'password_dialog.dart';
 import 'password_policy_switch.dart';
 import 'user_models.dart';
@@ -16,66 +16,22 @@ import 'user_row.dart';
 import 'users_controller.dart';
 import 'users_texts.dart';
 
-/// The user administration for the admin: guest access, the users, a new user.
-/// Opened from the account menu; it is not a place in the navigation.
-class UsersDialog extends ConsumerWidget {
-  const UsersDialog({super.key});
-
-  static Future<void> show(BuildContext context) =>
-      showDialog<void>(context: context, builder: (_) => const UsersDialog());
+/// The user administration for the admin: guest access, the password rules,
+/// the users and the way to a new one. A section of the settings; messages go
+/// to the nearest messenger.
+class UsersPanel extends ConsumerWidget {
+  const UsersPanel({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640, maxHeight: 720),
-      // Its own messenger and scaffold keep messages inside the dialog.
-      child: ScaffoldMessenger(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Padding(
-            padding: const EdgeInsets.all(AppSpace.s4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          UsersTexts.title,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: UsersTexts.close,
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                Flexible(
-                  child: switch (ref.watch(usersProvider)) {
-                    AsyncData(:final value) => _Content(administration: value),
-                    AsyncError() => _Failed(
-                      onRetry: () => ref.invalidate(usersProvider),
-                    ),
-                    _ => Center(
-                      child: ActivityStatus(
-                        state: ActivityState.loading,
-                        label: UsersTexts.loading,
-                      ),
-                    ),
-                  },
-                ),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(usersProvider)) {
+        AsyncData(:final value) => _Content(administration: value),
+        AsyncError() => _Failed(onRetry: () => ref.invalidate(usersProvider)),
+        _ => ActivityStatus(
+          state: ActivityState.loading,
+          label: UsersTexts.loading,
         ),
-      ),
-    ),
-  );
+      };
 }
 
 class _Failed extends StatelessWidget {
@@ -86,6 +42,7 @@ class _Failed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(UsersTexts.failure),
       const SizedBox(height: AppSpace.s3),
@@ -102,8 +59,9 @@ class _Content extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(usersProvider.notifier);
-    return ListView(
-      shrinkWrap: true,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         GuestAccessSwitch(
           enabled: administration.guestEnabled,
@@ -130,11 +88,22 @@ class _Content extends ConsumerWidget {
             onPassword: () => _changePassword(context, controller, user),
             onDelete: () => _delete(context, controller, user),
           ),
-        const Divider(),
-        NewUserForm(
-          policy: administration.passwordPolicy,
-          onCreate: (name, password, role) =>
-              controller.create(userName: name, password: password, role: role),
+        const SizedBox(height: AppSpace.s3),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ActionButton(
+            label: UsersTexts.newUser,
+            icon: Icons.person_add_alt,
+            onPressed: () => NewUserDialog.show(
+              context,
+              policy: administration.passwordPolicy,
+              onCreate: (name, password, role) => controller.create(
+                userName: name,
+                password: password,
+                role: role,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -181,11 +150,11 @@ class _Content extends ConsumerWidget {
     Future<AccessFailure?> change, {
     String? success,
   }) async {
+    final messenger = ScaffoldMessenger.of(context);
     final failure = await change;
-    if (!context.mounted) return;
     final text = failure == null ? success : AccessTexts.failure(failure);
-    if (text == null) return;
-    ScaffoldMessenger.of(context)
+    if (text == null || !messenger.mounted) return;
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
   }

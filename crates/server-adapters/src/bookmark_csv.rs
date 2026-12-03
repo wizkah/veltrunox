@@ -228,6 +228,7 @@ mod tests {
                     has_stems: false,
                     split_progress: AnalysisProgressDto::None,
                     regions_progress: AnalysisProgressDto::None,
+                    marker_count: 0,
                     id: 3,
                     title: "Song".into(),
                     length_ms: None,

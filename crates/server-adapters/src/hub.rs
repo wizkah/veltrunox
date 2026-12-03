@@ -33,6 +33,7 @@ pub struct Hub {
     bookmarks: broadcast::Sender<RecordingId>,
     analysis: broadcast::Sender<RecordingId>,
     library: broadcast::Sender<()>,
+    region_colors: broadcast::Sender<()>,
     uploads: broadcast::Sender<UploadProgress>,
     audio_output: watch::Sender<bool>,
     preparation: watch::Sender<Option<Preparation>>,
@@ -45,6 +46,7 @@ impl Hub {
             bookmarks: broadcast::channel(64).0,
             analysis: broadcast::channel(64).0,
             library: broadcast::channel(16).0,
+            region_colors: broadcast::channel(4).0,
             uploads: broadcast::channel(64).0,
             // Until a device is opened there is no sound.
             audio_output: watch::channel(false).0,
@@ -89,6 +91,15 @@ impl Hub {
 
     pub fn subscribe_library(&self) -> broadcast::Receiver<()> {
         self.library.subscribe()
+    }
+
+    pub fn subscribe_region_colors(&self) -> broadcast::Receiver<()> {
+        self.region_colors.subscribe()
+    }
+
+    /// Tells the clients to read the colours of regions again.
+    pub fn region_colors_changed(&self) {
+        let _ = self.region_colors.send(());
     }
 
     pub fn subscribe_uploads(&self) -> broadcast::Receiver<UploadProgress> {

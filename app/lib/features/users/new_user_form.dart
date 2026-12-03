@@ -8,12 +8,19 @@ import '../access/failure_notice.dart';
 import '../access/password_field.dart';
 import 'users_texts.dart';
 
-/// Creates a user: name, first password and role. A refusal by the server
-/// shows above the fields, where the person just acted.
+/// The fields of a new user: name, first password and role, with "Cancel"
+/// and "Create". A refusal by the server shows above the fields, where the
+/// person just acted.
 class NewUserForm extends StatefulWidget {
-  const NewUserForm({required this.policy, required this.onCreate, super.key});
+  const NewUserForm({
+    required this.policy,
+    required this.onCreate,
+    required this.onCancel,
+    super.key,
+  });
 
   final PasswordPolicy policy;
+  final VoidCallback onCancel;
 
   /// Resolves to the failure, or `null` once the user exists.
   final Future<AccessFailure?> Function(
@@ -89,8 +96,6 @@ class _NewUserFormState extends State<NewUserForm> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(UsersTexts.newUser, style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: AppSpace.s2),
       FailureNotice(failure: _failure),
       TextField(
         controller: _userName,
@@ -116,6 +121,7 @@ class _NewUserFormState extends State<NewUserForm> {
       const SizedBox(height: AppSpace.s2),
       DropdownButtonFormField<UserRole>(
         initialValue: _role,
+        style: Theme.of(context).textTheme.bodyMedium,
         decoration: InputDecoration(labelText: UsersTexts.role),
         items: [
           DropdownMenuItem(
@@ -130,11 +136,23 @@ class _NewUserFormState extends State<NewUserForm> {
         onChanged: (role) => setState(() => _role = role ?? _role),
       ),
       const SizedBox(height: AppSpace.s3),
-      ActionButton(
-        label: UsersTexts.create,
-        icon: Icons.person_add_alt,
-        loading: _busy,
-        onPressed: _submit,
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpace.s2,
+        runSpacing: AppSpace.s2,
+        children: [
+          ActionButton(
+            label: UsersTexts.cancel,
+            kind: ActionKind.secondary,
+            onPressed: _busy ? null : widget.onCancel,
+          ),
+          ActionButton(
+            label: UsersTexts.create,
+            icon: Icons.person_add_alt,
+            loading: _busy,
+            onPressed: _submit,
+          ),
+        ],
       ),
     ],
   );
