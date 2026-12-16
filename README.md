@@ -174,4 +174,6 @@ The tools are `list_recordings`, `get_recording`, `get_bookmarks` and `set_bookm
 
 ## License
 
+Copyright (C) 2026 Alexander Benedix
+
 GNU General Public License v3.0 only. See `LICENSE`.
