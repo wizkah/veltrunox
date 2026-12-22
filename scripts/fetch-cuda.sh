@@ -8,6 +8,7 @@
 # CUDA_ARCHIVES names a folder with packages downloaded before.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/scripts/unpack-zip.sh"
 
 system=${1:-}
 if [ -z "$system" ]; then
@@ -73,7 +74,7 @@ echo "$packages" | while read -r path archive sum; do
     [ -n "$path" ] || continue
     name=${archive%%-*}
     # A wheel is a ZIP archive.
-    unzip -q -o "$downloads/$archive" -d "$work/$name"
+    unpack_zip "$downloads/$archive" "$work/$name"
     # The libraries lie side by side, where each finds the others.
     find "$work/$name" -type f \( -name '*.dll' -o -name '*.so' -o -name '*.so.*' \) \
         ! -name '*tensorrt*' ! -name '*pybind*' -exec cp {} "$out/" \;

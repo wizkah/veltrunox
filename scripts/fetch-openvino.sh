@@ -5,6 +5,7 @@
 # OPENVINO_ARCHIVES names a folder with archives downloaded before.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/scripts/unpack-zip.sh"
 case "${1:-$(uname -s)}" in
 windows | MINGW* | MSYS*) system=windows ;;
 linux | Linux) system=linux ;;
@@ -44,9 +45,9 @@ work=$root/target/openvino/$system/unpacked
 rm -rf "$out" "$work"
 mkdir -p "$out/licenses" "$work"
 if [ "$system" = windows ]; then
-    unzip -q "$downloads/$archive" "$name/runtime/bin/intel64/Release/*" \
+    unpack_zip "$downloads/$archive" "$work" "$name/runtime/bin/intel64/Release/*" \
         "$name/runtime/3rdparty/tbb/bin/tbb12.dll" "$name/runtime/3rdparty/tbb/bin/tbbmalloc.dll" \
-        "$name/runtime/3rdparty/tbb/TBB-LICENSE" "$name/docs/licensing/*" -d "$work"
+        "$name/runtime/3rdparty/tbb/TBB-LICENSE" "$name/docs/licensing/*"
     libraries=$work/$name/runtime/bin/intel64/Release
     for file in openvino openvino_c openvino_intel_cpu_plugin openvino_onnx_frontend; do
         cp "$libraries/$file.dll" "$out/"

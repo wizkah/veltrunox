@@ -7,6 +7,7 @@
 # ONNXRUNTIME_ARCHIVES names a folder with packages downloaded before.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/scripts/unpack-zip.sh"
 
 system=${1:-}
 if [ -z "$system" ]; then
@@ -66,9 +67,9 @@ windows) set -- onnxruntime.dll:onnxruntime.dll \
 linux) set -- "libonnxruntime.so.$release:libonnxruntime.so" \
     libonnxruntime_providers_shared.so:libonnxruntime_providers_shared.so ;;
 esac
-unzip -q "$downloads/$archive" onnxruntime/LICENSE onnxruntime/ThirdPartyNotices.txt -d "$work"
+unpack_zip "$downloads/$archive" "$work" onnxruntime/LICENSE onnxruntime/ThirdPartyNotices.txt
 for file in "$@"; do
-    unzip -q "$downloads/$archive" "onnxruntime/capi/${file%:*}" -d "$work"
+    unpack_zip "$downloads/$archive" "$work" "onnxruntime/capi/${file%:*}"
     cp "$work/onnxruntime/capi/${file%:*}" "$out/${file#*:}"
 done
 cp "$work/onnxruntime/LICENSE" "$work/onnxruntime/ThirdPartyNotices.txt" "$out/licenses/"
