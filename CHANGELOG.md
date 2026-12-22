@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI: `subosito/flutter-action` 2.24.0, because the current Windows runner image has no `unzip`, which the older release needs to unpack Flutter.
 - Interface rework after a round of feedback (design specification updated):
   - Settings are tabs: Server, Users, Sync, Analysis, Regions. User administration moved from the account menu into the tab "Users"; "New user" opens a small dialog, and the list uses the body type size. A server address opens as a QR code with the turtle in its middle.
   - Top bar: the version of the app (the build name, also for the web app of a release); in the desktop application "Server running/off" replaces "Connected" and shows the addresses as QR codes. Syncs start from a new sync menu there, which also checks the servers, adds new ones and leads to pairing again or comparing a changed fingerprint; the tab "Sync" only lists the known servers with "Remove" and "Forget". German texts say "Synchronisation" instead of "Abgleich".
